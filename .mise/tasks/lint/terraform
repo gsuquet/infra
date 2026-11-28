@@ -55,8 +55,13 @@ lock_file_misses_platforms() {
   ' "$1"
 }
 
-throwaway_data_dirs="$(mktemp -d)"
-trap 'rm -rf "$throwaway_data_dirs"' EXIT
+fresh_data_dirs="$(mktemp -d)"
+trap 'rm -rf "$fresh_data_dirs"' EXIT
+
+ignore_the_local_dot_terraform() {
+  TF_DATA_DIR="$(mktemp -d "$fresh_data_dirs/XXXXXX")"
+  export TF_DATA_DIR
+}
 
 failures=0
 fail() {
@@ -66,8 +71,7 @@ fail() {
 
 for dir in "${dirs[@]}"; do
   log_info "Checking $dir"
-  TF_DATA_DIR="$throwaway_data_dirs/$(printf '%s' "$dir" | cksum | cut -d' ' -f1)"
-  export TF_DATA_DIR
+  ignore_the_local_dot_terraform
 
   if [ "$fix" = "true" ]; then
     terraform fmt "$dir" > /dev/null || fail "$dir: terraform fmt failed"
