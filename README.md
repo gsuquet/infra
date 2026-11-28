@@ -59,7 +59,7 @@ request title ([`pr-title.yml`](.github/workflows/pr-title.yml)) are always chec
 destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside
 kind, the bootstrap only runs from `origin/main` with committed rendered files.
 
-Work is tracked as GitHub issues.
+Work is tracked as GitHub issues (probe).
 
 ## License
 
