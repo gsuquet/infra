@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, tflint, trivy"
+#MISE dir="{{config_root}}"
+#USAGE flag "--fix" help="Format, pin required_version to the mise Terraform and hash every platform in the committed lock files"
+#USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders (default: every folder with .tf files)"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require git terraform tflint trivy
+
+fix="${usage_fix:-false}"
+lock_platforms=(darwin_arm64 linux_amd64 linux_arm64)
+
+paths=()
+for arg in "$@"; do
+  [ "$arg" = "--fix" ] || paths+=("$arg")
+done
+if [ "${#paths[@]}" -eq 0 ]; then
+  while IFS= read -r file; do paths+=("$file"); done < <(git ls-files -- '*.tf')
+fi
+
+folders_of() {
+  local path
+  for path in "$@"; do
+    if [ -d "$path" ]; then printf '%s\n' "${path%/}"; else dirname "$path"; fi
+  done | LC_ALL=C sort -u
+}
+
+dirs=()
+while IFS= read -r dir; do
+  compgen -G "$dir/*.tf" > /dev/null && dirs+=("$dir")
+done < <(folders_of "${paths[@]}")
+
+if [ "${#dirs[@]}" -eq 0 ]; then
+  log_info "No Terraform folder to check"
+  exit 0
+fi
+
+if [ "$fix" = "true" ]; then
+  require jq tfupdate
+  mise_terraform_version="$(terraform version -json | jq -r '.terraform_version')"
+fi
+
+has_committed_lock_file() {
+  git ls-files --error-unmatch -- "$1/.terraform.lock.hcl" > /dev/null 2>&1
+}
+
+lock_file_misses_platforms() {
+  awk -v want="${#lock_platforms[@]}" '
+    /^provider "/ { if (seen && n < want) missing = 1; seen = 1; n = 0 }
+    /"h1:/ { n++ }
+    END { if (seen && n < want) missing = 1; exit !missing }
+  ' "$1"
+}
+
+throwaway_data_dirs="$(mktemp -d)"
+trap 'rm -rf "$throwaway_data_dirs"' EXIT
+
+failures=0
+fail() {
+  log_error "$*"
+  failures=$((failures + 1))
+}
+
+for dir in "${dirs[@]}"; do
+  log_info "Checking $dir"
+  TF_DATA_DIR="$throwaway_data_dirs/$(printf '%s' "$dir" | cksum | cut -d' ' -f1)"
+  export TF_DATA_DIR
+
+  if [ "$fix" = "true" ]; then
+    terraform fmt "$dir" > /dev/null || fail "$dir: terraform fmt failed"
+    tfupdate terraform --version "$mise_terraform_version" "$dir" || fail "$dir: tfupdate failed"
+  else
+    terraform fmt -check -diff "$dir" || fail "$dir: not formatted, run 'terraform fmt $dir'"
+  fi
+
+  init_args=(-backend=false -input=false -no-color)
+  if [ "$fix" != "true" ] && has_committed_lock_file "$dir"; then
+    init_args+=(-lockfile=readonly)
+  fi
+  if ! output="$(terraform -chdir="$dir" init "${init_args[@]}" 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    fail "$dir: terraform init failed"
+    continue
+  fi
+
+  if [ "$fix" = "true" ] && has_committed_lock_file "$dir" && lock_file_misses_platforms "$dir/.terraform.lock.hcl"; then
+    log_info "$dir: hashing the providers for ${lock_platforms[*]}"
+    terraform -chdir="$dir" providers lock "${lock_platforms[@]/#/-platform=}" > /dev/null \
+      || fail "$dir: terraform providers lock failed"
+  fi
+
+  terraform -chdir="$dir" validate -no-color || fail "$dir: terraform validate failed"
+  tflint --chdir="$dir" --config="$PWD/.tflint.hcl" || fail "$dir: tflint failed"
+  trivy config --quiet --misconfig-scanners terraform --exit-code 1 "$dir" || fail "$dir: trivy found misconfigurations"
+done
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures problem(s) found"
+  exit 1
+fi
+log_info "${#dirs[@]} Terraform folder(s) valid"

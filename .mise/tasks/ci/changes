@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+#MISE description="Print the CI checks that the changed files need, as key=value lines for GITHUB_OUTPUT"
+#MISE dir="{{config_root}}"
+#USAGE flag "--base <rev>" help="Files changed between this revision and HEAD (default or empty: every tracked file)"
+set -euo pipefail
+
+base=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --base)
+      base="${2:-}"
+      shift 2
+      ;;
+    *)
+      printf 'unknown argument: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -n "$base" ]; then
+  changed="$(git diff --name-only --no-renames "$base" HEAD)"
+else
+  changed="$(git ls-files)"
+fi
+printf 'Changed files:\n%s\n' "$changed" >&2
+
+shared_tooling='^(\.mise/config\.toml|\.mise/mise\.lock|\.mise/locks/.*|\.github/workflows/ci\.yml)$'
+terraform_tooling='^(\.tflint\.hcl|\.mise/tasks/lint/terraform)$'
+terraform_files='(\.tf|\.tfvars|(^|/)\.terraform\.lock\.hcl)$'
+
+needs_check() {
+  local name="$1" pattern="$2"
+  if grep -qE "$pattern|$shared_tooling" <<< "$changed"; then
+    echo "$name=true"
+  else
+    echo "$name=false"
+  fi
+}
+
+terraform_roots() {
+  git ls-files -- '*.tf' | sed 's|/[^/]*$||' | grep -v '^modules/' || true
+}
+
+changed_terraform_paths_or_none_for_all() {
+  if [ -z "$base" ] || grep -qE "$terraform_tooling|$shared_tooling" <<< "$changed"; then
+    return 0
+  fi
+  local files
+  files="$(grep -E "$terraform_files" <<< "$changed" || true)"
+  printf '%s\n' "$files"
+  if grep -q '^modules/' <<< "$files"; then
+    terraform_roots
+  fi
+}
+
+needs_check gitops '^(gitops/|testdata/|schemas/|\.mise/tasks/(manifests|schemas|_lib)/|policy/data/gitops\.yaml$)'
+needs_check json_toml '\.(json|toml)$'
+needs_check renovate '^\.github/renovate\.json$'
+needs_check shell '^\.mise/tasks/'
+needs_check terraform "$terraform_files|$terraform_tooling"
+echo "terraform_paths=$(changed_terraform_paths_or_none_for_all | sed '/^$/d' | LC_ALL=C sort -u | tr '\n' ' ')"
+needs_check workflows '^(\.github/workflows/|\.mise/tasks/lint/actions$)'
+needs_check yaml '(\.ya?ml|^\.yamllint\.yaml)$'

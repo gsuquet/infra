@@ -49,9 +49,11 @@ The Cloudflare landing zone runs through `mise run tf` (write token) and `mise r
 credentials and the first-apply bootstrap are described in
 [`landing-zone/cloudflare/README.md`](landing-zone/cloudflare/README.md).
 
-`pre-commit run --all-files` runs the static checks. CI ([`checks.yml`](.github/workflows/checks.yml)) runs them
-on pull requests only, and the GitOps tasks (`manifests:check`, kubeconform, Conftest) on every pull request and
-push to main. `terraform plan` stays local.
+`pre-commit run --all-files` runs the static checks: local hooks that call the tools mise pins. CI
+([`ci.yml`](.github/workflows/ci.yml)) runs the same tools as native steps on every pull request and push to main,
+without pre-commit: a `changes` job detects the changed paths, then each check job (workflows, Terraform, GitOps,
+YAML, JSON and TOML, Renovate, shell) skips itself when its files did not change. Secrets, spelling and the pull
+request title ([`pr-title.yml`](.github/workflows/pr-title.yml)) are always checked. `terraform plan` stays local.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside

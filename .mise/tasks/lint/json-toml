@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Check that the tracked JSON and TOML files parse and that the JSON files are pretty-printed (pre-commit-hooks)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require check-json check-toml git pretty-format-json
+
+tracked_outside_mise_locks() {
+  git ls-files -z -- "$1" ':(exclude).mise/locks/**'
+}
+
+failures=0
+tracked_outside_mise_locks '*.json' | xargs -0 check-json || failures=$((failures + 1))
+tracked_outside_mise_locks '*.json' | xargs -0 pretty-format-json || failures=$((failures + 1))
+tracked_outside_mise_locks '*.toml' | xargs -0 check-toml || failures=$((failures + 1))
+
+[ "$failures" -eq 0 ] || exit 1
+log_info "JSON and TOML files are valid"

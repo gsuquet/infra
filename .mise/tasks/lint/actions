@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Lint the GitHub Actions workflows (actionlint, zizmor)"
+#MISE description="Lint the GitHub Actions workflows (actionlint, zizmor, actions pinned by commit SHA with a version)"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,6 +8,24 @@ source .mise/tasks/_lib/gitops.sh
 
 require actionlint zizmor
 
-actionlint
-# --offline: no GitHub API calls, so no token is needed.
-zizmor --offline .github/workflows
+failures=0
+
+actionlint || failures=$((failures + 1))
+
+if [ -n "${GH_TOKEN:-}" ]; then
+  zizmor .github/workflows || failures=$((failures + 1))
+else
+  zizmor --offline .github/workflows || failures=$((failures + 1))
+fi
+
+remote_uses="$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.y*ml | grep -vE 'uses:[[:space:]]*(\./|docker://)' || true)"
+sha_pinned_with_version='uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v?[0-9]+(\.[0-9]+)*([[:space:]]|$)'
+unpinned="$(grep -vE "$sha_pinned_with_version" <<< "$remote_uses" || true)"
+if [ -n "$unpinned" ]; then
+  printf '%s\n' "$unpinned" >&2
+  log_error "Pin these actions by full commit SHA with a '# vX.Y.Z' comment"
+  failures=$((failures + 1))
+fi
+
+[ "$failures" -eq 0 ] || exit 1
+log_info "Workflows are valid"
