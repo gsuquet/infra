@@ -22,6 +22,10 @@ locals {
     }
   )
 
+  mail_record_content_as_the_api_stores_it = {
+    for key, record in local.mail_records : key => record.type == "TXT" ? "\"${record.content}\"" : record.content
+  }
+
   zone_settings = merge(
     {
       ssl                      = "strict"

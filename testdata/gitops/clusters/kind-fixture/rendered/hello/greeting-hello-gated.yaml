@@ -1,5 +1,5 @@
 ---
-# Source: hello/charts/hello/templates/greeting-gated.yaml
+# Source: hello/charts/hello/templates/greeting-gated-on-the-cluster-api-versions.yaml
 apiVersion: example.com/v1alpha1
 kind: Greeting
 metadata:

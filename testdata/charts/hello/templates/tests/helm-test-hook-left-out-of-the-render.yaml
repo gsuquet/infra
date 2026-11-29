@@ -1,4 +1,3 @@
-# A `helm test` hook: manifests:render leaves it out (--skip-tests).
 apiVersion: v1
 kind: Pod
 metadata:

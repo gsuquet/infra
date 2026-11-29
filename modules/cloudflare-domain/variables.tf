@@ -26,10 +26,10 @@ variable "caa_issuers" {
 }
 
 variable "proton" {
-  description = "Proton Mail settings for this domain; null disables mail records"
+  description = "Proton Mail settings for this domain: verification is the value after protonmail-verification=, dkim_target the per-domain hash in the DKIM CNAME targets; null disables mail records"
   type = object({
-    verification = string # value after "protonmail-verification="
-    dkim_target  = string # per-domain hash in the DKIM CNAME targets
+    verification = string
+    dkim_target  = string
     dmarc        = string
   })
   default = null

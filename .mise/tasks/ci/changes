@@ -57,7 +57,7 @@ changed_terraform_paths_or_none_for_all() {
 needs_check gitops '^(gitops/|testdata/|schemas/|\.mise/tasks/(manifests|schemas|_lib)/|policy/data/gitops\.yaml$)'
 needs_check json_toml '\.(json|toml)$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$'
-needs_check shell '^\.mise/tasks/'
+needs_check shell '^(\.mise/tasks/|\.editorconfig$)'
 needs_check terraform "$terraform_files|$terraform_tooling"
 echo "terraform_paths=$(changed_terraform_paths_or_none_for_all | sed '/^$/d' | LC_ALL=C sort -u | tr '\n' ' ')"
 needs_check workflows '^(\.github/workflows/|\.mise/tasks/lint/actions$)'

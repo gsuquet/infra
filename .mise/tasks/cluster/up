@@ -3,9 +3,6 @@
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
-# Terraform credentials, for roots with a remote state, come from the
-# environment. A kind cluster bootstraps from the working tree (it is
-# throwaway); every other cluster only from origin/main.
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -19,10 +16,10 @@ cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"
 cluster_file="$(cluster_file "$cluster")"
 
-approve=()
-[ "${usage_yes:-false}" = "true" ] && approve=(-auto-approve)
+apply=(apply -input=false)
+[ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
 terraform -chdir="$root" init -input=false > /dev/null
-terraform -chdir="$root" apply -input=false "${approve[@]}"
+terraform -chdir="$root" "${apply[@]}"
 
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG
@@ -31,6 +28,6 @@ if bootstrapped; then
   exit 0
 fi
 
-flags=()
-[ "$(yq '.target' "$cluster_file")" = "kind" ] && flags=(--allow-unmerged)
-mise run cluster:bootstrap "${flags[@]}" "$cluster"
+bootstrap=(cluster:bootstrap)
+[ "$(yq '.target' "$cluster_file")" = "kind" ] && bootstrap+=(--allow-unmerged)
+mise run "${bootstrap[@]}" "$cluster"

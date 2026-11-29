@@ -10,17 +10,21 @@ require git
 
 mise run manifests:render
 
-# Untracked files count too: a new component has no committed output yet.
-# Ignored ones as well (!! lines): .gitignore re-includes rendered/, but a
-# future rule must not hide a component from this check.
-rendered=(':(glob)**/clusters/*/rendered/**')
-# git lists ignored folders (.terraform/...) whatever the pathspec: keep the
-# paths under rendered/ only.
-changes="$(git status --porcelain --untracked-files=all --ignored=matching -- "${rendered[@]}" | grep -E '^.. (.*/)?clusters/[^/]+/rendered/' || true)"
+rendered_pathspec=(':(glob)**/clusters/*/rendered/**')
+
+only_paths_under_rendered() {
+  grep -E '^.. (.*/)?clusters/[^/]+/rendered/' || true
+}
+
+rendered_changes_new_and_ignored_files_included() {
+  git status --porcelain --untracked-files=all --ignored=matching -- "${rendered_pathspec[@]}" | only_paths_under_rendered
+}
+
+changes="$(rendered_changes_new_and_ignored_files_included)"
 if [ -n "$changes" ]; then
   log_error "The rendered manifests are out of date. Run 'mise run manifests:render' and commit the result."
   printf '%s\n' "$changes" >&2
-  git --no-pager diff --stat -- "${rendered[@]}" >&2
+  git --no-pager diff --stat -- "${rendered_pathspec[@]}" >&2
   exit 1
 fi
 log_info "The rendered manifests are up to date"

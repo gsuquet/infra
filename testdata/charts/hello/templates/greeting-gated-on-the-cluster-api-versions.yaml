@@ -1,4 +1,3 @@
-{{- /* Rendered only when the cluster declares the API (cluster.yaml apiVersions), like a ServiceMonitor or an HTTPRoute in upstream charts. */ -}}
 {{- if .Capabilities.APIVersions.Has "example.com/v1alpha1/Greeting" }}
 apiVersion: example.com/v1alpha1
 kind: Greeting

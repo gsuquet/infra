@@ -21,8 +21,6 @@ spec:
       prune: true
       selfHeal: true
     syncOptions:
-      # Large CRDs exceed the client-side apply annotation limit; the
-      # argocd-adopt experiment ran with server-side apply and diff.
       - ServerSideApply=true
     retry:
       limit: 5

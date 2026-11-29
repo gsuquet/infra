@@ -56,11 +56,10 @@ resource "cloudflare_dns_record" "caa" {
 resource "cloudflare_dns_record" "mail" {
   for_each = local.mail_records
 
-  zone_id = cloudflare_zone.this.id
-  name    = each.value.name
-  type    = each.value.type
-  # The API stores TXT content quoted (see the imported SPF record); unquoted content would diff on every plan.
-  content  = each.value.type == "TXT" ? "\"${each.value.content}\"" : each.value.content
+  zone_id  = cloudflare_zone.this.id
+  name     = each.value.name
+  type     = each.value.type
+  content  = local.mail_record_content_as_the_api_stores_it[each.key]
   priority = try(each.value.priority, null)
   ttl      = 1
 }

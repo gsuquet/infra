@@ -1,9 +1,9 @@
 ---
-# Umbrella chart: the catalog pattern. The dependency is the upstream chart,
-# here a local one so the fixture renders offline.
 apiVersion: v2
 name: hello
-description: Umbrella chart of the hello test component.
+description: >-
+  Umbrella chart of the hello test component, over a local chart so that the
+  fixture renders offline.
 type: application
 version: 0.1.0
 dependencies:
