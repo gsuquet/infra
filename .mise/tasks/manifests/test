@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render and validate the testdata fixture in a temporary folder, then compare it with testdata/expected/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -43,10 +43,10 @@ if grep -qF -- "$crd_without_sync_options" <<< "$override_warnings"; then
   exit 1
 fi
 
-rendered_without_the_argo_cd_crds_it_needs="$work/rendered-without-applications"
-cp -R "$rendered" "$rendered_without_the_argo_cd_crds_it_needs"
-rm -rf "${rendered_without_the_argo_cd_crds_it_needs:?}/clusters/$cluster/$applications_component"
-mise run manifests:validate --source "$fixture" --out "$rendered_without_the_argo_cd_crds_it_needs"
+rendered_without_the_applications="$work/rendered-without-applications"
+cp -R "$rendered" "$rendered_without_the_applications"
+rm -rf "${rendered_without_the_applications:?}/clusters/$cluster/$applications_component"
+mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
 if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected"
