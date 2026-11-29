@@ -1,0 +1,14 @@
+---
+cert-manager:
+  crds:
+    enabled: true
+  global:
+    leaderElection:
+      namespace: cert-manager
+  replicaCount: 1
+  webhook:
+    replicaCount: 1
+  cainjector:
+    replicaCount: 1
+  startupapicheck:
+    enabled: false

@@ -110,7 +110,10 @@ split_into_one_file_per_resource() {
   local crd_wave_before_custom_resources='"-1"'
   local is_crd='.kind == "CustomResourceDefinition"'
   local sync_wave='.metadata.annotations["argocd.argoproj.io/sync-wave"]'
-  local put_crds_in_their_wave="with(select($is_crd); $sync_wave = $crd_wave_before_custom_resources)"
+  local sync_options='.metadata.annotations["argocd.argoproj.io/sync-options"]'
+  local never_prune_or_delete='["Prune=false", "Delete=false"]'
+  local keep_crds_out_of_prune_and_delete="$sync_options = (($sync_options // \"\") | split(\",\") | map(select(. != \"\" and (test(\"^(Prune|Delete)=\") | not))) + $never_prune_or_delete | join(\",\"))"
+  local put_crds_in_their_wave_and_keep_them="with(select($is_crd); $sync_wave = $crd_wave_before_custom_resources | $keep_crds_out_of_prune_and_delete)"
 
   documents="$(yq ea '[select(. != null)] | length' "$manifest")"
   duplicates="$(yq ea "[select(. != null) | $file_name] | group_by(.) | map(select(length > 1) | .[0]) | .[]" "$manifest")"
@@ -122,7 +125,7 @@ split_into_one_file_per_resource() {
   [ -z "$crds_with_another_wave" ] || log_warn "$out: sync wave of these CRDs forced to -1: ${crds_with_another_wave//$'\n'/, }"
 
   mkdir -p "$out"
-  (cd "$out" && yq "select(. != null) | $put_crds_in_their_wave" -s "$file_name" "$manifest")
+  (cd "$out" && yq "select(. != null) | $put_crds_in_their_wave_and_keep_them" -s "$file_name" "$manifest")
 
   files="$(find "$out" -maxdepth 1 -type f -name '*.yaml' | wc -l | tr -d ' ')"
   if [ "$files" -ne "$documents" ]; then
@@ -178,7 +181,7 @@ write_gitops_values() {
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \
-      yq -i '.gitops.cluster.components += [{"name": strenv(COMPONENT), "namespace": (load(strenv(CATALOG)) | .namespace)}]' "$output"
+      yq -i '.gitops.cluster.components += [load(strenv(CATALOG)) | {"name": strenv(COMPONENT), "namespace": .namespace, "syncWave": (.syncWave // 1)}]' "$output"
   done < <(yq '.components[].name' "$cluster_file")
   while IFS= read -r tenant; do
     [ -n "$tenant" ] || continue

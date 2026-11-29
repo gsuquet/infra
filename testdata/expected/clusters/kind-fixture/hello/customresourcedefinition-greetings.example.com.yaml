@@ -5,6 +5,7 @@ kind: CustomResourceDefinition
 metadata:
   name: greetings.example.com
   annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   group: example.com
