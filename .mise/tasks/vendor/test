@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects copies with a Gateway API file deleted, edited or added"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require mise
+
+chart=gitops/components/gateway-api/sources
+crd=crds/customresourcedefinition-httproutes.gateway.networking.k8s.io.yaml
+policy=templates/validatingadmissionpolicy-safe-upgrades.gateway.networking.k8s.io.yaml
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+copy_of_the_chart() {
+  local copy="$work/$1"
+  cp -R "$chart" "$copy"
+  printf '%s\n' "$copy"
+}
+
+check_passes() {
+  if mise run vendor:gateway-api --check --chart "$2" > "$work/$1.log" 2>&1; then
+    log_info "$1: accepted"
+  else
+    cat "$work/$1.log" >&2
+    log_error "$1: rejected, expected accepted"
+    failures=$((failures + 1))
+  fi
+}
+
+check_fails() {
+  if mise run vendor:gateway-api --check --chart "$2" > "$work/$1.log" 2>&1; then
+    log_error "$1: accepted, expected rejected"
+    failures=$((failures + 1))
+  else
+    log_info "$1: rejected"
+  fi
+}
+
+check_passes "the vendored chart" "$(copy_of_the_chart intact)"
+
+deleted="$(copy_of_the_chart deleted)"
+rm "$deleted/$crd"
+check_fails "a deleted CRD" "$deleted"
+
+edited="$(copy_of_the_chart edited)"
+printf '    edited: true\n' >> "$edited/$crd"
+check_fails "an edited CRD" "$edited"
+
+edited_policy="$(copy_of_the_chart edited-policy)"
+printf '# edited\n' >> "$edited_policy/$policy"
+check_fails "an edited admission policy" "$edited_policy"
+
+added="$(copy_of_the_chart added)"
+cp "$added/$crd" "$added/crds/customresourcedefinition-extra.gateway.networking.k8s.io.yaml"
+check_fails "an added CRD" "$added"
+
+unowned="$(copy_of_the_chart unowned)"
+printf 'kind: ConfigMap\n' > "$unowned/templates/configmap.yaml"
+check_passes "a template that vendor:gateway-api does not own" "$unowned"
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures vendor:gateway-api --check case(s) failed"
+  exit 1
+fi
+log_info "vendor:gateway-api --check accepts the chart and rejects deleted, edited and added files"

@@ -1,7 +1,7 @@
 ---
 extends: default
 ignore: |
-  **/sources/crds/
+  /gitops/components/*/sources/crds/
   **/sources/templates/
   /testdata/charts/*/templates/
   /rendered/

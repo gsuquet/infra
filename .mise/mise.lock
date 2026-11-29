@@ -96,6 +96,56 @@ url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/bett
 url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/740237680"
 provenance = "cosign"
 
+[[tools."github:kubernetes-sigs/gateway-api"]]
+version = "1.6.3"
+backend = "github:kubernetes-sigs/gateway-api"
+specifiers = ["1.6.3"]
+
+[tools."github:kubernetes-sigs/gateway-api".options]
+asset_pattern = "standard-install.yaml"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.linux-arm64"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.linux-arm64-musl"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.linux-x64"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.linux-x64-musl"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.macos-arm64"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.macos-x64"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
+[tools."github:kubernetes-sigs/gateway-api"."platforms.windows-x64"]
+checksum = "sha256:356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5"
+url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml"
+url_api = "https://api.github.com/repos/kubernetes-sigs/gateway-api/releases/assets/616591090"
+provenance = "github-attestations"
+
 [[tools."github:renovatebot/renovate"]]
 version = "44.263.5"
 backend = "github:renovatebot/renovate"

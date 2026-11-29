@@ -2,20 +2,6 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
-  "customManagers": [
-    {
-      "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "kubernetes-sigs/gateway-api",
-      "description": "Gateway API CRDs vendored in the gateway-api chart: Renovate bumps appVersion, then mise run vendor:gateway-api rewrites the files, which the gitops check requires",
-      "managerFilePatterns": [
-        "/^gitops/components/gateway-api/sources/Chart\\.yaml$/"
-      ],
-      "matchStrings": [
-        "appVersion: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
-      ]
-    }
-  ],
   "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
   "extends": [
     "config:best-practices",
@@ -57,6 +43,28 @@
       "semanticCommitScope": "tools"
     },
     {
+      "dependencyDashboardApproval": true,
+      "description": "Gateway API (mise tool github:kubernetes-sigs/gateway-api): its own PR, after approval on the Dependency Dashboard, because it follows the release the pinned Cilium supports. Tags carry a v prefix that mise versions do not. CI fails until mise run vendor:gateway-api rewrites the vendored files",
+      "extractVersion": "^v(?<version>.+)$",
+      "groupName": "gateway api",
+      "groupSlug": "gateway-api",
+      "matchPackageNames": [
+        "kubernetes-sigs/gateway-api"
+      ],
+      "semanticCommitScope": "gitops"
+    },
+    {
+      "dependencyDashboardApproval": true,
+      "description": "Cilium chart: minor and major updates wait for approval on the Dependency Dashboard, because each Cilium minor release documents its own Gateway API version",
+      "matchPackageNames": [
+        "cilium"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ]
+    },
+    {
       "description": "Terraform CLI: the mise tool and every required_version move together (exact pins must match)",
       "groupName": "terraform cli",
       "groupSlug": "terraform-cli",
@@ -85,13 +93,6 @@
         "lockFileMaintenance"
       ],
       "semanticCommitScope": "lock"
-    },
-    {
-      "dependencyDashboardApproval": true,
-      "description": "Gateway API CRDs follow the Gateway API release that the pinned Cilium supports: bumps wait for approval on the Dependency Dashboard",
-      "matchPackageNames": [
-        "kubernetes-sigs/gateway-api"
-      ]
     }
   ],
   "prConcurrentLimit": 10,

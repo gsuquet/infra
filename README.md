@@ -67,9 +67,11 @@ be a clean git checkout, since `source` names its commit; an extracted tree, suc
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
 (`--update` rewrites them).
 
-The `gateway-api` component vendors the standard channel of the Gateway API release that its `Chart.yaml`
-`appVersion` pins. Renovate bumps `appVersion`; `mise run vendor:gateway-api` then rewrites the files, and
-`--check`, which CI runs, fails while they belong to another release.
+The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
+`github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` splits its `standard-install.yaml` into the
+chart's `crds/` and `templates/`, and `--check`, which CI runs with `vendor:test`, fails when they differ.
+Every Gateway API bump from Renovate fails CI until someone runs `mise run vendor:gateway-api` on its branch,
+because the self-hosted Renovate runner allows no `postUpgradeCommands`.
 
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets

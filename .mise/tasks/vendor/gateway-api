@@ -1,79 +1,87 @@
 #!/usr/bin/env bash
-#MISE description="Write the standard channel of the Gateway API release that appVersion of the gateway-api chart pins: CRDs to crds/, the safe-upgrades policy to templates/"
+#MISE description="Split the standard-install.yaml of the mise-pinned Gateway API release into the gateway-api chart: CRDs to crds/, the safe-upgrades policy to templates/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--check" help="Download nothing: fail if a vendored file belongs to another release than appVersion"
+#USAGE flag "--check" help="Write nothing: fail if the chart's Gateway API files differ from the pinned release"
+#USAGE flag "--chart <dir>" help="Chart to write or check (default: gitops/components/gateway-api/sources)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require curl yq
+require mise yq
 
-chart=gitops/components/gateway-api/sources
-crds="$chart/crds"
-templates="$chart/templates"
-release_files=https://raw.githubusercontent.com/kubernetes-sigs/gateway-api
-bundle_version='.metadata.annotations["gateway.networking.k8s.io/bundle-version"]'
-safe_upgrades_policy=gateway.networking.k8s.io_vap_safeupgrades.yaml
+chart="$(path_from_the_caller_directory "${usage_chart:-gitops/components/gateway-api/sources}")"
+release_tool=github:kubernetes-sigs/gateway-api
+owned_file_pattern='*.gateway.networking.k8s.io.yaml'
+kinds_of_the_release='CustomResourceDefinition ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding'
 
-version="$(yq '.appVersion' "$chart/Chart.yaml")"
-[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-  log_error "$chart/Chart.yaml: appVersion '$version' is not a Gateway API release such as v1.6.3"
+release_install="$(mise where "$release_tool")/standard-install.yaml"
+[ -f "$release_install" ] || {
+  log_error "$release_install is missing: run 'mise install $release_tool'"
   exit 1
 }
+version="$(mise current "$release_tool")"
 
-vendored_files() {
-  find "$crds" "$templates" -type f -name '*.yaml' 2> /dev/null | LC_ALL=C sort
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+split_the_release_into() {
+  local out="$1" kind
+  for kind in $(yq -N '.kind' "$release_install" | LC_ALL=C sort -u); do
+    case " $kinds_of_the_release " in
+      *" $kind "*) ;;
+      *)
+        log_error "$release_install holds a $kind: only $kinds_of_the_release are vendored"
+        exit 1
+        ;;
+    esac
+  done
+  mkdir -p "$out/crds" "$out/templates"
+  (cd "$out" && yq 'select(. != null)' \
+    -s '(if .kind == "CustomResourceDefinition" then "crds/" else "templates/" end) + (.kind | downcase) + "-" + .metadata.name + ".yaml"' \
+    "$release_install")
 }
 
-check_vendored_files() {
-  local files file other_versions failures=0
-  files="$(vendored_files)"
-  [ -n "$files" ] || {
-    log_error "$chart has no vendored file: run 'mise run vendor:gateway-api'"
-    exit 1
-  }
+owned_files_of_the_chart() {
+  (cd "$chart" && find crds templates -type f -name "$owned_file_pattern" 2> /dev/null | LC_ALL=C sort) || true
+}
+
+copy_the_owned_files_into() {
+  local out="$1" file
+  mkdir -p "$out/crds" "$out/templates"
   while IFS= read -r file; do
-    other_versions="$(VERSION="$version" yq ea "[select(. != null and $bundle_version != strenv(VERSION)) | $bundle_version] | unique | .[]" "$file")"
-    if [ -n "$other_versions" ]; then
-      log_error "$file: Gateway API ${other_versions//$'\n'/, }, not $version"
-      failures=$((failures + 1))
-    fi
-  done <<< "$files"
-  if [ "$failures" -gt 0 ]; then
-    log_error "run 'mise run vendor:gateway-api' to write the $version files"
+    [ -n "$file" ] || continue
+    cp "$chart/$file" "$out/$file"
+  done < <(owned_files_of_the_chart)
+}
+
+check_the_chart() {
+  split_the_release_into "$work/release"
+  copy_the_owned_files_into "$work/chart"
+  if ! diff -r "$work/release" "$work/chart" > "$work/diff" 2>&1; then
+    head -n 40 "$work/diff" >&2
+    log_error "$chart differs from Gateway API $version: run 'mise run vendor:gateway-api'"
     exit 1
   fi
-  log_info "$chart holds Gateway API $version"
+  log_info "$chart holds the Gateway API $version standard channel"
 }
 
-download_release_files() {
-  local resources resource destination
-  work="$(mktemp -d)"
-  trap 'rm -rf "$work"' EXIT
-  curl --fail --silent --show-error --location \
-    "$release_files/$version/config/crd/kustomization.yaml" > "$work/kustomization.yaml"
-  resources="$(yq '.resources[] | select(test("^standard/"))' "$work/kustomization.yaml")"
-  [ -n "$resources" ] || {
-    log_error "Gateway API $version lists no standard channel file in config/crd/kustomization.yaml"
-    exit 1
-  }
-  mkdir -p "$work/crds" "$work/templates"
-  while IFS= read -r resource; do
-    destination="$work/crds"
-    [ "$(basename "$resource")" != "$safe_upgrades_policy" ] || destination="$work/templates"
-    curl --fail --silent --show-error --location \
-      "$release_files/$version/config/crd/$resource" > "$destination/$(basename "$resource")"
-  done <<< "$resources"
-  rm -rf "$crds" "$templates"
-  mv "$work/crds" "$crds"
-  mv "$work/templates" "$templates"
+write_the_chart() {
+  local file
+  split_the_release_into "$work/release"
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    rm -f "$chart/$file"
+  done < <(owned_files_of_the_chart)
+  mkdir -p "$chart/crds" "$chart/templates"
+  cp "$work/release/crds/"* "$chart/crds/"
+  cp "$work/release/templates/"* "$chart/templates/"
   log_info "$chart: Gateway API $version standard channel written"
 }
 
 if [ "${usage_check:-false}" = "true" ]; then
-  check_vendored_files
+  check_the_chart
 else
-  download_release_files
-  check_vendored_files
+  write_the_chart
+  check_the_chart
 fi
