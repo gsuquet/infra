@@ -71,7 +71,10 @@ jobs:
 
       - name: Scan the pull request commits for secrets
         if: github.event_name == 'pull_request'
-        run: betterleaks git --log-opts "HEAD^1..HEAD^2" --redact --no-banner .
+        env:
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: betterleaks git --log-opts "$PULL_REQUEST_BASE..$PULL_REQUEST_HEAD" --redact --no-banner .
 
       - name: Scan the pushed commits for secrets
         if: github.event_name == 'push'
