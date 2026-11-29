@@ -57,7 +57,7 @@
       "type": "object"
     },
     "name": {
-      "description": "Tenant name. Must be equal to the file name. It is also the AppProject name and the folder tenants/<tenant>/ in the gitops repo. The platform AppProject names (platform_projects in policy/data/gitops.yaml) are reserved: the tenant policies skip those projects.",
+      "description": "Tenant name. Must be equal to the file name. It is also the AppProject name and the folder tenants/<tenant>/ in the gitops repo. The platform AppProject names are reserved.",
       "maxLength": 30,
       "not": {
         "enum": [

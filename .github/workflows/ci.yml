@@ -199,11 +199,14 @@ jobs:
       - name: Check the schemas and GitOps files
         run: mise run schemas:check
 
-      - name: Check the rendered manifests are up to date
-        run: mise run manifests:check
+      - name: Render every cluster to rendered/
+        run: mise run manifests:render
 
-      - name: Validate the rendered manifests with kubeconform
+      - name: Validate rendered/ with kubeconform
         run: mise run manifests:validate
+
+      - name: Render the testdata fixture and compare it with testdata/expected/
+        run: mise run manifests:test
 
   yaml:
     name: yaml

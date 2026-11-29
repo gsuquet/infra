@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Render and validate the testdata fixture in a temporary folder, then compare it with testdata/expected/"
+#MISE dir="{{config_root}}"
+#USAGE flag "--update" help="Replace testdata/expected/ with the render instead of comparing"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require diff
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+commit_in_the_expected_source_files=0000000000000000000000000000000000000000
+fixture="$work/testdata/gitops"
+rendered="$work/rendered"
+expected=testdata/expected
+
+cp -R testdata "$work/testdata"
+mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered"
+mise run manifests:validate --source "$fixture" --out "$rendered"
+
+if [ "${usage_update:-false}" = "true" ]; then
+  rm -rf "$expected"
+  cp -R "$rendered" "$expected"
+  log_info "$expected replaced with the render of the fixture"
+  exit 0
+fi
+
+if ! diff -r "$expected" "$rendered"; then
+  log_error "The render of the fixture differs from $expected (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
+  exit 1
+fi
+log_info "The render of the fixture matches $expected"

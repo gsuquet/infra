@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its rendered gateway-api, cilium and argo-cd once, then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: render it, apply its gateway-api, cilium and argo-cd once, then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ and gitops/clusters/<cluster>/"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
-#USAGE flag "--allow-unmerged" help="Skip the check that HEAD is origin/main with committed rendered files (throwaway clusters)"
+#USAGE flag "--allow-unmerged" help="Skip the check that HEAD is origin/main with a clean working tree (throwaway clusters)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -16,7 +16,8 @@ require kubectl yq git terraform
 cluster="${usage_cluster:?}"
 TIMEOUT="${TIMEOUT:-5m}"
 cluster_file="$(cluster_file "$cluster")"
-rendered="gitops/clusters/$cluster/rendered"
+out="$(default_render_out)"
+rendered="$out/clusters/$cluster"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG ROOT_APPLICATION
 
@@ -37,20 +38,22 @@ if bootstrapped && [ "${usage_force:-false}" != "true" ]; then
   exit 1
 fi
 
-require_head_at_origin_main_with_committed_render() {
+require_a_clean_origin_main() {
   git fetch --quiet origin main
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
     || {
       log_error "HEAD is not origin/main, which Argo CD syncs: check out main and pull"
       exit 1
     }
-  [ -z "$(git status --porcelain -- "$rendered")" ] \
+  [ -z "$(git status --porcelain)" ] \
     || {
-      log_error "$rendered has uncommitted changes"
+      log_error "the working tree has uncommitted changes"
       exit 1
     }
 }
-[ "${usage_allow_unmerged:-false}" = "true" ] || require_head_at_origin_main_with_committed_render
+[ "${usage_allow_unmerged:-false}" = "true" ] || require_a_clean_origin_main
+
+mise run manifests:render --cluster "$cluster" --out "$out"
 
 argocd_field_manager=argocd-controller
 
@@ -67,7 +70,7 @@ namespaces_and_crds='.kind == "Namespace" or .kind == "CustomResourceDefinition"
 for component in "${crds_then_cni_then_argocd[@]}"; do
   files=("$rendered/$component"/*.yaml)
   [ -e "${files[0]}" ] || {
-    log_error "$rendered/$component is empty: run mise run manifests:render"
+    log_error "$rendered/$component is empty"
     exit 1
   }
   log_info "$component"

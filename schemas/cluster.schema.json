@@ -42,7 +42,7 @@
       "uniqueItems": true
     },
     "components": {
-      "description": "Catalog components (gitops/components/<name>/) enabled on the cluster. manifests:render renders each one to rendered/<name>/.",
+      "description": "Catalog components (gitops/components/<name>/) enabled on the cluster. manifests:render renders each one to <out>/clusters/<cluster>/<name>/.",
       "items": {
         "$ref": "#/$defs/component"
       },

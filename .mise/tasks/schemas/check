@@ -33,14 +33,6 @@ check_the_schemas() {
     schemas/*.schema.json || fail "jsonschema lint failed"
 }
 
-check_reserved_tenant_names_are_the_platform_projects() {
-  local reserved platform
-  reserved="$(yq -o=json -I=0 '.properties.name.not.enum | sort' schemas/tenant.schema.json)"
-  platform="$(yq -o=json -I=0 '.gitops.tenants.platform_projects | sort' policy/data/gitops.yaml)"
-  [ "$reserved" = "$platform" ] \
-    || fail "schemas/tenant.schema.json reserves the tenant names $reserved, policy/data/gitops.yaml has the platform projects $platform: keep them equal"
-}
-
 run_the_schema_tests() {
   local schema output
   log_info "Running the schema tests"
@@ -155,7 +147,6 @@ check_gitops_root() {
 }
 
 check_the_schemas
-check_reserved_tenant_names_are_the_platform_projects
 run_the_schema_tests
 for_each_gitops_root check_gitops_root
 

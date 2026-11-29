@@ -10,6 +10,16 @@ log_info() { printf '%s[INFO]%s %s\n' "$_green" "$_reset" "$*" >&2; }
 log_warn() { printf '%s[WARN]%s %s\n' "$_yellow" "$_reset" "$*" >&2; }
 log_error() { printf '%s[ERROR]%s %s\n' "$_red" "$_reset" "$*" >&2; }
 
+default_gitops_source() { printf '%s\n' "$PWD/gitops"; }
+default_render_out() { printf '%s\n' "$PWD/rendered"; }
+
+path_from_the_caller_directory() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "${MISE_ORIGINAL_CWD:-$PWD}/$1" ;;
+  esac
+}
+
 existing_gitops_roots() {
   local root
   for root in ${GITOPS_ROOTS:-gitops testdata/gitops}; do
@@ -23,24 +33,10 @@ cluster_files() {
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort
 }
 
-rendered_files() {
-  [ -d "$1/clusters" ] || return 0
-  find "$1/clusters" -type f -path '*/rendered/*' -name '*.yaml' | LC_ALL=C sort
-}
-
 for_each_gitops_root() {
   local root
   while IFS= read -r root; do
     "$@" "$root" < /dev/null
-  done < <(existing_gitops_roots)
-}
-
-for_each_cluster_file() {
-  local root cluster_file
-  while IFS= read -r root; do
-    while IFS= read -r cluster_file; do
-      "$@" "$root" "$cluster_file" < /dev/null
-    done < <(cluster_files "$root")
   done < <(existing_gitops_roots)
 }
 
