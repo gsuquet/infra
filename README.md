@@ -60,7 +60,8 @@ checks whose files did not change. `terraform plan` stays local.
 
 `mise run manifests:render` renders each cluster of `gitops/` to `rendered/clusters/<cluster>/<component>/`
 (git-ignored), with a `source` file holding the infra commit, and `manifests:validate` checks that folder with
-kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree. The source must
+kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree;
+`--component` (with `--cluster`) renders and replaces only `<out>/clusters/<cluster>/<component>/`. The source must
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
 (`--update` rewrites them).

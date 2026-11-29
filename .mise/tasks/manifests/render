@@ -3,6 +3,7 @@
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
+#USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
 #USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/ and tenants/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
@@ -15,7 +16,13 @@ require git helm yq
 source_dir="$(path_from_the_caller_directory "${usage_source:-$(default_gitops_source)}")"
 out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
 only_cluster="${usage_cluster:-}"
+only_component="${usage_component:-}"
 given_commit="${usage_commit:-}"
+
+if [ -n "$only_component" ] && [ -z "$only_cluster" ]; then
+  log_error "--component $only_component needs --cluster"
+  exit 1
+fi
 
 [ -d "$source_dir/clusters" ] || {
   log_error "$source_dir has no clusters/ folder"
@@ -185,11 +192,33 @@ write_gitops_values() {
   done < <(yq '.tenants[]' "$cluster_file")
 }
 
+components_to_render() {
+  local cluster_file="$1"
+  if [ -z "$only_component" ]; then
+    yq '.components[].name' "$cluster_file"
+    return 0
+  fi
+  if ! COMPONENT="$only_component" yq -e '.components[] | select(.name == strenv(COMPONENT))' "$cluster_file" > /dev/null 2>&1; then
+    log_error "$cluster_file: component '$only_component' is not enabled in this cluster"
+    return 1
+  fi
+  printf '%s\n' "$only_component"
+}
+
 render_cluster() {
-  local root="$1" cluster_file="$2" cluster_out gitops_values component
+  local root="$1" cluster_file="$2" cluster_out gitops_values component components
   cluster_out="$out/clusters/$(basename "$(dirname "$cluster_file")")"
-  log_info "Rendering $cluster_file to $cluster_out"
-  rm -rf "$cluster_out"
+  if ! components="$(components_to_render "$cluster_file")"; then
+    errors=$((errors + 1))
+    return 0
+  fi
+  if [ -n "$only_component" ]; then
+    log_info "Rendering $only_component of $cluster_file to $cluster_out/$only_component"
+    rm -rf "${cluster_out:?}/$only_component"
+  else
+    log_info "Rendering $cluster_file to $cluster_out"
+    rm -rf "$cluster_out"
+  fi
 
   gitops_values="$work/gitops.yaml"
   for component in $(yq '.components[].name' "$cluster_file"); do
@@ -212,7 +241,7 @@ render_cluster() {
     else
       errors=$((errors + 1))
     fi
-  done < <(yq '.components[].name' "$cluster_file")
+  done <<< "$components"
 }
 
 if [ -n "$only_cluster" ]; then
