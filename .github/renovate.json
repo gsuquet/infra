@@ -34,7 +34,7 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "* 0-6 * * 1"
+      "* * * * 1"
     ]
   },
   "minimumReleaseAge": "3 days",
@@ -92,7 +92,7 @@
   "prHourlyLimit": 4,
   "rangeStrategy": "pin",
   "schedule": [
-    "* 0-6 * * 1"
+    "* * * * 1"
   ],
   "timezone": "Europe/Paris",
   "vulnerabilityAlerts": {
