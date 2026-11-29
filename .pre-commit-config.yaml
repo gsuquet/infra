@@ -94,11 +94,12 @@ repos:
         language: unsupported
         types: [file, yaml]
 
-      - id: renovate-config-validator
-        name: renovate-config-validator
-        entry: renovate-config-validator --strict
+      - id: lint-renovate
+        name: renovate.json against the Renovate JSON schema
+        entry: mise run lint:renovate
         language: unsupported
-        files: '(^|/).?renovate(?:rc)?(?:\.json[c5]?)?$'
+        files: ^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$
+        pass_filenames: false
 
       - id: terraform
         name: terraform (fmt, providers lock, validate, tflint, trivy)

@@ -262,14 +262,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install node npm:renovate
+      - name: Install jq jsonschema github:renovatebot/renovate
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           minimum_release_age: 3d
-          install_args: node npm:renovate
+          install_args: jq jsonschema github:renovatebot/renovate
 
-      - name: Validate the Renovate configuration
-        run: renovate-config-validator --strict .github/renovate.json
+      - name: Validate the Renovate configuration against the Renovate JSON schema
+        run: mise run lint:renovate
 
   shell:
     name: shell
