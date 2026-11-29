@@ -1,0 +1,6 @@
+---
+apiVersion: v2
+name: goodbye
+description: Test fixture chart with a single ConfigMap.
+type: application
+version: 0.1.0

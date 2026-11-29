@@ -12,5 +12,6 @@ components:
     values:
       hello:
         replicas: 2
+  - name: goodbye
 tenants:
   - team-a

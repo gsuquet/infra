@@ -16,7 +16,12 @@ k3s cluster until a Talos cluster from this repository replaces it.
   installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
   as PreSync hooks in Argo CD.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
-  stores no rendered output.
+  stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
+  CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
+  upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
+  kind remains. A component's `syncWave` (default 1) orders its Application: cert-manager (wave 2) starts after
+  the wave-1 Applications are Healthy. The root Application takes the highest wave, so its own health never gates
+  the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
@@ -64,8 +69,9 @@ checks whose files did not change. `terraform plan` stays local.
 kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree;
 `--component` (with `--cluster`) renders and replaces only `<out>/clusters/<cluster>/<component>/`. The source must
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
-needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
-(`--update` rewrites them).
+needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
+CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
+`testdata/expected/` (`--update` rewrites them).
 
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets

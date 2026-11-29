@@ -1,4 +1,8 @@
 {{- $cluster := .Values.gitops.cluster }}
+{{- $highestComponentWave := 1 }}
+{{- range $cluster.components }}
+{{- $highestComponentWave = max $highestComponentWave (int .syncWave) }}
+{{- end }}
 {{- range $component := $cluster.components }}
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -11,7 +15,7 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
   {{- end }}
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: {{ ternary $highestComponentWave (int $component.syncWave) (eq $component.name $.Release.Name) | quote }}
 spec:
   project: platform
   source:

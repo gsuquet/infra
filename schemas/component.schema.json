@@ -32,6 +32,12 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
     },
+    "syncWave": {
+      "default": 1,
+      "description": "Argo CD sync wave of the component's Application in argo-cd-apps, after the AppProjects (wave 0). The root Application syncs a wave once every Application of the waves before it is Healthy, so a component that needs another one takes a later wave.",
+      "minimum": 1,
+      "type": "integer"
+    },
     "targets": {
       "description": "Cluster targets that support the component. schemas:check fails if a cluster with another target enables it.",
       "items": {

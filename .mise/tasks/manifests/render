@@ -101,7 +101,7 @@ build_dependencies_pinned_by_chart_lock() {
 }
 
 split_into_one_file_per_resource() {
-  local manifest="$1" out="$2" documents duplicates files crds_with_another_wave
+  local manifest="$1" out="$2" documents duplicates files crds_with_another_wave crds_with_prune_or_delete_other_than_false
   local -x RELEASE_NAMESPACE="$3"
   local kind='(.kind | downcase)'
   local namespace_outside_the_release='(if (.metadata.namespace // "") != "" and .metadata.namespace != strenv(RELEASE_NAMESPACE) then (.metadata.namespace | downcase) + "-" else "" end)'
@@ -110,7 +110,13 @@ split_into_one_file_per_resource() {
   local crd_wave_before_custom_resources='"-1"'
   local is_crd='.kind == "CustomResourceDefinition"'
   local sync_wave='.metadata.annotations["argocd.argoproj.io/sync-wave"]'
-  local put_crds_in_their_wave="with(select($is_crd); $sync_wave = $crd_wave_before_custom_resources)"
+  local sync_options='.metadata.annotations["argocd.argoproj.io/sync-options"]'
+  local never_prune_or_delete='["Prune=false", "Delete=false"]'
+  local trimmed_sync_options="(($sync_options // \"\") | split(\",\") | map(trim) | map(select(. != \"\")))"
+  local is_prune_or_delete='test("^(Prune|Delete)=")'
+  local is_prune_or_delete_other_than_false='(test("^(Prune|Delete)=") and (test("^(Prune|Delete)=false$") | not))'
+  local keep_crds_out_of_prune_and_delete="$sync_options = ($trimmed_sync_options | map(select($is_prune_or_delete | not)) + $never_prune_or_delete | join(\",\"))"
+  local put_crds_in_their_wave_and_keep_them="with(select($is_crd); $sync_wave = $crd_wave_before_custom_resources | $keep_crds_out_of_prune_and_delete)"
 
   documents="$(yq ea '[select(. != null)] | length' "$manifest")"
   duplicates="$(yq ea "[select(. != null) | $file_name] | group_by(.) | map(select(length > 1) | .[0]) | .[]" "$manifest")"
@@ -120,9 +126,11 @@ split_into_one_file_per_resource() {
   fi
   crds_with_another_wave="$(yq ea "select($is_crd and $sync_wave != null and ($sync_wave | tostring) != $crd_wave_before_custom_resources) | .metadata.name" "$manifest")"
   [ -z "$crds_with_another_wave" ] || log_warn "$out: sync wave of these CRDs forced to -1: ${crds_with_another_wave//$'\n'/, }"
+  crds_with_prune_or_delete_other_than_false="$(yq ea "select($is_crd and ($trimmed_sync_options | any_c($is_prune_or_delete_other_than_false))) | .metadata.name" "$manifest")"
+  [ -z "$crds_with_prune_or_delete_other_than_false" ] || log_warn "$out: Prune or Delete of these CRDs overridden to false: ${crds_with_prune_or_delete_other_than_false//$'\n'/, }"
 
   mkdir -p "$out"
-  (cd "$out" && yq "select(. != null) | $put_crds_in_their_wave" -s "$file_name" "$manifest")
+  (cd "$out" && yq "select(. != null) | $put_crds_in_their_wave_and_keep_them" -s "$file_name" "$manifest")
 
   files="$(find "$out" -maxdepth 1 -type f -name '*.yaml' | wc -l | tr -d ' ')"
   if [ "$files" -ne "$documents" ]; then
@@ -178,7 +186,7 @@ write_gitops_values() {
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \
-      yq -i '.gitops.cluster.components += [{"name": strenv(COMPONENT), "namespace": (load(strenv(CATALOG)) | .namespace)}]' "$output"
+      yq -i '.gitops.cluster.components += [load(strenv(CATALOG)) | {"name": strenv(COMPONENT), "namespace": .namespace, "syncWave": (.syncWave // 1)}]' "$output"
   done < <(yq '.components[].name' "$cluster_file")
   while IFS= read -r tenant; do
     [ -n "$tenant" ] || continue
