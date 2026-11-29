@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects copies with a Gateway API file deleted, edited or added"
+#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects copies with a file of crds/ or templates/ deleted, edited or added"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -59,12 +59,33 @@ added="$(copy_of_the_chart added)"
 cp "$added/$crd" "$added/crds/customresourcedefinition-extra.gateway.networking.k8s.io.yaml"
 check_fails "an added CRD" "$added"
 
-unowned="$(copy_of_the_chart unowned)"
-printf 'kind: ConfigMap\n' > "$unowned/templates/configmap.yaml"
-check_passes "a template that vendor:gateway-api does not own" "$unowned"
+extra_crd="$(copy_of_the_chart extra-crd)"
+cp "$extra_crd/$crd" "$extra_crd/crds/extra.yaml"
+check_fails "a CRD copied to crds/extra.yaml" "$extra_crd"
+
+yml_copy="$(copy_of_the_chart yml-copy)"
+cp "$yml_copy/$crd" "$yml_copy/${crd%.yaml}.yml"
+check_fails "a .yml copy of a CRD" "$yml_copy"
+
+extra_template="$(copy_of_the_chart extra-template)"
+cat > "$extra_template/templates/x.yaml" << 'MANIFEST'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: x
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: default
+MANIFEST
+check_fails "a ClusterRoleBinding to cluster-admin added to templates/" "$extra_template"
 
 if [ "$failures" -gt 0 ]; then
   log_error "$failures vendor:gateway-api --check case(s) failed"
   exit 1
 fi
-log_info "vendor:gateway-api --check accepts the chart and rejects deleted, edited and added files"
+log_info "vendor:gateway-api --check accepts the chart and rejects every deleted, edited or added file of crds/ and templates/"
