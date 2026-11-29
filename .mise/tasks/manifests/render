@@ -1,12 +1,54 @@
 #!/usr/bin/env bash
-#MISE description="Render the enabled components of each cluster to <root>/clusters/<cluster>/rendered/<component>/"
+#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit"
 #MISE dir="{{config_root}}"
+#USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
+#USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
+#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/ and tenants/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
+#USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require helm yq
+require git helm yq
+
+source_dir="$(path_from_the_caller_directory "${usage_source:-$(default_gitops_source)}")"
+out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
+only_cluster="${usage_cluster:-}"
+given_commit="${usage_commit:-}"
+
+[ -d "$source_dir/clusters" ] || {
+  log_error "$source_dir has no clusters/ folder"
+  exit 1
+}
+
+in_a_git_checkout() {
+  [ -n "$(git -C "$1" ls-files -- . 2> /dev/null)" ]
+}
+
+commit_of_the_source() {
+  local head
+  if in_a_git_checkout "$source_dir"; then
+    head="$(git -C "$source_dir" rev-parse HEAD)"
+    if [ -n "$(git -C "$source_dir" status --porcelain)" ]; then
+      log_error "$source_dir is in a git checkout with uncommitted changes: commit them, the source files name the commit rendered"
+      return 1
+    fi
+    if [ -n "$given_commit" ] && [ "$given_commit" != "$head" ]; then
+      log_error "--commit $given_commit is not HEAD ($head) of the git checkout $source_dir"
+      return 1
+    fi
+    printf '%s\n' "$head"
+  else
+    if ! [[ "$given_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      log_error "$source_dir is not in a git checkout: pass --commit with the full infra commit it was extracted from"
+      return 1
+    fi
+    printf '%s\n' "$given_commit"
+  fi
+}
+
+commit="$(commit_of_the_source)"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -87,10 +129,10 @@ drop_the_empty_document_after_a_source_comment() {
 }
 
 render_component() {
-  local root="$1" cluster_dir="$2" cluster_file="$3" gitops_values="$4" component="$5"
+  local root="$1" cluster_out="$2" cluster_file="$3" gitops_values="$4" component="$5"
   local catalog="$root/components/$component"
   local chart="$catalog/sources"
-  local out="$cluster_dir/rendered/$component"
+  local component_out="$cluster_out/$component"
   local namespace kube_version cluster_overrides manifest api_versions
 
   if [ ! -f "$catalog/component.yaml" ] || [ ! -f "$chart/Chart.yaml" ]; then
@@ -119,7 +161,8 @@ render_component() {
     return 1
   fi
   drop_the_empty_document_after_a_source_comment "$manifest" > "$manifest.clean"
-  split_into_one_file_per_resource "$manifest.clean" "$out" "$namespace"
+  split_into_one_file_per_resource "$manifest.clean" "$component_out" "$namespace" || return 1
+  printf '%s\n' "$commit" > "$component_out/source"
 }
 
 write_gitops_values() {
@@ -143,10 +186,10 @@ write_gitops_values() {
 }
 
 render_cluster() {
-  local root="$1" cluster_file="$2" cluster_dir gitops_values component
-  cluster_dir="$(dirname "$cluster_file")"
-  log_info "Rendering cluster $cluster_dir"
-  rm -rf "$cluster_dir/rendered"
+  local root="$1" cluster_file="$2" cluster_out gitops_values component
+  cluster_out="$out/clusters/$(basename "$(dirname "$cluster_file")")"
+  log_info "Rendering $cluster_file to $cluster_out"
+  rm -rf "$cluster_out"
 
   gitops_values="$work/gitops.yaml"
   for component in $(yq '.components[].name' "$cluster_file"); do
@@ -163,7 +206,7 @@ render_cluster() {
 
   while IFS= read -r component; do
     [ -n "$component" ] || continue
-    if render_component "$root" "$cluster_dir" "$cluster_file" "$gitops_values" "$component"; then
+    if render_component "$root" "$cluster_out" "$cluster_file" "$gitops_values" "$component"; then
       log_info "  rendered $component"
       rendered=$((rendered + 1))
     else
@@ -172,7 +215,21 @@ render_cluster() {
   done < <(yq '.components[].name' "$cluster_file")
 }
 
-for_each_cluster_file render_cluster
+if [ -n "$only_cluster" ]; then
+  cluster_files_to_render="$source_dir/clusters/$only_cluster/cluster.yaml"
+  [ -f "$cluster_files_to_render" ] || {
+    log_error "$cluster_files_to_render is missing"
+    exit 1
+  }
+else
+  cluster_files_to_render="$(cluster_files "$source_dir")"
+fi
+
+log_info "Rendering $source_dir at $commit"
+while IFS= read -r cluster_file; do
+  [ -n "$cluster_file" ] || continue
+  render_cluster "$source_dir" "$cluster_file" < /dev/null
+done <<< "$cluster_files_to_render"
 
 if [ "$errors" -gt 0 ]; then
   log_error "$errors error(s), $rendered component(s) rendered"

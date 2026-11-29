@@ -9,13 +9,13 @@ k3s cluster until a Talos cluster from this repository replaces it.
 ## Platform
 
 * **Clusters**: kind, Talos (`siderolabs/talos` provider, no Ansible) and GKE, each created by Terraform.
-* **Bootstrap**: Terraform creates only the cluster. `mise run cluster:bootstrap` then applies the rendered
-  Gateway API CRDs, Cilium and Argo CD once, server-side as Argo CD's field manager (so a field later removed from
-  Git leaves the cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them and installs
-  everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then as
-  PreSync hooks in Argo CD.
-* **GitOps**: one vanilla, self-managed Argo CD per cluster, applying committed, rendered manifests with sync
-  waves.
+* **Bootstrap**: Terraform creates only the cluster. `mise run cluster:bootstrap` then renders the cluster and
+  applies its Gateway API CRDs, Cilium and Argo CD once, server-side as Argo CD's field manager (so a field later
+  removed from Git leaves the cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them and
+  installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
+  as PreSync hooks in Argo CD.
+* **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
+  stores no rendered output.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
@@ -35,8 +35,9 @@ landing-zone/gcp/          GCP foundations for GKE (planned)
 modules/                   every Terraform child module
 clusters/<name>/           one Terraform root per cluster
 gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart and default values)
-gitops/clusters/<name>/    cluster.yaml and rendered/<component>/
+gitops/clusters/<name>/    cluster.yaml
 gitops/tenants/            one file per tenant
+testdata/                  GitOps fixture and its expected render in testdata/expected/
 ```
 
 ## Usage
@@ -57,9 +58,16 @@ credentials and the first-apply bootstrap are described in
 ([`ci.yml`](.github/workflows/ci.yml)) runs the same tools on every pull request and push to main, and skips the
 checks whose files did not change. `terraform plan` stays local.
 
+`mise run manifests:render` renders each cluster of `gitops/` to `rendered/clusters/<cluster>/<component>/`
+(git-ignored), with a `source` file holding the infra commit, and `manifests:validate` checks that folder with
+kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree. The source must
+be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
+needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
+(`--update` rewrites them).
+
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside
-kind, the bootstrap only runs from `origin/main` with committed rendered files.
+kind, the bootstrap only runs from a clean `origin/main`.
 
 Work is tracked as GitHub issues.
 

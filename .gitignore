@@ -215,7 +215,5 @@ terragrunt-debug.tfvars.json
 
 
 #### Repository ####
-!**/rendered/
-!**/rendered/**
-
+/rendered/
 **/clusters/*/kubeconfig

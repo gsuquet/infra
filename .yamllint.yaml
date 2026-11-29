@@ -3,7 +3,8 @@ extends: default
 ignore: |
   **/sources/templates/
   /testdata/charts/*/templates/
-  rendered/
+  /rendered/
+  /testdata/expected/
   /.mise/locks/
 rules:
   comments:

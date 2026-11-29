@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-#MISE description="Validate the rendered manifests of each cluster with kubeconform, custom resources included"
+#MISE description="Validate with kubeconform, custom resources included, what manifests:render wrote to <out>/clusters/<cluster>/"
 #MISE dir="{{config_root}}"
+#USAGE flag "--out <dir>" help="Folder that manifests:render wrote (default: rendered/)"
+#USAGE flag "--source <dir>" help="GitOps tree it was rendered from, which gives each cluster's Kubernetes version (default: gitops/)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
 require kubeconform yq
+
+source_dir="$(path_from_the_caller_directory "${usage_source:-$(default_gitops_source)}")"
+out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -39,15 +44,15 @@ failures=0
 clusters=0
 
 validate_cluster() {
-  local cluster_file="$2" cluster_dir rendered rendered_crd_schemas
-  cluster_dir="$(dirname "$cluster_file")"
-  rendered="$cluster_dir/rendered"
+  local cluster_file="$1" cluster rendered rendered_crd_schemas
+  cluster="$(basename "$(dirname "$cluster_file")")"
+  rendered="$out/clusters/$cluster"
   if [ ! -d "$rendered" ]; then
-    log_warn "$cluster_dir: nothing rendered (run 'mise run manifests:render')"
+    log_warn "$rendered: nothing rendered for $cluster_file (run 'mise run manifests:render')"
     return 0
   fi
   clusters=$((clusters + 1))
-  rendered_crd_schemas="$work/$(printf '%s' "$cluster_dir" | cksum | cut -d' ' -f1)"
+  rendered_crd_schemas="$work/$cluster"
   mkdir -p "$rendered_crd_schemas"
   write_json_schemas_of_rendered_crds "$rendered" "$rendered_crd_schemas"
 
@@ -62,8 +67,15 @@ validate_cluster() {
   fi
 }
 
-for_each_cluster_file validate_cluster
+while IFS= read -r cluster_file; do
+  [ -n "$cluster_file" ] || continue
+  validate_cluster "$cluster_file" < /dev/null
+done < <(cluster_files "$source_dir")
 
+if [ "$clusters" -eq 0 ]; then
+  log_error "$out has no cluster of $source_dir: run 'mise run manifests:render' first"
+  exit 1
+fi
 if [ "$failures" -gt 0 ]; then
   log_error "$failures of $clusters cluster(s) have invalid manifests"
   exit 1
