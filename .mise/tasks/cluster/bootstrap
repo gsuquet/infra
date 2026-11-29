@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: render it, apply its gateway-api, cilium and argo-cd once, then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, then the root Application"
 #MISE dir="{{config_root}}"
-#USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ and gitops/clusters/<cluster>/"
+#USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
-#USAGE flag "--allow-unmerged" help="Skip the check that HEAD is origin/main with a clean working tree (throwaway clusters)"
+#USAGE flag "--only <component>" help="Re-apply only this component: gateway-api, cilium, argo-cd or argo-cd-apps. Needs --force"
+#USAGE flag "--allow-unmerged" help="Render the cluster from this infra checkout instead of reading gitops-platform main (throwaway clusters)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -14,48 +15,56 @@ source .mise/tasks/cluster/_lib.sh
 require kubectl yq git terraform
 
 cluster="${usage_cluster:?}"
+only="${usage_only:-}"
+force="${usage_force:-false}"
 TIMEOUT="${TIMEOUT:-5m}"
-cluster_file="$(cluster_file "$cluster")"
-out="$(default_render_out)"
-rendered="$out/clusters/$cluster"
+gitops_platform_url=https://github.com/gsuquet/gitops-platform.git
+gitops_platform_branch=main
+crds_then_cni_then_argocd_then_root_application="gateway-api cilium argo-cd argo-cd-apps"
+argocd_field_manager=argocd-controller
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG ROOT_APPLICATION
 
-enabled() { COMPONENT="$1" yq -e '.components[] | select(.name == strenv(COMPONENT))' "$cluster_file" > /dev/null 2>&1; }
-for component in argo-cd argo-cd-apps; do
-  enabled "$component" || {
-    log_error "$cluster_file must enable $component"
+if [ -n "$only" ]; then
+  case " $crds_then_cni_then_argocd_then_root_application " in
+    *" $only "*) ;;
+    *)
+      log_error "--only takes one of: $crds_then_cni_then_argocd_then_root_application"
+      exit 1
+      ;;
+  esac
+  [ "$force" = "true" ] || {
+    log_error "--only re-applies a component of a bootstrapped cluster: add --force"
     exit 1
   }
-done
-crds_then_cni_then_argocd=()
-for component in gateway-api cilium argo-cd; do
-  enabled "$component" && crds_then_cni_then_argocd+=("$component")
-done
+fi
 
-if bootstrapped && [ "${usage_force:-false}" != "true" ]; then
+if bootstrapped && [ "$force" != "true" ]; then
   log_error "$cluster is already bootstrapped (Application $ROOT_APPLICATION exists). Argo CD owns it: use --force only to recover a broken Argo CD."
   exit 1
 fi
 
-require_a_clean_origin_main() {
-  git fetch --quiet origin main
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
-    || {
-      log_error "HEAD is not origin/main, which Argo CD syncs: check out main and pull"
-      exit 1
-    }
-  [ -z "$(git status --porcelain)" ] \
-    || {
-      log_error "the working tree has uncommitted changes"
-      exit 1
-    }
-}
-[ "${usage_allow_unmerged:-false}" = "true" ] || require_a_clean_origin_main
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 
-mise run manifests:render --cluster "$cluster" --out "$out"
+if [ "${usage_allow_unmerged:-false}" = "true" ]; then
+  out="$(default_render_out)"
+  mise run manifests:render --cluster "$cluster" --out "$out"
+  rendered="$out/clusters/$cluster"
+else
+  git clone --quiet --depth 1 --branch "$gitops_platform_branch" "$gitops_platform_url" "$work/gitops-platform"
+  log_info "gitops-platform $gitops_platform_branch at $(git -C "$work/gitops-platform" rev-parse HEAD)"
+  rendered="$work/gitops-platform/clusters/$cluster"
+fi
 
-argocd_field_manager=argocd-controller
+required_components="argo-cd argo-cd-apps"
+[ -z "$only" ] || required_components="$only"
+for component in $required_components; do
+  [ -d "$rendered/$component" ] || {
+    log_error "$rendered has no $component: enable it in gitops/clusters/$cluster/cluster.yaml, then promote it (mise run promote $cluster $component)"
+    exit 1
+  }
+done
 
 apply_as_argocd_or_fail_when_none_selected() {
   local selection="$1" documents
@@ -67,7 +76,9 @@ apply_as_argocd_or_fail_when_none_selected() {
 }
 
 namespaces_and_crds='.kind == "Namespace" or .kind == "CustomResourceDefinition"'
-for component in "${crds_then_cni_then_argocd[@]}"; do
+
+apply_and_roll_out() {
+  local component="$1" files crd workloads workload namespace
   files=("$rendered/$component"/*.yaml)
   [ -e "${files[0]}" ] || {
     log_error "$rendered/$component is empty"
@@ -81,23 +92,48 @@ for component in "${crds_then_cni_then_argocd[@]}"; do
     done
   fi
 
-  apply_as_argocd_or_fail_when_none_selected "($namespaces_and_crds) | not" "${files[@]}" || continue
+  apply_as_argocd_or_fail_when_none_selected "($namespaces_and_crds) | not" "${files[@]}" || return 0
 
   workloads="$(yq -N 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet") | (.kind | downcase) + "/" + .metadata.name + " " + (.metadata.namespace // "default")' "${files[@]}")"
-  [ -n "$workloads" ] || continue
+  [ -n "$workloads" ] || return 0
   while read -r workload namespace; do
     kubectl rollout status --namespace "$namespace" --timeout="$TIMEOUT" "$workload"
   done <<< "$workloads"
   kubectl wait --for=condition=Ready --timeout="$TIMEOUT" nodes --all
+}
+
+wait_for_cluster_dns() {
+  log_info "cluster DNS: the kube-dns Deployment of kube-system (CoreDNS)"
+  kubectl rollout status --namespace kube-system --selector k8s-app=kube-dns --timeout="$TIMEOUT" deployment
+}
+
+apply_the_appprojects_then_the_root_application() {
+  local apps=("$rendered/argo-cd-apps"/*.yaml)
+  [ -n "$(yq -N 'select(.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)) | .metadata.name' "${apps[@]}")" ] \
+    || {
+      log_error "argo-cd-apps renders no Application named $ROOT_APPLICATION"
+      exit 1
+    }
+  log_info "argo-cd-apps: AppProjects, then the root Application $ROOT_APPLICATION"
+  apply_as_argocd_or_fail_when_none_selected '.kind != "Application"' "${apps[@]}" || true
+  apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"
+}
+
+for component in $crds_then_cni_then_argocd_then_root_application; do
+  [ -z "$only" ] || [ "$component" = "$only" ] || continue
+  [ -d "$rendered/$component" ] || continue
+  case "$component" in
+    argo-cd)
+      wait_for_cluster_dns
+      apply_and_roll_out "$component"
+      ;;
+    argo-cd-apps) apply_the_appprojects_then_the_root_application ;;
+    *) apply_and_roll_out "$component" ;;
+  esac
 done
 
-apps=("$rendered/argo-cd-apps"/*.yaml)
-[ -n "$(yq -N 'select(.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)) | .metadata.name' "${apps[@]}")" ] \
-  || {
-    log_error "argo-cd-apps renders no Application named $ROOT_APPLICATION"
-    exit 1
-  }
-log_info "argo-cd-apps: AppProjects, then the root Application $ROOT_APPLICATION"
-apply_as_argocd_or_fail_when_none_selected '.kind != "Application"' "${apps[@]}" || true
-apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"
-log_info "$cluster bootstrapped: Argo CD now owns it"
+if [ -n "$only" ]; then
+  log_info "$only re-applied on $cluster"
+else
+  log_info "$cluster bootstrapped: Argo CD now owns it"
+fi

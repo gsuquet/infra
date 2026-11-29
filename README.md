@@ -9,9 +9,10 @@ k3s cluster until a Talos cluster from this repository replaces it.
 ## Platform
 
 * **Clusters**: kind, Talos (`siderolabs/talos` provider, no Ansible) and GKE, each created by Terraform.
-* **Bootstrap**: Terraform creates only the cluster. `mise run cluster:bootstrap` then renders the cluster and
-  applies its Gateway API CRDs, Cilium and Argo CD once, server-side as Argo CD's field manager (so a field later
-  removed from Git leaves the cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them and
+* **Bootstrap**: Terraform creates only the cluster. `mise run cluster:bootstrap` then reads the cluster from
+  gitops-platform `main` (kind: a local render) and applies its Gateway API CRDs, Cilium and, once CoreDNS is
+  ready, Argo CD once, server-side as Argo CD's field manager (so a field later removed from Git leaves the
+  cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them from gitops-platform and
   installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
   as PreSync hooks in Argo CD.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
@@ -72,8 +73,9 @@ needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares 
 the branch, the commit and the file, and pushes nothing.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
-destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside
-kind, the bootstrap only runs from a clean `origin/main`.
+destroys it. `cluster:bootstrap --force [--only <component>] <name>` re-applies the bootstrap files, or one
+component's, to recover a broken Argo CD; `--allow-unmerged`, which `cluster:up` passes for kind, renders this
+checkout instead of reading gitops-platform `main`.
 
 Work is tracked as GitHub issues.
 
