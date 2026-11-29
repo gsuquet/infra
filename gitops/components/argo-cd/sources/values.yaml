@@ -1,7 +1,15 @@
 ---
 argo-cd:
+  fullnameOverride: argocd
+  dex:
+    enabled: false
+  notifications:
+    enabled: false
+  applicationSet:
+    replicas: 0
   configs:
     cm:
+      application.resourceTrackingMethod: annotation
       resource.customizations.health.argoproj.io_Application: |
         hs = {}
         hs.status = "Progressing"
@@ -13,3 +21,8 @@ argo-cd:
           end
         end
         return hs
+    params:
+      controller.diff.server.side: "true"
+    secret:
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false

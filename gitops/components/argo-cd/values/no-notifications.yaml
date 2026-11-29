@@ -1,4 +1,0 @@
----
-argo-cd:
-  notifications:
-    enabled: false

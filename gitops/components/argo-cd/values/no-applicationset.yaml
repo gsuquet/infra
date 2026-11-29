@@ -1,4 +1,0 @@
----
-argo-cd:
-  applicationSet:
-    replicas: 0

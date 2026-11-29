@@ -17,7 +17,7 @@ k3s cluster until a Talos cluster from this repository replaces it.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying committed, rendered manifests with sync
   waves.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
-  values live in `values/`, one file per decision; `cluster.yaml` overrides them, and `manifests:render` sets
+  values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
   `external-secrets`.
@@ -34,7 +34,7 @@ landing-zone/cloudflare/   Cloudflare account: R2 state bucket, domains, Zero Tr
 landing-zone/gcp/          GCP foundations for GKE (planned)
 modules/                   every Terraform child module
 clusters/<name>/           one Terraform root per cluster
-gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart), values/
+gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart and default values)
 gitops/clusters/<name>/    cluster.yaml and rendered/<component>/
 gitops/tenants/            one file per tenant
 ```

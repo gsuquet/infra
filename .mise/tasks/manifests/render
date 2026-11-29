@@ -91,7 +91,7 @@ render_component() {
   local catalog="$root/components/$component"
   local chart="$catalog/sources"
   local out="$cluster_dir/rendered/$component"
-  local namespace kube_version cluster_overrides manifest api_versions component_values values_last_wins
+  local namespace kube_version cluster_overrides manifest api_versions
 
   if [ ! -f "$catalog/component.yaml" ] || [ ! -f "$chart/Chart.yaml" ]; then
     log_error "$cluster_file: component '$component' needs $catalog/component.yaml and $chart/Chart.yaml"
@@ -107,20 +107,14 @@ render_component() {
   manifest="$work/manifest.yaml"
   COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$cluster_file" > "$cluster_overrides"
 
-  values_last_wins=()
-  for component_values in "$catalog"/values/*.yaml; do
-    [ -f "$component_values" ] || continue
-    values_last_wins+=(--values "$component_values")
-  done
-  values_last_wins+=(--values "$cluster_overrides" --values "$gitops_values")
-
   if ! helm template "$component" "$chart" \
     --namespace "$namespace" \
     --kube-version "$kube_version" \
     ${api_versions:+--api-versions "$api_versions"} \
     --include-crds \
     --skip-tests \
-    "${values_last_wins[@]}" > "$manifest"; then
+    --values "$cluster_overrides" \
+    --values "$gitops_values" > "$manifest"; then
     log_error "$cluster_file: helm template failed for '$component'"
     return 1
   fi
