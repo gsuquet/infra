@@ -1,5 +1,4 @@
 ---
-repoURL: https://github.com/gsuquet/infra.git
+repoURL: https://github.com/gsuquet/gitops-platform.git
 targetRevision: main
-clustersPath: gitops/clusters
 cascadeDelete: false
