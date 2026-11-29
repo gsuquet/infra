@@ -9,4 +9,3 @@ data:
   cluster: "kind-fixture"
   target: "kind"
   tenants: "team-a"
-  components: hello:hello:1,goodbye:goodbye:3

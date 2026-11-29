@@ -16,9 +16,11 @@ k3s cluster until a Talos cluster from this repository replaces it.
   installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
   as PreSync hooks in Argo CD.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
-  stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`, so
-  Argo CD never deletes the custom resources of a component. A component's `syncWave` (default 1) orders its
-  Application: cert-manager (wave 2) starts after the wave-1 Applications are Healthy.
+  stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
+  CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
+  upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
+  kind remains. A component's `syncWave` (default 1) orders its Application: cert-manager (wave 2) starts after
+  the wave-1 Applications are Healthy.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:

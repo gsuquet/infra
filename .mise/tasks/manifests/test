@@ -7,7 +7,7 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require diff
+require diff grep yq
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -17,9 +17,36 @@ fixture="$work/testdata/gitops"
 rendered="$work/rendered"
 expected=testdata/expected
 
+cluster=kind-fixture
+applications_component=argo-cd-apps
+render_log="$work/render.log"
+override_warning="Prune or Delete of these CRDs overridden to false:"
+crd_with_its_own_prune_and_delete=greetings.example.com
+crd_without_sync_options=farewells.example.com
+
 cp -R testdata "$work/testdata"
-mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered"
-mise run manifests:validate --source "$fixture" --out "$rendered"
+cp -R "gitops/components/$applications_component" "$fixture/components/$applications_component"
+COMPONENT="$applications_component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$fixture/clusters/$cluster/cluster.yaml"
+
+if ! mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" 2> "$render_log"; then
+  cat "$render_log" >&2
+  exit 1
+fi
+cat "$render_log" >&2
+override_warnings="$(grep -F -- "$override_warning" "$render_log" || true)"
+if ! grep -qF -- "$crd_with_its_own_prune_and_delete" <<< "$override_warnings"; then
+  log_error "The render did not warn that it overrode Prune and Delete of $crd_with_its_own_prune_and_delete"
+  exit 1
+fi
+if grep -qF -- "$crd_without_sync_options" <<< "$override_warnings"; then
+  log_error "The render warned about $crd_without_sync_options, which sets no Prune or Delete"
+  exit 1
+fi
+
+rendered_without_the_argo_cd_crds_it_needs="$work/rendered-without-applications"
+cp -R "$rendered" "$rendered_without_the_argo_cd_crds_it_needs"
+rm -rf "${rendered_without_the_argo_cd_crds_it_needs:?}/clusters/$cluster/$applications_component"
+mise run manifests:validate --source "$fixture" --out "$rendered_without_the_argo_cd_crds_it_needs"
 
 if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected"
@@ -34,7 +61,6 @@ if ! diff -r "$expected" "$rendered"; then
 fi
 log_info "The render of the fixture matches $expected"
 
-cluster=kind-fixture
 component=hello
 sibling_left_alone="$rendered/clusters/$cluster/another-component/kept.yaml"
 stale_file_of_the_component="$rendered/clusters/$cluster/$component/stale.yaml"
