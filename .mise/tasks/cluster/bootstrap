@@ -57,11 +57,30 @@ else
   rendered="$work/gitops-platform/clusters/$cluster"
 fi
 
-required_components="argo-cd argo-cd-apps"
-[ -z "$only" ] || required_components="$only"
-for component in $required_components; do
+cluster_file="$(cluster_file "$cluster")"
+argocd_components="argo-cd argo-cd-apps"
+
+enabled_in_the_cluster_file() {
+  COMPONENT="$1" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$cluster_file" > /dev/null 2>&1
+}
+
+for component in $crds_then_cni_then_argocd_then_root_application; do
+  [ -z "$only" ] || [ "$component" = "$only" ] || continue
+  if ! enabled_in_the_cluster_file "$component"; then
+    case " $argocd_components " in
+      *" $component "*)
+        log_error "$component is not enabled in $cluster_file: the bootstrap hands the cluster over to it"
+        exit 1
+        ;;
+    esac
+    [ -z "$only" ] || {
+      log_error "--only $component: it is not enabled in $cluster_file"
+      exit 1
+    }
+    continue
+  fi
   [ -d "$rendered/$component" ] || {
-    log_error "$rendered has no $component: enable it in gitops/clusters/$cluster/cluster.yaml, then promote it (mise run promote $cluster $component)"
+    log_error "$component is enabled but not promoted to gitops-platform: run mise run promote $cluster $component, or merge its promotion"
     exit 1
   }
 done
