@@ -66,6 +66,11 @@ be a clean git checkout, since `source` names its commit; an extracted tree, suc
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
 (`--update` rewrites them).
 
+`mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
+[gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets
+`clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip); `--dry-run` prints
+the branch, the commit and the file, and pushes nothing.
+
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside
 kind, the bootstrap only runs from a clean `origin/main`.
