@@ -112,7 +112,7 @@ repos:
         name: shellcheck and shfmt (mise tasks)
         entry: mise run lint:shell
         language: unsupported
-        files: ^\.mise/tasks/
+        files: ^(\.mise/tasks/|\.editorconfig$)
         pass_filenames: false
 
       - id: lint-actions

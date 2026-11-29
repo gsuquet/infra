@@ -1,12 +1,3 @@
-{{- /*
-One Application per component enabled in cluster.yaml, this one included: the
-argo-cd-apps Application is the root, the only one the Terraform bootstrap
-applies. Argo CD then creates the others from it.
-
-No resources-finalizer: deleting an Application (a component removed from
-cluster.yaml) orphans its resources instead of deleting them. Removing a
-platform component stays an explicit step.
-*/ -}}
 {{- $cluster := .Values.gitops.cluster }}
 {{- range $component := $cluster.components }}
 ---
@@ -31,8 +22,6 @@ spec:
       prune: true
       selfHeal: true
     syncOptions:
-      # Large CRDs exceed the client-side apply annotation limit; the
-      # argocd-adopt experiment ran with server-side apply and diff.
       - ServerSideApply=true
     retry:
       limit: 5

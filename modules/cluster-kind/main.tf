@@ -2,9 +2,7 @@ resource "kind_cluster" "this" {
   name            = var.name
   node_image      = var.node_image
   kubeconfig_path = var.kubeconfig_path
-  # Without a CNI the node never gets Ready: the bootstrap waits for it after
-  # it installs Cilium instead.
-  wait_for_ready = !var.disable_default_cni
+  wait_for_ready  = local.nodes_get_ready_without_a_cni_from_the_bootstrap
 
   kind_config {
     kind        = "Cluster"

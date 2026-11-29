@@ -8,7 +8,6 @@ source .mise/tasks/_lib/gitops.sh
 
 require conftest
 
-# Formatting first: opa fmt style, so diffs stay small. Fix with: conftest fmt policy
 conftest fmt --check policy || {
   log_error "Rego files are not formatted. Run 'mise x -- conftest fmt policy'."
   exit 1

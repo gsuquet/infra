@@ -10,3 +10,8 @@ indent_size = 2
 
 [*.{tf,tfvars}]
 indent_size = 2
+
+[.mise/tasks/**]
+switch_case_indent = true
+binary_next_line = true
+space_redirects = true

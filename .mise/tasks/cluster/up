@@ -3,9 +3,6 @@
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
-# Terraform credentials, for roots with a remote state, come from the
-# environment. A kind cluster bootstraps from the working tree (it is
-# throwaway); every other cluster only from origin/main.
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -31,6 +28,6 @@ if bootstrapped; then
   exit 0
 fi
 
-flags=()
-[ "$(yq '.target' "$cluster_file")" = "kind" ] && flags=(--allow-unmerged)
-mise run cluster:bootstrap "${flags[@]}" "$cluster"
+throwaway_kind_clusters_bootstrap_from_the_working_tree=()
+[ "$(yq '.target' "$cluster_file")" = "kind" ] && throwaway_kind_clusters_bootstrap_from_the_working_tree=(--allow-unmerged)
+mise run cluster:bootstrap "${throwaway_kind_clusters_bootstrap_from_the_working_tree[@]}" "$cluster"

@@ -19,7 +19,7 @@ variable "domains" {
   }))
   default = {
     "gsuquet.com" = {
-      hsts_max_age = 86400 # TODO: raise to 2592000, then 31536000, once a day without HTTPS issues has passed
+      hsts_max_age = 86400
       proton = {
         verification = "454bd6dc87d5f8902d743764672696a158aff8cf"
         dkim_target  = "dreoysz2xi4pom4tvksmruysugk2khqrsns6in2gqsgq357nzl3ea"
