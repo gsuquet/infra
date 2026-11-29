@@ -10,8 +10,10 @@ k3s cluster until a Talos cluster from this repository replaces it.
 
 * **Clusters**: kind, Talos (`siderolabs/talos` provider, no Ansible) and GKE, each created by Terraform.
 * **Bootstrap**: Terraform creates only the cluster. `mise run cluster:bootstrap` then applies the rendered
-  Gateway API CRDs, Cilium and Argo CD once, as Argo CD's field manager, with the root Application of
-  `argo-cd-apps`. Argo CD adopts them and installs everything else.
+  Gateway API CRDs, Cilium and Argo CD once, server-side as Argo CD's field manager (so a field later removed from
+  Git leaves the cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them and installs
+  everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then as
+  PreSync hooks in Argo CD.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying committed, rendered manifests with sync
   waves.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
