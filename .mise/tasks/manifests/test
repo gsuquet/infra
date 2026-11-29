@@ -33,3 +33,26 @@ if ! diff -r "$expected" "$rendered"; then
   exit 1
 fi
 log_info "The render of the fixture matches $expected"
+
+cluster=kind-fixture
+component=hello
+sibling_left_alone="$rendered/clusters/$cluster/another-component/kept.yaml"
+stale_file_of_the_component="$rendered/clusters/$cluster/$component/stale.yaml"
+mkdir -p "$(dirname "$sibling_left_alone")"
+touch "$sibling_left_alone" "$stale_file_of_the_component"
+
+if mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" --component "$component"; then
+  log_error "--component without --cluster must fail"
+  exit 1
+fi
+mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" --cluster "$cluster" --component "$component"
+
+if [ ! -f "$sibling_left_alone" ]; then
+  log_error "--component $component removed $sibling_left_alone, outside its folder"
+  exit 1
+fi
+if ! diff -r "$expected/clusters/$cluster/$component" "$rendered/clusters/$cluster/$component"; then
+  log_error "--component $component did not replace its folder with the render of $expected/clusters/$cluster/$component"
+  exit 1
+fi
+log_info "--component $component replaces only its own folder"
