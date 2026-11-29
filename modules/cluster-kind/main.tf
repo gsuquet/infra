@@ -2,7 +2,7 @@ resource "kind_cluster" "this" {
   name            = var.name
   node_image      = var.node_image
   kubeconfig_path = var.kubeconfig_path
-  wait_for_ready  = local.nodes_get_ready_without_a_cni_from_the_bootstrap
+  wait_for_ready  = !var.disable_default_cni
 
   kind_config {
     kind        = "Cluster"

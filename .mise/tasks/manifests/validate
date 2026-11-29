@@ -12,8 +12,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 nullable_becomes_a_null_type='(.. | select(tag == "!!map" and .nullable == true and has("type"))) |= (.type = [.type, "null"] | del(.nullable))'
-listed_properties_deny_the_others_unless_unknown_fields_are_preserved='(.. | select(tag == "!!map" and has("properties") and (has("additionalProperties") | not) and .["x-kubernetes-preserve-unknown-fields"] != true)) |= .additionalProperties = false'
-openapi_to_strict_json_schema="$nullable_becomes_a_null_type | $listed_properties_deny_the_others_unless_unknown_fields_are_preserved"
+deny_unlisted_properties='(.. | select(tag == "!!map" and has("properties") and (has("additionalProperties") | not) and .["x-kubernetes-preserve-unknown-fields"] != true)) |= .additionalProperties = false'
+openapi_to_strict_json_schema="$nullable_becomes_a_null_type | $deny_unlisted_properties"
 
 write_json_schemas_of_rendered_crds() {
   local rendered="$1" schemas="$2" crd group kind version

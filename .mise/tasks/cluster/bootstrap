@@ -37,11 +37,11 @@ if bootstrapped && [ "${usage_force:-false}" != "true" ]; then
   exit 1
 fi
 
-require_what_argocd_syncs_head_at_origin_main_with_committed_render() {
+require_head_at_origin_main_with_committed_render() {
   git fetch --quiet origin main
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
     || {
-      log_error "HEAD is not origin/main: check out main and pull"
+      log_error "HEAD is not origin/main, which Argo CD syncs: check out main and pull"
       exit 1
     }
   [ -z "$(git status --porcelain -- "$rendered")" ] \
@@ -50,14 +50,14 @@ require_what_argocd_syncs_head_at_origin_main_with_committed_render() {
       exit 1
     }
 }
-[ "${usage_allow_unmerged:-false}" = "true" ] || require_what_argocd_syncs_head_at_origin_main_with_committed_render
+[ "${usage_allow_unmerged:-false}" = "true" ] || require_head_at_origin_main_with_committed_render
 
 argocd_field_manager=argocd-controller
 
 apply_as_argocd_or_fail_when_none_selected() {
   local selection="$1" documents
   shift
-  documents="$(yq e "select($selection)" "$@")"
+  documents="$(yq "select($selection)" "$@")"
   [ -n "$documents" ] || return 1
   printf '%s\n' "$documents" \
     | kubectl apply --server-side --field-manager="$argocd_field_manager" --force-conflicts -f -
@@ -73,14 +73,14 @@ for component in "${crds_then_cni_then_argocd[@]}"; do
   log_info "$component"
 
   if apply_as_argocd_or_fail_when_none_selected "$namespaces_and_crds" "${files[@]}"; then
-    for crd in $(yq e -N 'select(.kind == "CustomResourceDefinition") | .metadata.name' "${files[@]}"); do
+    for crd in $(yq -N 'select(.kind == "CustomResourceDefinition") | .metadata.name' "${files[@]}"); do
       kubectl wait --for=condition=Established --timeout="$TIMEOUT" "crd/$crd"
     done
   fi
 
   apply_as_argocd_or_fail_when_none_selected "($namespaces_and_crds) | not" "${files[@]}" || continue
 
-  workloads="$(yq e -N 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet") | (.kind | downcase) + "/" + .metadata.name + " " + (.metadata.namespace // "default")' "${files[@]}")"
+  workloads="$(yq -N 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet") | (.kind | downcase) + "/" + .metadata.name + " " + (.metadata.namespace // "default")' "${files[@]}")"
   [ -n "$workloads" ] || continue
   while read -r workload namespace; do
     kubectl rollout status --namespace "$namespace" --timeout="$TIMEOUT" "$workload"
@@ -89,18 +89,12 @@ for component in "${crds_then_cni_then_argocd[@]}"; do
 done
 
 apps=("$rendered/argo-cd-apps"/*.yaml)
-[ -n "$(yq e -N 'select(.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)) | .metadata.name' "${apps[@]}")" ] \
+[ -n "$(yq -N 'select(.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)) | .metadata.name' "${apps[@]}")" ] \
   || {
     log_error "argo-cd-apps renders no Application named $ROOT_APPLICATION"
     exit 1
   }
 log_info "argo-cd-apps: AppProjects, then the root Application $ROOT_APPLICATION"
-apply_app_projects_before_the_applications_that_use_them() {
-  apply_as_argocd_or_fail_when_none_selected '.kind != "Application"' "$@" || true
-}
-apply_only_the_root_application_argocd_creates_the_others_from() {
-  apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "$@"
-}
-apply_app_projects_before_the_applications_that_use_them "${apps[@]}"
-apply_only_the_root_application_argocd_creates_the_others_from "${apps[@]}"
+apply_as_argocd_or_fail_when_none_selected '.kind != "Application"' "${apps[@]}" || true
+apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"
 log_info "$cluster bootstrapped: Argo CD now owns it"
