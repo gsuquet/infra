@@ -86,6 +86,13 @@
         "lockFileMaintenance"
       ],
       "semanticCommitScope": "lock"
+    },
+    {
+      "description": "Kubernetes JSON schemas: upstream commits every two days or so and Renovate ages the newest commit of master, so a 3-day minimumReleaseAge would skip most weekly runs; 1 day lets the pin move almost every week",
+      "matchDepNames": [
+        "yannh/kubernetes-json-schema"
+      ],
+      "minimumReleaseAge": "1 day"
     }
   ],
   "prConcurrentLimit": 10,
