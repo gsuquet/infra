@@ -14,7 +14,9 @@ k3s cluster until a Talos cluster from this repository replaces it.
   `argo-cd-apps`. Argo CD adopts them and installs everything else.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying committed, rendered manifests with sync
   waves.
-* **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. Baseline:
+* **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
+  values live in `values/`, one file per decision; `cluster.yaml` overrides them, and `manifests:render` sets
+  `gitops.cluster` and `gitops.tenants` last. Baseline:
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
   `external-secrets`.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
@@ -30,7 +32,7 @@ landing-zone/cloudflare/   Cloudflare account: R2 state bucket, domains, Zero Tr
 landing-zone/gcp/          GCP foundations for GKE (planned)
 modules/                   every Terraform child module
 clusters/<name>/           one Terraform root per cluster
-gitops/components/<name>/  component catalog: Helm source and default values
+gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart), values/
 gitops/clusters/<name>/    cluster.yaml and rendered/<component>/
 gitops/tenants/            one file per tenant
 ```
@@ -49,11 +51,9 @@ The Cloudflare landing zone runs through `mise run tf` (write token) and `mise r
 credentials and the first-apply bootstrap are described in
 [`landing-zone/cloudflare/README.md`](landing-zone/cloudflare/README.md).
 
-`pre-commit run --all-files` runs the static checks: local hooks that call the tools mise pins. CI
-([`ci.yml`](.github/workflows/ci.yml)) runs the same tools as native steps on every pull request and push to main,
-without pre-commit: a `changes` job detects the changed paths, then each check job (workflows, Terraform, GitOps,
-YAML, JSON and TOML, Renovate, shell) skips itself when its files did not change. Secrets, spelling and the pull
-request title ([`pr-title.yml`](.github/workflows/pr-title.yml)) are always checked. `terraform plan` stays local.
+`pre-commit run --all-files` runs the static checks with the tools mise pins. CI
+([`ci.yml`](.github/workflows/ci.yml)) runs the same tools on every pull request and push to main, and skips the
+checks whose files did not change. `terraform plan` stays local.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force <name>` re-applies the bootstrap files to recover a broken Argo CD. Outside
