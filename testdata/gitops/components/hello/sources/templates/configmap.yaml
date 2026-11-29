@@ -7,3 +7,4 @@ data:
   cluster: {{ .Values.gitops.cluster.name | quote }}
   target: {{ .Values.gitops.cluster.target | quote }}
   tenants: {{ .Values.gitops.tenants | keys | sortAlpha | join "," | quote }}
+  components: {{ range $index, $component := .Values.gitops.cluster.components }}{{ if $index }},{{ end }}{{ printf "%s:%s:%v" $component.name $component.namespace $component.syncWave }}{{ end }}

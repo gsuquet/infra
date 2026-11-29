@@ -4,7 +4,7 @@ kind: CustomResourceDefinition
 metadata:
   name: greetings.example.com
   annotations:
-    argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=true
+    argocd.argoproj.io/sync-options: ServerSideApply=true, Prune=true,Delete=true
 spec:
   group: example.com
   names:

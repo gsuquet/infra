@@ -1,0 +1,24 @@
+---
+# Source: hello/charts/hello/crds/farewells.example.com.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: farewells.example.com
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  group: example.com
+  names:
+    kind: Farewell
+    listKind: FarewellList
+    plural: farewells
+    singular: farewell
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object

@@ -4,8 +4,8 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: cert-manager
 description: >-
-  cert-manager and its CRDs, installed by Argo CD once the CNI and Argo CD are
-  healthy.
+  cert-manager and its CRDs, installed by Argo CD after the wave-1
+  Applications are Healthy.
 namespace: cert-manager
 baseline: true
 syncWave: 2

@@ -2,7 +2,7 @@
 apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: cert-manager
-description: cert-manager, once the CNI and Argo CD are healthy.
+description: cert-manager, after the wave-1 Applications are Healthy.
 namespace: cert-manager
 baseline: true
 syncWave: 2
