@@ -2,3 +2,7 @@
 repoURL: https://github.com/gsuquet/gitops-platform.git
 targetRevision: main
 cascadeDelete: false
+applicationSyncWaves:
+  gateway-api: "1"
+  cilium: "2"
+  otherComponents: "3"

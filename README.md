@@ -67,6 +67,10 @@ be a clean git checkout, since `source` names its commit; an extracted tree, suc
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` and compares it with `testdata/expected/`
 (`--update` rewrites them).
 
+The `gateway-api` component vendors the standard channel of the Gateway API release that its `Chart.yaml`
+`appVersion` pins. Renovate bumps `appVersion`; `mise run vendor:gateway-api` then rewrites the files, and
+`--check`, which CI runs, fails while they belong to another release.
+
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets
 `clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip); `--dry-run` prints

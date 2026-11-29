@@ -2,6 +2,20 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubernetes-sigs/gateway-api",
+      "description": "Gateway API CRDs vendored in the gateway-api chart: Renovate bumps appVersion, then mise run vendor:gateway-api rewrites the files, which the gitops check requires",
+      "managerFilePatterns": [
+        "/^gitops/components/gateway-api/sources/Chart\\.yaml$/"
+      ],
+      "matchStrings": [
+        "appVersion: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ]
+    }
+  ],
   "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
   "extends": [
     "config:best-practices",
@@ -71,6 +85,13 @@
         "lockFileMaintenance"
       ],
       "semanticCommitScope": "lock"
+    },
+    {
+      "dependencyDashboardApproval": true,
+      "description": "Gateway API CRDs follow the Gateway API release that the pinned Cilium supports: bumps wait for approval on the Dependency Dashboard",
+      "matchPackageNames": [
+        "kubernetes-sigs/gateway-api"
+      ]
     }
   ],
   "prConcurrentLimit": 10,

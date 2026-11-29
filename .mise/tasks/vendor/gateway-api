@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#MISE description="Write the standard channel of the Gateway API release that appVersion of the gateway-api chart pins: CRDs to crds/, the safe-upgrades policy to templates/"
+#MISE dir="{{config_root}}"
+#USAGE flag "--check" help="Download nothing: fail if a vendored file belongs to another release than appVersion"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require curl yq
+
+chart=gitops/components/gateway-api/sources
+crds="$chart/crds"
+templates="$chart/templates"
+release_files=https://raw.githubusercontent.com/kubernetes-sigs/gateway-api
+bundle_version='.metadata.annotations["gateway.networking.k8s.io/bundle-version"]'
+safe_upgrades_policy=gateway.networking.k8s.io_vap_safeupgrades.yaml
+
+version="$(yq '.appVersion' "$chart/Chart.yaml")"
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+  log_error "$chart/Chart.yaml: appVersion '$version' is not a Gateway API release such as v1.6.3"
+  exit 1
+}
+
+vendored_files() {
+  find "$crds" "$templates" -type f -name '*.yaml' 2> /dev/null | LC_ALL=C sort
+}
+
+check_vendored_files() {
+  local files file other_versions failures=0
+  files="$(vendored_files)"
+  [ -n "$files" ] || {
+    log_error "$chart has no vendored file: run 'mise run vendor:gateway-api'"
+    exit 1
+  }
+  while IFS= read -r file; do
+    other_versions="$(VERSION="$version" yq ea "[select(. != null and $bundle_version != strenv(VERSION)) | $bundle_version] | unique | .[]" "$file")"
+    if [ -n "$other_versions" ]; then
+      log_error "$file: Gateway API ${other_versions//$'\n'/, }, not $version"
+      failures=$((failures + 1))
+    fi
+  done <<< "$files"
+  if [ "$failures" -gt 0 ]; then
+    log_error "run 'mise run vendor:gateway-api' to write the $version files"
+    exit 1
+  fi
+  log_info "$chart holds Gateway API $version"
+}
+
+download_release_files() {
+  local resources resource destination
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  curl --fail --silent --show-error --location \
+    "$release_files/$version/config/crd/kustomization.yaml" > "$work/kustomization.yaml"
+  resources="$(yq '.resources[] | select(test("^standard/"))' "$work/kustomization.yaml")"
+  [ -n "$resources" ] || {
+    log_error "Gateway API $version lists no standard channel file in config/crd/kustomization.yaml"
+    exit 1
+  }
+  mkdir -p "$work/crds" "$work/templates"
+  while IFS= read -r resource; do
+    destination="$work/crds"
+    [ "$(basename "$resource")" != "$safe_upgrades_policy" ] || destination="$work/templates"
+    curl --fail --silent --show-error --location \
+      "$release_files/$version/config/crd/$resource" > "$destination/$(basename "$resource")"
+  done <<< "$resources"
+  rm -rf "$crds" "$templates"
+  mv "$work/crds" "$crds"
+  mv "$work/templates" "$templates"
+  log_info "$chart: Gateway API $version standard channel written"
+}
+
+if [ "${usage_check:-false}" = "true" ]; then
+  check_vendored_files
+else
+  download_release_files
+  check_vendored_files
+fi

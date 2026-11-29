@@ -11,7 +11,7 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
   {{- end }}
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: {{ index $.Values.applicationSyncWaves $component.name | default $.Values.applicationSyncWaves.otherComponents | quote }}
 spec:
   project: platform
   source:

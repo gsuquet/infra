@@ -1,0 +1,9 @@
+---
+apiVersion: v2
+name: gateway-api
+description: >-
+  Gateway API standard channel of the release appVersion, vendored by
+  mise run vendor:gateway-api.
+type: application
+version: 0.1.0
+appVersion: v1.6.3

@@ -1,6 +1,7 @@
 ---
 extends: default
 ignore: |
+  **/sources/crds/
   **/sources/templates/
   /testdata/charts/*/templates/
   /rendered/

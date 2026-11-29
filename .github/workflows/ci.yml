@@ -199,6 +199,9 @@ jobs:
       - name: Check the schemas and GitOps files
         run: mise run schemas:check
 
+      - name: Check that the vendored Gateway API files belong to the pinned release
+        run: mise run vendor:gateway-api --check
+
       - name: Render every cluster to rendered/
         run: mise run manifests:render
 
