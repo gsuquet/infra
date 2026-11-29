@@ -13,6 +13,6 @@ source .mise/tasks/cluster/_lib.sh
 require terraform
 
 root="$(cluster_root "${usage_cluster:?}")"
-approve=()
-[ "${usage_yes:-false}" = "true" ] && approve=(-auto-approve)
-terraform -chdir="$root" destroy -input=false "${approve[@]}"
+destroy=(destroy -input=false)
+[ "${usage_yes:-false}" = "true" ] && destroy+=(-auto-approve)
+terraform -chdir="$root" "${destroy[@]}"

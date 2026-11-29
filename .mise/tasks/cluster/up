@@ -16,10 +16,10 @@ cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"
 cluster_file="$(cluster_file "$cluster")"
 
-approve=()
-[ "${usage_yes:-false}" = "true" ] && approve=(-auto-approve)
+apply=(apply -input=false)
+[ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
 terraform -chdir="$root" init -input=false > /dev/null
-terraform -chdir="$root" apply -input=false "${approve[@]}"
+terraform -chdir="$root" "${apply[@]}"
 
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG
@@ -28,6 +28,6 @@ if bootstrapped; then
   exit 0
 fi
 
-throwaway_kind_clusters_bootstrap_from_the_working_tree=()
-[ "$(yq '.target' "$cluster_file")" = "kind" ] && throwaway_kind_clusters_bootstrap_from_the_working_tree=(--allow-unmerged)
-mise run cluster:bootstrap "${throwaway_kind_clusters_bootstrap_from_the_working_tree[@]}" "$cluster"
+bootstrap=(cluster:bootstrap)
+[ "$(yq '.target' "$cluster_file")" = "kind" ] && bootstrap+=(--allow-unmerged)
+mise run "${bootstrap[@]}" "$cluster"
