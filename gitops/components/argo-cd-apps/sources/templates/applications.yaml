@@ -17,7 +17,7 @@ spec:
   source:
     repoURL: {{ $.Values.repoURL }}
     targetRevision: {{ $.Values.targetRevision }}
-    path: {{ printf "%s/%s/rendered/%s" $.Values.clustersPath $cluster.name $component.name }}
+    path: {{ printf "clusters/%s/%s" $cluster.name $component.name }}
   destination:
     name: in-cluster
     namespace: {{ $component.namespace }}
