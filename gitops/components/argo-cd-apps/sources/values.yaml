@@ -2,3 +2,4 @@
 repoURL: https://github.com/gsuquet/infra.git
 targetRevision: main
 clustersPath: gitops/clusters
+cascadeDelete: false

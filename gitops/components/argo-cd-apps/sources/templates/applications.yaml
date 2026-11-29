@@ -6,6 +6,10 @@ kind: Application
 metadata:
   name: {{ $component.name }}
   namespace: {{ $.Release.Namespace }}
+  {{- if $.Values.cascadeDelete }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
