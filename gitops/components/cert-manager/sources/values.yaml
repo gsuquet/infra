@@ -1,0 +1,9 @@
+---
+cert-manager:
+  crds:
+    enabled: true
+  global:
+    leaderElection:
+      namespace: cert-manager
+  startupapicheck:
+    enabled: false

@@ -1,0 +1,9 @@
+---
+# Source: goodbye/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: goodbye
+  namespace: goodbye
+data:
+  cluster: "kind-fixture"

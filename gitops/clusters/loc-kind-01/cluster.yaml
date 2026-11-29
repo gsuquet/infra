@@ -16,4 +16,5 @@ components:
         k8sServicePort: 6443
   - name: argo-cd
   - name: argo-cd-apps
+  - name: cert-manager
 tenants: []

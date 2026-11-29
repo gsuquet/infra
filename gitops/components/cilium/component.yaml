@@ -8,6 +8,7 @@ description: >-
   controller with its GatewayClass.
 namespace: kube-system
 baseline: true
+syncWave: 2
 targets:
   - kind
   - talos
