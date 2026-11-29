@@ -1,0 +1,298 @@
+---
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      gitops: ${{ steps.detect.outputs.gitops }}
+      json_toml: ${{ steps.detect.outputs.json_toml }}
+      renovate: ${{ steps.detect.outputs.renovate }}
+      shell: ${{ steps.detect.outputs.shell }}
+      terraform: ${{ steps.detect.outputs.terraform }}
+      terraform_paths: ${{ steps.detect.outputs.terraform_paths }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+      yaml: ${{ steps.detect.outputs.yaml }}
+    steps:
+      - name: Check out the merge commit and its base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect the checks the changed files need
+        id: detect
+        env:
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: .mise/tasks/ci/changes --base "$PULL_REQUEST_BASE" | tee -a "$GITHUB_OUTPUT"
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install betterleaks
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: betterleaks
+
+      - name: Scan the pull request commits for secrets
+        if: github.event_name == 'pull_request'
+        env:
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: betterleaks git --log-opts "$PULL_REQUEST_BASE..$PULL_REQUEST_HEAD" --redact --no-banner .
+
+      - name: Scan the pushed commits for secrets
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: betterleaks git --log-opts "$BEFORE..HEAD" --redact --no-banner .
+
+  typos:
+    name: typos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install typos
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: typos
+
+      - name: Check the spelling of every file
+        run: typos --format brief
+
+  workflows:
+    name: workflows
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint shellcheck zizmor
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: actionlint shellcheck zizmor
+
+      - name: Lint the workflows with actionlint, zizmor and the SHA pin check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run lint:actions
+
+  terraform:
+    name: terraform
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install terraform tflint trivy
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: terraform tflint trivy
+
+      - name: Point Terraform to a plugin cache
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
+
+      - name: Cache the Terraform providers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: terraform-plugins-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl', '**/terraform.tf') }}
+          restore-keys: |
+            terraform-plugins-${{ runner.os }}-
+
+      - name: Check the changed roots and modules with fmt, validate, tflint and trivy
+        env:
+          TERRAFORM_PATHS: ${{ needs.changes.outputs.terraform_paths }}
+        run: |
+          read -ra terraform_paths <<< "$TERRAFORM_PATHS"
+          mise run lint:terraform "${terraform_paths[@]}"
+
+  gitops:
+    name: gitops
+    needs: changes
+    if: needs.changes.outputs.gitops == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install helm jsonschema kubeconform yq
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: helm jsonschema kubeconform yq
+
+      - name: Cache the Helm dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/helm
+          key: helm-${{ runner.os }}-${{ hashFiles('**/Chart.yaml', '**/Chart.lock') }}
+          restore-keys: |
+            helm-${{ runner.os }}-
+
+      - name: Check the schemas and GitOps files
+        run: mise run schemas:check
+
+      - name: Check the rendered manifests are up to date
+        run: mise run manifests:check
+
+      - name: Validate the rendered manifests with kubeconform
+        run: mise run manifests:validate
+
+  yaml:
+    name: yaml
+    needs: changes
+    if: needs.changes.outputs.yaml == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv pypi:yamllint
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: uv pypi:yamllint
+
+      - name: Lint the YAML files outside the .yamllint.yaml ignores
+        run: yamllint --format github .
+
+  json-toml:
+    name: json-toml
+    needs: changes
+    if: needs.changes.outputs.json_toml == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv pypi:pre-commit-hooks
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: uv pypi:pre-commit-hooks
+
+      - name: Check the JSON and TOML files
+        run: mise run lint:json-toml
+
+  renovate:
+    name: renovate
+    needs: changes
+    if: needs.changes.outputs.renovate == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install jq jsonschema github:renovatebot/renovate
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: jq jsonschema github:renovatebot/renovate
+
+      - name: Validate the Renovate configuration against the Renovate JSON schema
+        run: mise run lint:renovate
+
+  shell:
+    name: shell
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck shfmt
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: shellcheck shfmt
+
+      - name: Lint the mise task scripts with shellcheck and shfmt
+        run: mise run lint:shell

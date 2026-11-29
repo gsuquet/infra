@@ -1,96 +1,123 @@
+---
 default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit, pre-push, manual]
+exclude: ^\.mise/locks/
 
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+  - repo: local
     hooks:
       - id: check-case-conflict
+        name: check for case conflicts
+        entry: check-case-conflict
+        language: unsupported
       - id: check-executables-have-shebangs
+        name: check that executables have shebangs
+        entry: check-executables-have-shebangs
+        language: unsupported
+        types: [text, executable]
+        stages: [pre-commit, pre-push, manual]
       - id: check-illegal-windows-names
+        name: check illegal windows names
+        entry: Illegal Windows filenames detected
+        language: fail
+        files: '(?i)((^|/)(CON|PRN|AUX|NUL|COM[\d¹²³]|LPT[\d¹²³])(\.|/|$)|[<>:\"\\|?*\x00-\x1F]|/[^/]*[\.\s]/|[^/]*[\.\s]$)'
       - id: check-json
+        name: check json
+        entry: check-json
+        language: unsupported
+        types: [json]
       - id: check-merge-conflict
-        args:
-          - --assume-in-merge
+        name: check for merge conflicts
+        entry: check-merge-conflict --assume-in-merge
+        language: unsupported
+        types: [text]
       - id: check-shebang-scripts-are-executable
+        name: check that scripts with shebangs are executable
+        entry: check-shebang-scripts-are-executable
+        language: unsupported
+        types: [text]
+        stages: [pre-commit, pre-push, manual]
       - id: check-symlinks
+        name: check for broken symlinks
+        entry: check-symlinks
+        language: unsupported
+        types: [symlink]
       - id: check-toml
+        name: check toml
+        entry: check-toml
+        language: unsupported
+        types: [toml]
       - id: destroyed-symlinks
+        name: detect destroyed symlinks
+        entry: destroyed-symlinks
+        language: unsupported
+        types: [file]
+        stages: [pre-commit, pre-push, manual]
       - id: detect-private-key
+        name: detect private key
+        entry: detect-private-key
+        language: unsupported
+        types: [text]
       - id: no-commit-to-branch
+        name: don't commit to branch
+        entry: no-commit-to-branch
+        language: unsupported
+        pass_filenames: false
+        always_run: true
       - id: pretty-format-json
-        args:
-          - --autofix
+        name: pretty format json
+        entry: pretty-format-json --autofix
+        language: unsupported
+        types: [json]
 
-  - repo: https://github.com/betterleaks/betterleaks
-    rev: b4b1c4455987636400ce693bd9d8a8e2cf375ed9  # frozen: v2.0.0-rc8
-    hooks:
       - id: betterleaks
+        name: detect hardcoded secrets (betterleaks)
+        entry: betterleaks git --staged --redact --no-banner
+        language: unsupported
+        pass_filenames: false
 
-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: 1f1ac45c93d1c2ce36b71330252c489a5f4f2724  # frozen: v9.27.0
-    hooks:
       - id: commitlint
+        name: commitlint
+        entry: commitlint --edit
+        language: unsupported
         stages: [commit-msg]
-        # Same as the hook's manifest. Stated here so that Renovate's
-        # pre-commit manager tracks additional_dependencies.
-        language: node
-        # Unpinned, nodeenv resolves "latest" to the first entry of the
-        # nodejs.org index, now a 27.0.0 alpha it cannot parse. Exact LTS pin
-        # (commitlint 21 needs node >=22.12), updated by Renovate.
-        # renovate: datasource=node-version depName=node
-        language_version: 26.13.1
-        # The hook's own commitlint --edit always reads .git/COMMIT_EDITMSG,
-        # but git passes other files (MERGE_MSG on git merge). Lint the file
-        # git passes.
-        pass_filenames: true
-        additional_dependencies: ["@commitlint/config-conventional@21.2.4"]
 
-  - repo: https://github.com/crate-ci/typos
-    rev: 276087d9a4f06398b3e04825487805e2d7375888  # frozen: v1.52.2
-    hooks:
       - id: typos
+        name: typos
+        entry: typos --write-changes --force-exclude
+        language: unsupported
+        types: [text]
 
-  - repo: https://github.com/adrienverge/yamllint.git
-    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
-    hooks:
       - id: yamllint
-        # Helm templates are not YAML until rendered. Rendered manifests are
-        # generated (manifests:check, kubeconform and conftest cover them).
-        exclude: |
-          (?x)(
-            /sources/templates/|
-            ^testdata/charts/[^/]+/templates/|
-            /rendered/
-          )
+        name: yamllint
+        entry: yamllint
+        language: unsupported
+        types: [file, yaml]
 
-  - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 6f9f6fb27042eeb2c12163c94cf22289e9710eda  # frozen: 44.239.1
-    hooks:
-      - id: renovate-config-validator
-        args: [--strict]
+      - id: lint-renovate
+        name: renovate.json against the Renovate JSON schema
+        entry: mise run lint:renovate
+        language: unsupported
+        files: ^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$
+        pass_filenames: false
 
-  - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: b9e409b0fee34ee0eee7e6f6a407061f15032926  # frozen: v1.109.5
-    hooks:
-      - id: terraform_fmt
-      - id: terraform_providers_lock
-        # Lock files hash every platform that runs Terraform: macOS laptops,
-        # CI runners and arm64 Linux. The hook only regenerates a lock file
-        # when a platform is missing, so CI does not rewrite it.
-        args:
-          - --hook-config=--mode=regenerate-lockfile-if-some-platform-missed
-          - --args=-platform=darwin_arm64
-          - --args=-platform=linux_amd64
-          - --args=-platform=linux_arm64
-      - id: terraform_tflint
-        # The hook runs tflint in each module folder, where it does not find
-        # the root .tflint.hcl on its own.
-        args:
-          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
-      - id: terraform_trivy
-        # The hook scans the whole repository: limit it to Terraform, as the
-        # rendered manifests are covered by kubeconform and Conftest.
-        args:
-          - --args=--misconfig-scanners=terraform
-      - id: terraform_validate
-      - id: tfupdate
+      - id: terraform
+        name: terraform (fmt, providers lock, validate, tflint, trivy)
+        entry: mise run lint:terraform --fix
+        language: unsupported
+        files: (\.tf|\.tfvars|(^|/)\.terraform\.lock\.hcl|^\.tflint\.hcl)$
+        require_serial: true
+
+      - id: lint-shell
+        name: shellcheck and shfmt (mise tasks)
+        entry: mise run lint:shell
+        language: unsupported
+        files: ^\.mise/tasks/
+        pass_filenames: false
+
+      - id: lint-actions
+        name: actionlint, zizmor and SHA pins (workflows)
+        entry: mise run lint:actions
+        language: unsupported
+        files: ^(\.github/workflows/|\.mise/tasks/lint/actions$)
+        pass_filenames: false

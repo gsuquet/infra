@@ -143,6 +143,56 @@ url = "https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/c
 url_api = "https://api.github.com/repos/open-policy-agent/conftest/releases/assets/614476742"
 provenance = "github-attestations"
 
+[[tools."github:renovatebot/renovate"]]
+version = "44.263.5"
+backend = "github:renovatebot/renovate"
+specifiers = ["44.263.5"]
+
+[tools."github:renovatebot/renovate".options]
+asset_pattern = "docs.tgz"
+
+[tools."github:renovatebot/renovate"."platforms.linux-arm64"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.linux-arm64-musl"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.linux-x64"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.linux-x64-musl"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.macos-arm64"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.macos-x64"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
+[tools."github:renovatebot/renovate"."platforms.windows-x64"]
+checksum = "sha256:7ac022dceada86a4acb2df6053be9f6e57f9bb7812ea28a8a0a2f8becc4dca05"
+url = "https://github.com/renovatebot/renovate/releases/download/44.263.5/docs.tgz"
+url_api = "https://api.github.com/repos/renovatebot/renovate/releases/assets/793467726"
+provenance = "github-attestations"
+
 [[tools.helm]]
 version = "4.3.2"
 backend = "aqua:helm/helm"
@@ -349,6 +399,45 @@ url = "https://dl.k8s.io/v1.37.2/bin/darwin/amd64/kubectl"
 checksum = "sha256:1691938f7de0e931969f9968c3601cf32d6b0d573573afb4ce471f3d28f51984"
 url = "https://dl.k8s.io/v1.37.2/bin/windows/amd64/kubectl.exe"
 
+[[tools.node]]
+version = "26.13.1"
+backend = "core:node"
+specifiers = ["26.13.1"]
+
+[tools.node."platforms.linux-arm64"]
+checksum = "sha256:80a330b35415382878df18d41afbd106ea89bfb3be0087d6608e289a14c5cc7d"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.gz"
+
+[tools.node."platforms.linux-arm64-musl"]
+checksum = "sha256:42684e7f1830ef9eaadd040672cba41bbaff9549d834600699f92ee1ee5b1fb1"
+url = "https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64-musl.tar.gz"
+
+[tools.node."platforms.linux-x64"]
+checksum = "sha256:518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.gz"
+
+[tools.node."platforms.linux-x64-musl"]
+checksum = "sha256:04bf9ed3e32ea139c9af52f6dd06879ff6f8880555a0aa1183ef2d156c0e02d3"
+url = "https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz"
+
+[tools.node."platforms.macos-arm64"]
+checksum = "sha256:aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz"
+
+[tools.node."platforms.macos-x64"]
+checksum = "sha256:82bb96078a24ca50b9c9a38f2379e6be6d87171fcd400fc14c8934b3bce96e2f"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.gz"
+
+[tools.node."platforms.windows-x64"]
+checksum = "sha256:e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
+
+[[tools."npm:@commitlint/cli"]]
+version = "21.2.4"
+aube = { path = "locks/npm-commitlint-cli/21.2.4", digest = "sha256:f1f67dbb16270badd99105b4b79794b6bce7b1eb7b43a403a485c996be5b27e6" }
+backend = "npm:@commitlint/cli"
+specifiers = ["21.2.4"]
+
 [[tools.pre-commit]]
 version = "4.7.0"
 backend = "aqua:pre-commit/pre-commit"
@@ -389,6 +478,18 @@ checksum = "sha256:393488513aed286d7a5a978a1fe79b2f5a8802927242a2d241ff10c1a8e8c
 checksum_source = "mise-versions"
 url = "https://github.com/pre-commit/pre-commit/releases/download/v4.7.0/pre-commit-4.7.0.pyz"
 url_api = "https://api.github.com/repos/pre-commit/pre-commit/releases/assets/637459099"
+
+[[tools."pypi:pre-commit-hooks"]]
+version = "6.0.0"
+backend = "pypi:pre-commit-hooks"
+specifiers = ["6.0.0"]
+uv = { path = "locks/pypi-pre-commit-hooks/6.0.0", digest = "sha256:1a66761a21170d9c59c13bf48e338c7b30a2d9033dea8efcf1007d184d398908" }
+
+[[tools."pypi:yamllint"]]
+version = "1.38.0"
+backend = "pypi:yamllint"
+specifiers = ["1.38.0"]
+uv = { path = "locks/pypi-yamllint/1.38.0", digest = "sha256:dde55db72f4c6b2e81ec7b77301242eb7180c768e737095cc03dee44a7df6a5a" }
 
 [[tools.shellcheck]]
 version = "0.11.0"
@@ -703,6 +804,53 @@ checksum = "sha256:ab79036832cea0f2a21aa947731d39512250cc0f7a6a2f6add26262738a8c
 checksum_source = "mise-versions"
 url = "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/crate-ci/typos/releases/assets/733790297"
+
+[[tools.uv]]
+version = "0.13.10"
+backend = "aqua:astral-sh/uv"
+specifiers = ["0.13.10"]
+
+[tools.uv."platforms.linux-arm64"]
+checksum = "sha256:14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788884668"
+provenance = "github-attestations"
+
+[tools.uv."platforms.linux-arm64-musl"]
+checksum = "sha256:68174084fe40b6300361c5b2038066120dc62c92920c22a0f31f6fc74b066b57"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788884695"
+provenance = "github-attestations"
+
+[tools.uv."platforms.linux-x64"]
+checksum = "sha256:bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788885027"
+provenance = "github-attestations"
+
+[tools.uv."platforms.linux-x64-musl"]
+checksum = "sha256:5597970380083a340b7983af05a84824b4db1c62b7059c796935b7fd6dc95fd2"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788885050"
+provenance = "github-attestations"
+
+[tools.uv."platforms.macos-arm64"]
+checksum = "sha256:e419bf07533bdbf48795fc793601c834dd79db57a8c49ce8e25cfe3a8639958d"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788884643"
+provenance = "github-attestations"
+
+[tools.uv."platforms.macos-x64"]
+checksum = "sha256:153e03197588204c04fc4c81cc4bafbfa4280222a385e4ee36a87aeec0ae63b4"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788884988"
+provenance = "github-attestations"
+
+[tools.uv."platforms.windows-x64"]
+checksum = "sha256:297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788885003"
+provenance = "github-attestations"
 
 [[tools.yq]]
 version = "4.54.3"

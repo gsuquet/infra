@@ -2,20 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "pre-commit hooks pin language_version under a '# renovate:' marker; the pre-commit manager does not read it",
-      "managerFilePatterns": [
-        "/(^|/)\\.pre-commit-config\\.yaml$/"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+language_version: (?<currentValue>\\S+)"
-      ],
-      "versioningTemplate": "node"
-    }
-  ],
-  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (versions, commit SHAs with '# frozen: <tag>'). Nothing merges itself: no CI is a required status check yet.",
+  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver",
@@ -45,14 +32,13 @@
       ]
     },
     {
-      "description": "Dev tools (mise, pre-commit, GitHub Actions): one weekly PR. TODO: automerge once CI is a required status check",
+      "description": "Dev tools (mise tools, GitHub Actions): one weekly PR. TODO: automerge once CI is a required status check",
       "groupName": "dev tools",
       "groupSlug": "dev-tools",
       "matchManagers": [
         "mise",
         "pre-commit",
-        "github-actions",
-        "custom.regex"
+        "github-actions"
       ],
       "semanticCommitScope": "tools"
     },

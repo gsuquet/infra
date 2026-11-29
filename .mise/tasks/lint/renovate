@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+#MISE description="Validate .github/renovate.json against the JSON schema of the mise-pinned Renovate release, rejecting unknown options"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require jq jsonschema mise
+
+published_schema="$(mise where github:renovatebot/renovate)/renovate-schema.json"
+[ -f "$published_schema" ] || {
+  log_error "$published_schema not found. Run 'mise install github:renovatebot/renovate'."
+  exit 1
+}
+
+# shellcheck disable=SC2016
+forbid_unknown_options='
+  .properties["$schema"] = {type: "string"}
+  | walk(
+      if type == "object" and has("properties") and (has("additionalProperties") | not)
+      then .additionalProperties = false
+      else .
+      end
+    )
+'
+
+strict_schema="$(mktemp)"
+trap 'rm -f "$strict_schema"' EXIT
+jq "$forbid_unknown_options" "$published_schema" > "$strict_schema"
+
+jsonschema validate --continue "$strict_schema" .github/renovate.json
+log_info ".github/renovate.json matches the Renovate $(mise current github:renovatebot/renovate) JSON schema"
