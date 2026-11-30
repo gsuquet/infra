@@ -3,19 +3,19 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: tenants
+  name: hello
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   project: platform
   source:
     repoURL: https://github.com/gsuquet/gitops-platform.git
     targetRevision: main
-    path: clusters/kind-fixture-without-tenants/tenants
+    path: clusters/kind-no-tenants/hello
   destination:
     name: in-cluster
-    namespace: default
+    namespace: hello
   syncPolicy:
     automated:
       prune: true

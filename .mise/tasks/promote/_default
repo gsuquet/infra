@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+#MISE description="Open a gsuquet/gitops-platform pull request that sets the source file of a component of a cluster to an infra commit of origin/main, once the upstream stages of its promotion pipeline have deployed that commit for the soak time"
+#MISE dir="{{config_root}}"
+#USAGE arg "<cluster>" help="Cluster: a stage of the component's promotion pipeline, with gitops/clusters/<cluster>/cluster.yaml at the promoted commit"
+#USAGE arg "<component>" help="Component enabled in that cluster.yaml"
+#USAGE flag "--to <commit>" help="Infra commit to promote, which must be on origin/main (default: origin/main after a fetch)"
+#USAGE flag "--dry-run" help="Print the branch, the commit, the file, the stage with the deployed statuses of its upstreams, its soak and merge mode, then stop before committing or pushing"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+gh_command="${GH:-gh}"
+require "$gh_command" git jq yq
+
+gitops_platform=gsuquet/gitops-platform
+gitops_platform_base=main
+safe_name='^[a-z0-9][a-z0-9-]*$'
+
+cluster="${usage_cluster:?}"
+component="${usage_component:?}"
+requested_commit="${usage_to:-origin/main}"
+dry_run="${usage_dry_run:-false}"
+
+refuse() {
+  log_error "$*"
+  exit 1
+}
+
+[[ "$cluster" =~ $safe_name ]] || refuse "cluster '$cluster' must match $safe_name"
+[[ "$component" =~ $safe_name ]] || refuse "component '$component' must match $safe_name"
+
+git fetch --quiet origin main
+
+commit="$(git rev-parse --verify --quiet "$requested_commit^{commit}")" \
+  || refuse "'$requested_commit' is not a commit of this infra clone"
+git merge-base --is-ancestor "$commit" origin/main \
+  || refuse "$commit is not on infra origin/main: merge it first, only merged commits are promoted"
+
+cluster_file="gitops/clusters/$cluster/cluster.yaml"
+cluster_file_at_commit="$(git show "$commit:$cluster_file" 2> /dev/null)" \
+  || refuse "cluster '$cluster' has no $cluster_file at $commit"
+COMPONENT="$component" yq -e '.components[] | select(.name == strenv(COMPONENT))' <<< "$cluster_file_at_commit" > /dev/null 2>&1 \
+  || refuse "component '$component' is not enabled in $cluster_file at $commit"
+
+short_commit="${commit:0:7}"
+source_file="clusters/$cluster/$component/source"
+branch="promote/$cluster/$component/$short_commit"
+title="chore: promote $component to $cluster at $short_commit"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+checkout="$work/gitops-platform"
+
+"$gh_command" repo clone "$gitops_platform" "$checkout" -- --quiet --branch "$gitops_platform_base" --filter=blob:none
+
+promoted_commit=""
+[ -f "$checkout/$source_file" ] && promoted_commit="$(tr -d '[:space:]' < "$checkout/$source_file")"
+[ "$promoted_commit" != "$commit" ] \
+  || refuse "$gitops_platform $source_file already holds $commit: nothing to promote"
+
+if git -C "$checkout" ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+  refuse "$gitops_platform already has the branch $branch: see its pull request with 'gh pr list --repo $gitops_platform --head $branch'"
+fi
+
+pipeline_file="gitops/promotion/$component.yaml"
+pipeline="$(git show "origin/main:$pipeline_file" 2> /dev/null)" || {
+  pipeline_file=gitops/promotion/default.yaml
+  pipeline="$(git show "origin/main:$pipeline_file" 2> /dev/null)" \
+    || refuse "infra origin/main has neither gitops/promotion/$component.yaml nor $pipeline_file"
+}
+stage="$(CLUSTER="$cluster" yq -o=json -I=0 '.stages[] | select(.cluster == strenv(CLUSTER))' <<< "$pipeline")"
+[ -n "$stage" ] || refuse "cluster '$cluster' is not a stage of $pipeline_file on infra origin/main"
+upstreams="$(jq -r '.after // [] | join(" ")' <<< "$stage")"
+soak="$(jq -r '.soak // "0s"' <<< "$stage")"
+auto_promotion="$(jq -r '.promote' <<< "$stage")"
+merge="$(jq -r '.merge // "manual"' <<< "$stage")"
+soak_seconds="$(jq -rn --arg soak "$soak" '[$soak | scan("([0-9]+)([hms])") | (.[0] | tonumber) * {"h": 3600, "m": 60, "s": 1}[.[1]]] | add // 0')"
+
+source_file_blob="$(printf '%s\n' "$commit" | git hash-object --stdin)"
+
+stays_of_the_commit_in_the_source_file() {
+  local file="$1" stay=0 newer="" change tip end
+  while IFS= read -r change; do
+    if [ "$(git -C "$checkout" rev-parse --verify --quiet "$change:$file" || true)" = "$source_file_blob" ]; then
+      stay=$((stay + 1))
+      if [ -n "$newer" ]; then
+        tip="$newer^"
+        end="$(git -C "$checkout" log -1 --format=%ct "$newer")"
+      else
+        tip=HEAD
+        end=null
+      fi
+      {
+        git -C "$checkout" rev-list --first-parent "$tip" "^$change"
+        printf '%s\n' "$change"
+      } | sed "s/^/$stay $end /"
+    fi
+    newer="$change"
+  done < <(git -C "$checkout" log --first-parent --format=%H HEAD -- "$file")
+}
+
+statuses_during_the_stays_in() {
+  local stay end platform_commit
+  while read -r stay end platform_commit; do
+    "$gh_command" api --paginate "repos/$gitops_platform/commits/$platform_commit/statuses?per_page=100" < /dev/null \
+      | jq --argjson stay "$stay" --argjson end "$end" --arg commit "$platform_commit" \
+        '.[] | . + {stay: $stay, stay_end: $end, gitops_platform_commit: $commit}'
+  done < "$1" | jq -s '.'
+}
+
+verdict_on_the_deployed_statuses() {
+  local upstream="$1" statuses="$2" platform_commits="$3" open_stay="$4"
+  jq -r \
+    --argjson open_stay "$open_stay" \
+    --arg context "deployed/$upstream/$component" \
+    --arg creator "gsuquet-cluster-${upstream}[bot]" \
+    --arg where "on the $platform_commits $gitops_platform commit(s) where clusters/$upstream/$component/source is $short_commit" \
+    --argjson soak "$soak_seconds" '
+    def duration: "\(. / 3600 | floor)h\(. % 3600 / 60 | floor)m\(. % 60)s";
+    map(select(.context == $context)) as $deployed
+    | ($deployed | map(select(.creator.login == $creator))) as $trusted
+    | (($deployed | length) - ($trusted | length)) as $untrusted
+    | [
+        $trusted | group_by(.stay)[] | sort_by([.created_at, .id])
+        | ([to_entries[] | select(.value.state != "success") | .key] | last // -1) as $last_failure
+        | .[$last_failure + 1] | select(. != null)
+        | {since: ., kept: ([(.stay_end // now) - (.created_at | fromdateiso8601), 0] | max | floor)}
+      ] as $stays
+    | ($stays | max_by(.kept)) as $longest
+    | ($trusted | sort_by([.created_at, .id]) | last) as $latest
+    | ($trusted | map(select(.stay_end == null)) | sort_by([.created_at, .id]) | last) as $latest_in_the_open_stay
+    | if $latest == null then
+        "waiting\tno \($context) success by \($creator) \($where)"
+          + (if $untrusted > 0 then ", only \($untrusted) status(es) by other creators" else "" end)
+      elif $open_stay and $latest_in_the_open_stay == null then
+        "waiting\t\($context) by \($creator): no status yet while the source holds the commit"
+      elif $open_stay and $latest_in_the_open_stay.state != "success" then
+        "waiting\t\($context) by \($creator) is \($latest_in_the_open_stay.state) since \($latest_in_the_open_stay.created_at) on \($latest_in_the_open_stay.gitops_platform_commit[0:7]), while the source still holds the commit"
+      elif $longest == null then
+        "waiting\t\($context) by \($creator) is \($latest.state) since \($latest.created_at) on \($latest.gitops_platform_commit[0:7])"
+      else
+        $longest.since as $since
+        | ("\($context) success by \($creator) since \($since.created_at) on \($since.gitops_platform_commit[0:7]), kept \($longest.kept | duration)"
+          + (if $since.stay_end then " until the source changed at \($since.stay_end | todate)" else "" end)) as $evidence
+        | if $longest.kept < $soak then
+            "waiting\t\($evidence), shorter than the soak of \($soak | duration)"
+          else
+            "deployed\t\($evidence)"
+          end
+      end' "$statuses"
+}
+
+evidence=""
+waiting_upstreams=""
+for upstream in $upstreams; do
+  platform_commits="$work/$upstream.stays"
+  statuses="$work/$upstream.statuses.json"
+  stays_of_the_commit_in_the_source_file "clusters/$upstream/$component/source" > "$platform_commits"
+  if [ -s "$platform_commits" ]; then
+    statuses_during_the_stays_in "$platform_commits" > "$statuses"
+    open_stay=false
+    grep -q '^[0-9]* null ' "$platform_commits" && open_stay=true
+    verdict="$(verdict_on_the_deployed_statuses "$upstream" "$statuses" "$(wc -l < "$platform_commits" | tr -d ' ')" "$open_stay")"
+  else
+    verdict="$(printf 'waiting\tno %s commit has clusters/%s/%s/source = %s: promote %s first' \
+      "$gitops_platform" "$upstream" "$component" "$short_commit" "$upstream")"
+  fi
+  evidence="$evidence  $upstream: ${verdict#*$'\t'}"$'\n'
+  [ "${verdict%%$'\t'*}" = deployed ] || waiting_upstreams="$waiting_upstreams $upstream"
+done
+
+printf 'branch:    %s\ncommit:    %s\nfile:      %s (%s -> %s)\ntitle:     %s\n' \
+  "$branch" "$commit" "$source_file" "${promoted_commit:-none}" "$commit" "$title"
+printf 'stage:     %s (%s)\nupstreams: %s\n%ssoak:      %s\npromote:   %s\nmerge:     %s\n' \
+  "$cluster" "$pipeline_file" "${upstreams:-none}" "$evidence" "$soak" "$auto_promotion" "$merge"
+
+[ -z "$waiting_upstreams" ] \
+  || refuse "stage $cluster waits for$waiting_upstreams to report $component deployed at $short_commit for $soak"
+
+if [ "$dry_run" = "true" ]; then
+  log_info "Dry run: nothing committed or pushed"
+  exit 0
+fi
+
+git -C "$checkout" switch --quiet --create "$branch"
+mkdir -p "$checkout/$(dirname "$source_file")"
+printf '%s\n' "$commit" > "$checkout/$source_file"
+git -C "$checkout" add -- "$source_file"
+git -C "$checkout" commit --quiet --message "$title"
+git -C "$checkout" cat-file commit HEAD | grep '^gpgsig' > /dev/null \
+  || refuse "the promotion commit is unsigned and $gitops_platform requires signed commits: set commit.gpgsign for github.com remotes"
+
+git -C "$checkout" push --quiet origin "$branch"
+promotion_commit="$(git -C "$checkout" rev-parse HEAD)"
+delete_the_branch="delete the pushed branch with 'gh api -X DELETE repos/$gitops_platform/git/refs/heads/$branch'"
+verification=""
+for attempt in 1 2 3; do
+  verification="$("$gh_command" api "repos/$gitops_platform/commits/$promotion_commit" \
+    --jq '"\(.commit.verification.verified) \(.commit.verification.reason)"')" && [ -n "$verification" ] && break
+  verification=""
+  [ "$attempt" = 3 ] || sleep 2
+done
+[ -n "$verification" ] \
+  || refuse "the GitHub API did not return the signature verification of $promotion_commit after 3 attempts: check it on GitHub, then open the pull request or $delete_the_branch"
+[ "${verification%% *}" = "true" ] \
+  || refuse "GitHub does not verify the signature of $promotion_commit (verified: ${verification%% *}, reason: ${verification#* }), so $gitops_platform never merges it: $delete_the_branch and fix the signing key registered on GitHub"
+
+changes_link="https://github.com/gsuquet/infra/commits/$commit"
+[ -n "$promoted_commit" ] && changes_link="https://github.com/gsuquet/infra/compare/$promoted_commit...$commit"
+
+merge_step="merge once \`provenance\` passes."
+[ "$merge" = "auto" ] && merge_step="GitHub merges it once its required checks pass."
+
+pull_request="$("$gh_command" pr create \
+  --repo "$gitops_platform" \
+  --base "$gitops_platform_base" \
+  --head "$branch" \
+  --title "$title" \
+  --body "Sets \`$source_file\` to infra \`$commit\`, from \`${promoted_commit:-none}\`.
+
+Infra changes: $changes_link
+
+Stage \`$cluster\` of \`$pipeline_file\` (merge: $merge), upstreams: ${upstreams:-none}
+$evidence
+The render workflow commits the rendered component onto this branch; $merge_step")"
+printf '%s\n' "$pull_request"
+
+if [ "$merge" = "auto" ]; then
+  "$gh_command" pr merge "$pull_request" --auto --squash
+  log_info "Auto-merge (squash) enabled on $pull_request: GitHub merges it once its required checks pass"
+fi
