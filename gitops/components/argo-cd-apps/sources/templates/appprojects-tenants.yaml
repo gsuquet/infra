@@ -1,0 +1,49 @@
+{{- range $tenant, $spec := .Values.gitops.tenants }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $tenant }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: {{ $spec.description | quote }}
+  sourceRepos:
+    - {{ $.Values.tenantsRepoURL }}
+  destinations:
+    {{- range $spec.projects }}
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: {{ printf "%s-%s" $tenant .name }}
+    {{- end }}
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Pod
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: apps
+      kind: ReplicaSet
+    - group: batch
+      kind: Job
+    - group: batch
+      kind: CronJob
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+{{- end }}

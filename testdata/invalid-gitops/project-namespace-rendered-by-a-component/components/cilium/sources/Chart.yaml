@@ -1,0 +1,6 @@
+---
+apiVersion: v2
+name: cilium
+description: Chart of an invalid GitOps root that renders the namespace cilium-secrets.
+type: application
+version: 0.1.0

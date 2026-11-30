@@ -21,4 +21,6 @@ components:
         installationID: 187245733
   - name: argo-cd-apps
   - name: cert-manager
-tenants: []
+  - name: tenants
+tenants:
+  - example

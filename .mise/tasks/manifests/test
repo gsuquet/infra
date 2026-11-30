@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, check that no cluster value changes the tenant AppProject, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ and testdata/expected-notifications/ with the render instead of comparing"
 set -euo pipefail
@@ -19,14 +19,25 @@ expected=testdata/expected
 
 cluster=kind-fixture
 applications_component=argo-cd-apps
+catalog_components_added_to_every_fixture_cluster="tenants $applications_component"
 render_log="$work/render.log"
 override_warning="Prune or Delete of these CRDs overridden to false:"
 crd_with_its_own_prune_and_delete=greetings.example.com
 crd_without_sync_options=farewells.example.com
 
+add_the_catalog_components_to_every_cluster() {
+  local root="$1" component cluster_file
+  for component in $catalog_components_added_to_every_fixture_cluster; do
+    mkdir -p "$root/components"
+    cp -R "gitops/components/$component" "$root/components/$component"
+    while IFS= read -r cluster_file; do
+      COMPONENT="$component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$cluster_file"
+    done < <(cluster_files "$root")
+  done
+}
+
 cp -R testdata "$work/testdata"
-cp -R "gitops/components/$applications_component" "$fixture/components/$applications_component"
-COMPONENT="$applications_component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$fixture/clusters/$cluster/cluster.yaml"
+add_the_catalog_components_to_every_cluster "$fixture"
 
 if ! mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" 2> "$render_log"; then
   cat "$render_log" >&2
@@ -45,7 +56,7 @@ fi
 
 rendered_without_the_applications="$work/rendered-without-applications"
 cp -R "$rendered" "$rendered_without_the_applications"
-rm -rf "${rendered_without_the_applications:?}/clusters/$cluster/$applications_component"
+rm -rf "${rendered_without_the_applications:?}"/clusters/*/"$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
 notifications_fixtures=testdata/notifications
@@ -152,19 +163,21 @@ log_info "$notifications_trigger, one result per condition (success when Healthy
 cat "$rendered_notifications/$notifications_trigger.txt" >&2
 
 root_application_label=infra.gsuquet.com/root-application
-labelled_applications="$(LABEL="$root_application_label" yq -N \
-  'select(.kind == "Application" and .metadata.labels[strenv(LABEL)] == "true") | .metadata.name' \
-  "$rendered/clusters/$cluster/$applications_component"/*.yaml)"
-if [ "$labelled_applications" != "$applications_component" ]; then
-  log_error "Only the root Application $applications_component must carry $root_application_label=true, not: ${labelled_applications//$'\n'/, }"
-  exit 1
-fi
+for rendered_applications in "$rendered"/clusters/*/"$applications_component"; do
+  labelled_applications="$(LABEL="$root_application_label" yq -N \
+    'select(.kind == "Application" and .metadata.labels[strenv(LABEL)] == "true") | .metadata.name' \
+    "$rendered_applications"/*.yaml)"
+  if [ "$labelled_applications" != "$applications_component" ]; then
+    log_error "$rendered_applications: only the root Application $applications_component must carry $root_application_label=true, not: ${labelled_applications//$'\n'/, }"
+    exit 1
+  fi
+done
 subscription_selector="$(yq '.data.subscriptions' "$notifications_cm" | yq '.[0].selector')"
 if [ "$subscription_selector" != "$root_application_label!=true" ]; then
   log_error "The default subscription of argocd-notifications-cm selects '$subscription_selector', not $root_application_label!=true"
   exit 1
 fi
-log_info "Only the root Application carries $root_application_label=true, and the default subscription selects $subscription_selector"
+log_info "In every fixture cluster, only the root Application carries $root_application_label=true, and the default subscription selects $subscription_selector"
 
 argocd_notifications_offline template notify deployed-success "$notifications_fixtures/succeeded-and-healthy.yaml" \
   --recipient console:test > "$rendered_notifications/deployed-success.yaml"
@@ -212,3 +225,60 @@ if ! diff -r "$expected/clusters/$cluster/$component" "$rendered/clusters/$clust
   exit 1
 fi
 log_info "--component $component replaces only its own folder"
+
+tenant_appproject=appproject-team-a.yaml
+for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
+  overridden_fixture="$work/whitelist-override/gitops"
+  overridden_render="$work/whitelist-override/rendered"
+  rm -rf "$work/whitelist-override"
+  mkdir -p "$work/whitelist-override"
+  cp -R "$fixture" "$overridden_fixture"
+  COMPONENT="$applications_component" OVERRIDE="$whitelist_override" \
+    yq -i '(.components[] | select(.name == strenv(COMPONENT))).values.tenantResourceWhitelist = (strenv(OVERRIDE) | from_yaml)' \
+    "$overridden_fixture/clusters/$cluster/cluster.yaml"
+  mise run manifests:render --source "$overridden_fixture" --commit "$commit_in_the_expected_source_files" \
+    --out "$overridden_render" --cluster "$cluster" --component "$applications_component" 2> /dev/null
+  if ! diff "$expected/clusters/$cluster/$applications_component/$tenant_appproject" \
+    "$overridden_render/clusters/$cluster/$applications_component/$tenant_appproject"; then
+    log_error "tenantResourceWhitelist: $whitelist_override in $cluster changed the tenant AppProject"
+    exit 1
+  fi
+  log_info "tenantResourceWhitelist: $whitelist_override in the cluster file leaves the tenant AppProject unchanged"
+done
+
+cases_not_rejected=0
+for expected_error in "$work"/testdata/invalid-gitops/*/expected-render-error; do
+  [ -f "$expected_error" ] || continue
+  root="$(dirname "$expected_error")"
+  case_name="$(basename "$root")"
+  add_the_catalog_components_to_every_cluster "$root"
+  message="$(cat "$expected_error")"
+  if mise run manifests:render --source "$root" --commit "$commit_in_the_expected_source_files" --out "$work/rejected/$case_name" 2> "$work/$case_name.log"; then
+    log_error "testdata/invalid-gitops/$case_name: manifests:render accepted it"
+    cases_not_rejected=$((cases_not_rejected + 1))
+  elif ! grep -qF -- "$message" "$work/$case_name.log"; then
+    cat "$work/$case_name.log" >&2
+    log_error "testdata/invalid-gitops/$case_name: manifests:render did not report: $message"
+    cases_not_rejected=$((cases_not_rejected + 1))
+  else
+    log_info "testdata/invalid-gitops/$case_name: rejected with: $message"
+  fi
+done
+[ "$cases_not_rejected" -eq 0 ] || exit 1
+
+collision_case=project-namespace-rendered-by-a-component
+collision_root="$work/testdata/invalid-gitops/$collision_case"
+collision_cluster=kind-collision
+collision_out="$work/rejected-one-component/$collision_case"
+collision_message="$(cat "$collision_root/expected-render-error")"
+mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component tenants
+if mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component cilium 2> "$work/$collision_case-component.log"; then
+  log_error "testdata/invalid-gitops/$collision_case: --component cilium accepted a namespace that its sibling tenants already renders"
+  exit 1
+fi
+if ! grep -qF -- "$collision_message" "$work/$collision_case-component.log"; then
+  cat "$work/$collision_case-component.log" >&2
+  log_error "testdata/invalid-gitops/$collision_case: --component cilium did not report: $collision_message"
+  exit 1
+fi
+log_info "testdata/invalid-gitops/$collision_case: --component cilium rejected against its sibling tenants with: $collision_message"

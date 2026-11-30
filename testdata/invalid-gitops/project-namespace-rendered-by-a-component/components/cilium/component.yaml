@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: cilium
+description: Component whose chart renders the namespace cilium-secrets, like the Cilium chart.
+namespace: kube-system
+baseline: false
+targets:
+  - kind

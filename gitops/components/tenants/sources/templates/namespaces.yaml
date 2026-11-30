@@ -1,14 +1,15 @@
 {{- range $tenant, $spec := .Values.gitops.tenants }}
-{{- range $spec.namespaces }}
+{{- range $spec.projects }}
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: {{ . }}
+  name: {{ printf "%s-%s" $tenant .name }}
   labels:
     network.infra.gsuquet.com/policy: default-deny
-    infra.gsuquet.com/tenant: {{ $tenant }}
+    pod-security.kubernetes.io/enforce: restricted
   annotations:
     argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 {{- end }}
 {{- end }}

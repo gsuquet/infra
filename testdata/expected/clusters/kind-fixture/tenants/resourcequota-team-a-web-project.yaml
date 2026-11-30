@@ -1,0 +1,25 @@
+---
+# Source: tenants/templates/resourcequotas.yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: project
+  namespace: team-a-web
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  hard:
+    count/configmaps: "50"
+    count/secrets: "50"
+    count/services: "20"
+    limits.cpu: "2"
+    limits.ephemeral-storage: 20Gi
+    limits.memory: 2Gi
+    persistentvolumeclaims: "5"
+    pods: "20"
+    requests.cpu: "1"
+    requests.ephemeral-storage: 10Gi
+    requests.memory: 1Gi
+    requests.storage: 10Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"

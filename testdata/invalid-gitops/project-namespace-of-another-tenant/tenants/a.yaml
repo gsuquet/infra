@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: a
+description: Tenant whose project b-c gets the namespace a-b-c.
+projects:
+  - name: b-c

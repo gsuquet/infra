@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, and every cluster, component and tenant file"
+#MISE description="Check the JSON schemas, their tests, every cluster, component and tenant file, and that schemas:check rejects each case of testdata/invalid-gitops/ with its expected error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -7,6 +7,9 @@ set -euo pipefail
 source .mise/tasks/_lib/gitops.sh
 
 require jsonschema yq
+
+kind_local_path_provisioner_namespace=local-path-storage
+invalid_gitops_roots=testdata/invalid-gitops
 
 failures=0
 fail() {
@@ -49,11 +52,11 @@ run_the_schema_tests() {
   done
 }
 
-catalog_namespaces() {
-  local file
-  for file in "$1"/*/component.yaml; do
+catalog_field() {
+  local catalog="$1" field="$2" file
+  for file in "$catalog"/*/component.yaml; do
     [ -f "$file" ] || continue
-    yq '.namespace' "$file"
+    FIELD="$field" yq '.[strenv(FIELD)]' "$file"
   done
 }
 
@@ -74,8 +77,9 @@ check_catalog() {
 }
 
 check_tenants() {
-  local root="$1" platform_namespaces file name namespace
-  platform_namespaces="$(catalog_namespaces "$root/components")"
+  local root="$1" component_names component_namespaces file name namespace project_namespaces_seen=""
+  component_names="$(catalog_field "$root/components" name)"
+  component_namespaces="$(catalog_field "$root/components" namespace)"
   for file in "$root"/tenants/*.yaml; do
     [ -f "$file" ] || continue
     validate tenant "$file" || continue
@@ -83,14 +87,20 @@ check_tenants() {
     [ "$name" = "$(basename "$file" .yaml)" ] || fail "$file: name '$name' must be the file name '$(basename "$file" .yaml)'"
     while IFS= read -r namespace; do
       case "$namespace" in
-        kube-*) fail "$file: namespace '$namespace' is reserved by Kubernetes (kube-*)" ;;
-        "$name" | "$name"-*) ;;
-        *) fail "$file: namespace '$namespace' must be '$name' or start with '$name-'" ;;
+        kube-*) fail "$file: project namespace '$namespace' is reserved by Kubernetes (kube-*)" ;;
+        "$kind_local_path_provisioner_namespace") fail "$file: project namespace '$namespace' is reserved by the kind runtime" ;;
       esac
-      if grep -qxF -- "$namespace" <<< "$platform_namespaces"; then
-        fail "$file: namespace '$namespace' is the namespace of a catalog component"
+      if grep -qxF -- "$namespace" <<< "$component_names"; then
+        fail "$file: project namespace '$namespace' is the name of a catalog component, which names its Application"
       fi
-    done < <(yq '.namespaces[]' "$file")
+      if grep -qxF -- "$namespace" <<< "$component_namespaces"; then
+        fail "$file: project namespace '$namespace' is the namespace of a catalog component"
+      fi
+      if grep -qxF -- "$namespace" <<< "$project_namespaces_seen"; then
+        fail "$file: project namespace '$namespace' is also the namespace of a project of another tenant"
+      fi
+      project_namespaces_seen+="$namespace"$'\n'
+    done < <(yq '.name + "-" + .projects[].name' "$file")
   done
 }
 
@@ -146,9 +156,27 @@ check_gitops_root() {
   done < <(cluster_files "$root")
 }
 
+check_that_each_invalid_gitops_root_is_rejected() {
+  local expected_error root message output
+  log_info "Checking that each invalid GitOps root is rejected"
+  for expected_error in "$invalid_gitops_roots"/*/expected-schemas-check-error; do
+    [ -f "$expected_error" ] || continue
+    root="$(dirname "$expected_error")"
+    message="$(cat "$expected_error")"
+    output="$( (check_gitops_root "$root") 2>&1)"
+    if grep -qF -- "$message" <<< "$output"; then
+      log_info "$root: rejected with: $message"
+    else
+      printf '%s\n' "$output" >&2
+      fail "$root: schemas:check did not report: $message"
+    fi
+  done
+}
+
 check_the_schemas
 run_the_schema_tests
 for_each_gitops_root check_gitops_root
+check_that_each_invalid_gitops_root_is_rejected
 
 if [ "$failures" -gt 0 ]; then
   log_error "$failures problem(s) found"
