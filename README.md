@@ -78,16 +78,20 @@ k3s cluster until a Talos cluster from this repository replaces it.
   * a ProjectConfig that enables auto-promotion for the stages with `promote: true`;
   * the ClusterPromotionTask `promote-platform-component`, whose steps come from `sources/files/`: it clones
     gitops-platform, writes `clusters/<cluster>/<component>/source` and commits it. Only when that commit is new
-    (`git-commit` is skipped when the file already holds the commit), it pushes `promote/<cluster>/<component>/<sha>`
-    through the GitHub API, opens the pull request, then merges it with squash once mergeable (`merge: auto`, trying
-    every minute for at most 2 hours) or waits for a person to merge it (`manual`, checking every 2 minutes for at most
-    7 days). It then waits for the latest `deployed/<cluster>/<component>` status by `gsuquet-cluster-<cluster>[bot]`,
-    polling every 2 minutes: first on the merge commit for 15 minutes, where `success` ends the wait and `failure`
-    falls through, then on gitops-platform `main` for an hour, where `success` passes and `failure` fails the
-    Promotion. Each `http` step tolerates 5 consecutive errors. The Stage passes `merge` as a variable that the two
-    step conditions read.
-  * Before the task, each Stage checks every upstream that still holds the Freight: an `http` step fails when the
-    latest `deployed/<upstream>/<component>` status by that upstream's App on gitops-platform `main` is `failure`.
+    (`git-commit` is skipped when the file already holds the commit, and the Promotion then ends without waiting), it
+    pushes `promote/<cluster>/<component>/<sha>` through the GitHub API and opens the pull request. With
+    `merge: auto`, it merges it with squash once mergeable, trying every minute for at most 2 hours; when that merge
+    fails or times out, the Promotion falls back to waiting for a person to merge, as with `manual` (checking every 2
+    minutes for at most 7 days). It then waits for the latest `deployed/<cluster>/<component>` status by
+    `gsuquet-cluster-<cluster>[bot]` on the merge commit, polling every 2 minutes for at most 15 minutes: `success`
+    passes and `failure` fails the Promotion. When another commit supersedes the merge commit on `main` before Argo
+    CD reports on it, the wait times out and a person re-promotes. The steps tolerate errors in total, not in a row:
+    3 for the clone, the push and the pull request, 20 for the wait on a manual merge, 5 for each `http` step. The
+    Stage passes `merge` as a variable that the condition of the merge step reads.
+  * Before the task, each Stage checks every upstream that still holds the Freight: an `http` step waits, for at
+    most an hour, while the latest `deployed/<upstream>/<component>` status by that upstream's App on
+    gitops-platform `main` is `failure`, and while 100 statuses fill the page without one by that App. If the wait
+    times out, the Promotion errors, Kargo does not retry it, and a person re-promotes.
 
   The controller signs its commits as `Kargo <kargo@infra.gsuquet.com>` with the GPG key of the Secret
   `kargo-git-signing-key` in the namespace `kargo`, whose `data.signingKey` holds an ASCII-armored GPG private key
@@ -96,11 +100,22 @@ k3s cluster until a Talos cluster from this repository replaces it.
   author or committer, and GitHub signs them. GitHub verifies such bot commits only when the gitops-platform repository
   credential of Kargo is a GitHub App installation. Kargo does not verify untrusted commits. A ClusterConfig declares the cluster-wide
   GitHub webhook receiver, with its Secret `github-webhook` in `kargo-system-resources`. Kargo differs from `mise run
-  promote` on four points: an upstream without any status yet on `main` does not block; the open-stay check reads
-  only the statuses of the `main` head, not those of every commit of the stay; an upstream still holds the Freight
-  when Kargo says so (`currentlyIn`), not when its `source` file does; and the soak counts from the end of the
-  upstream's Promotion, which waits for the first success, and never restarts after a failure (the open-stay check
-  blocks while the upstream fails, without restarting the clock). Before a host enables `kargo`, the prerequisites of
+  promote` on these points:
+  * an upstream without any status yet on `main` does not block;
+  * the open-stay check reads only the statuses of the `main` head, not those of every commit of the stay, and only
+    the first 100 of them;
+  * an upstream still holds the Freight when Kargo says so (`currentlyIn`), not when its `source` file does;
+  * the soak counts from the end of the upstream's Promotion, which waits for the first success, and never restarts
+    after a failure (the open-stay check blocks while the upstream fails, without restarting the clock);
+  * Kargo never retries a failed Promotion: the Freight stays until a person promotes it again;
+  * the Stages come from the `kargo` component rendered on the host, not from infra `origin/main`, so a pipeline
+    change applies only once `kargo` is promoted to the host;
+  * nothing checks that the cluster enables the component at the Freight commit;
+  * a Stage runs one Promotion at a time, so a `manual` stage holds newer Freight for up to 7 days;
+  * the GitHub API is polled without authentication, 60 requests per hour per IP: a 403 matches neither expression,
+    so the step polls silently until its timeout ([#93](https://github.com/gsuquet/infra/issues/93)).
+
+  Before a host enables `kargo`, the prerequisites of
   [#93](https://github.com/gsuquet/infra/issues/93) (the Secrets, an authenticated GitHub API, a login) must be met.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
   public exposure through Cloudflare Tunnel. A cluster-wide default-deny network policy is planned
@@ -179,7 +194,8 @@ validates the render without the Applications (the Kargo resources against the C
 compares it with `testdata/expected/`, without the files rendered from the upstream charts of cert-manager and kargo,
 which Renovate bumps. It checks that setting `merge: manual` on `kind-host` in `testdata/gitops/promotion/hello.yaml`
 changes only the `merge` variable of the Stage `kind-host--hello`, and that setting `tenantResourceWhitelist` in a
-cluster file leaves the tenant AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
+cluster file leaves the tenant AppProject unchanged. The runtime behaviour of the Kargo steps is tested only
+offline; a Kargo end-to-end test is part of [#93](https://github.com/gsuquet/infra/issues/93). It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
 file and fails unless the render fails with that message; `schemas:check` does the same with
 `expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin

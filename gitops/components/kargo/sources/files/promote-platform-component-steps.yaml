@@ -1,5 +1,7 @@
 ---
 - uses: git-clone
+  retry:
+    errorThreshold: 3
   config:
     repoURL: ${{ vars.gitopsPlatformRepoURL }}
     checkout:
@@ -42,6 +44,7 @@
 - uses: git-merge-pr
   as: merge-pr
   if: ${{ success() && status('commit') == 'Succeeded' && vars.merge == 'auto' }}
+  continueOnError: true
   retry:
     timeout: 2h
   config:
@@ -54,9 +57,10 @@
     pollInterval: 1m
 - uses: git-wait-for-pr
   as: wait-for-pr
-  if: ${{ success() && status('commit') == 'Succeeded' && vars.merge == 'manual' }}
+  if: ${{ success() && status('commit') == 'Succeeded' && status('merge-pr') != 'Succeeded' }}
   retry:
     timeout: 168h
+    errorThreshold: 20
   config:
     repoURL: ${{ vars.gitopsPlatformRepoURL }}
     provider: github
@@ -65,7 +69,6 @@
 - uses: http
   as: deployed-on-the-merge-commit
   if: ${{ success() && status('commit') == 'Succeeded' }}
-  continueOnError: true
   retry:
     timeout: 15m
     errorThreshold: 5
@@ -73,26 +76,6 @@
     url: >-
       ${{ vars.gitopsPlatformCommitsURL }}/${{ task.outputs['merge-pr']?.commit ?? task.outputs['wait-for-pr']?.commit
       }}/statuses
-    queryParams:
-      - name: per_page
-        value: "100"
-    pollInterval: 2m
-    successExpression: >-
-      response.status == 200
-      && find(response.body, .context == '${{ vars.deployedStatusContext }}'
-      && .creator?.login == '${{ vars.deployedStatusCreator }}')?.state == 'success'
-    failureExpression: >-
-      response.status == 200
-      && find(response.body, .context == '${{ vars.deployedStatusContext }}'
-      && .creator?.login == '${{ vars.deployedStatusCreator }}')?.state == 'failure'
-- uses: http
-  as: deployed-on-the-main-head
-  if: ${{ success() && status('deployed-on-the-merge-commit') != 'Succeeded' }}
-  retry:
-    timeout: 1h
-    errorThreshold: 5
-  config:
-    url: ${{ vars.gitopsPlatformCommitsURL }}/${{ vars.gitopsPlatformBranch }}/statuses
     queryParams:
       - name: per_page
         value: "100"

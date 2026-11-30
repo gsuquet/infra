@@ -31,8 +31,7 @@ spec:
               - name: per_page
                 value: "100"
             pollInterval: 2m
-            successExpression: response.status == 200
-            failureExpression: "response.status == 200 && find(response.body, .context == 'deployed/kind-fixture/hello' && .creator?.login == 'gsuquet-cluster-kind-fixture[bot]')?.state == 'failure'"
+            successExpression: "response.status == 200 && (len(response.body) < 100 || find(response.body, .context == 'deployed/kind-fixture/hello' && .creator?.login == 'gsuquet-cluster-kind-fixture[bot]') != nil) && find(response.body, .context == 'deployed/kind-fixture/hello' && .creator?.login == 'gsuquet-cluster-kind-fixture[bot]')?.state != 'failure'"
         - task:
             kind: ClusterPromotionTask
             name: promote-platform-component

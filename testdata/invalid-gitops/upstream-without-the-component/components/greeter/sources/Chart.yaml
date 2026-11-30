@@ -1,0 +1,6 @@
+---
+apiVersion: v2
+name: greeter
+description: Chart of an invalid GitOps root whose pipeline waits for a cluster without it.
+type: application
+version: 0.1.0

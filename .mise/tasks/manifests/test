@@ -147,10 +147,10 @@ expected_changed_lines="$(printf '%s\n' \
   '             - name: deployedStatusContext')"
 if [ "$changed_files" != "$expected_changed_files" ] || [ "$changed_lines" != "$expected_changed_lines" ]; then
   printf '%s\n%s\n' "$changed_files" "$changed_lines" >&2
-  log_error "merge: manual for $host_cluster in hello.yaml must change only the merge var of $merge_flipped_stage, which the conditions of the git-merge-pr and git-wait-for-pr steps read"
+  log_error "merge: manual for $host_cluster in hello.yaml must change only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads"
   exit 1
 fi
-log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the conditions of the git-merge-pr and git-wait-for-pr steps read:"
+log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads:"
 printf '%s\n' "$changed_lines" >&2
 
 notifications_fixtures=testdata/notifications

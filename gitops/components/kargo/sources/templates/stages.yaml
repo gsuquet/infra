@@ -1,4 +1,5 @@
 {{- $promotion := .Values.promotion }}
+{{- $statusesPageSize := 100 }}
 {{- $mainStatusesURL := printf "%s/%s/statuses" (include "promotion.commitsURL" $promotion.gitopsPlatform.repository) $promotion.gitopsPlatform.branch }}
 {{- range $component, $pipeline := .Values.gitops.pipelines }}
 {{- range $stage := $pipeline.stages }}
@@ -42,10 +43,9 @@ spec:
             url: {{ $mainStatusesURL }}
             queryParams:
               - name: per_page
-                value: "100"
+                value: {{ $statusesPageSize | quote }}
             pollInterval: 2m
-            successExpression: response.status == 200
-            failureExpression: {{ include "promotion.latestDeployedStatusIs" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator $upstream) "state" "failure") | quote }}
+            successExpression: {{ include "promotion.latestDeployedStatusIsNotFailure" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator $upstream) "pageSize" $statusesPageSize) | quote }}
         {{- end }}
         - task:
             kind: ClusterPromotionTask
