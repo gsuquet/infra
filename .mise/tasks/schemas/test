@@ -61,7 +61,7 @@ check_fails "two stages of one cluster" "$duplicate_stage" "cluster 'stage-a' ha
 
 cycle="$(copy_of_the_fixture cycle)"
 yq -i '.stages[0].after = ["stage-b"]' "$cycle/promotion/default.yaml"
-check_fails "two stages after each other" "$cycle" "the stages stage-a, stage-b are in or after a cycle"
+check_fails "two stages after each other" "$cycle" "the stages stage-a, stage-b wait on a cycle of after"
 
 upstream_without_the_component="$(copy_of_the_fixture upstream-without-the-component)"
 yq -i 'del(.components[] | select(.name == "argo-cd"))' "$upstream_without_the_component/clusters/stage-a/cluster.yaml"

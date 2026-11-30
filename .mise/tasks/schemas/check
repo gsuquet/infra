@@ -198,7 +198,7 @@ check_pipeline() {
   done < <(yq '[.stages[].after // [] | .[]] | unique | .[]' "$file")
 
   blocked="$(stages_in_or_after_a_cycle "$file")"
-  [ -z "$blocked" ] || fail "$file: the stages $blocked are in or after a cycle of after, so none of them can be promoted"
+  [ -z "$blocked" ] || fail "$file: the stages $blocked wait on a cycle of after, so none can be promoted"
 }
 
 check_the_stages_of_the_enabled_components() {
