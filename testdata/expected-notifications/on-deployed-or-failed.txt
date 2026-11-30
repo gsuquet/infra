@@ -1,16 +1,25 @@
-degraded-while-syncing: false false false false
-error-and-healthy: false false true false
-failed-and-degraded: false false true false
-failed-and-healthy: false false true false
-failed-without-sync-result: false false false true
-out-of-sync-and-healthy-at-a-newer-revision: true false false false
-outside-the-platform-project: false false false false
-reconciled-in-the-finishing-second: false false false false
-succeeded-and-healthy: true false false false
-succeeded-before-the-last-reconcile: false false false false
-succeeded-then-degraded: false true false false
-synced-and-healthy-at-a-newer-revision-reconciled-in-the-finishing-second: false false false false
-synced-and-healthy-at-a-newer-revision-while-a-sync-runs: false false false false
-synced-and-healthy-at-a-newer-revision: true false false true
-synced-and-healthy-without-any-sync: false false false true
-synced-and-progressing-at-a-newer-revision: false false false false
+degraded-while-syncing: false false false false false
+error-and-healthy: false false true false false
+failed-and-degraded: false false true false false
+failed-and-healthy: false false true false false
+failed-without-sync-result: false false false false false
+out-of-sync-and-degraded-at-a-newer-revision: false true false false false
+out-of-sync-and-healthy-at-a-newer-revision: true false false false false
+outside-the-platform-project-and-degraded: false false false false false
+outside-the-platform-project: false false false false false
+reconciled-in-the-finishing-second: false false false false false
+succeeded-and-healthy: true false false false false
+succeeded-before-the-last-reconcile: false false false false false
+succeeded-then-degraded: false true false false false
+synced-and-degraded-at-a-newer-revision: false false false false true
+synced-and-degraded-without-any-sync: false false false false true
+synced-and-healthy-at-a-newer-revision-after-a-failed-sync: false false true false false
+synced-and-healthy-at-a-newer-revision-after-a-sync-error: false false true false false
+synced-and-healthy-at-a-newer-revision-reconciled-in-the-finishing-second: false false false false false
+synced-and-healthy-at-a-newer-revision-while-a-sync-runs: false false false false false
+synced-and-healthy-at-a-newer-revision: false false false true false
+synced-and-healthy-without-any-sync: false false false true false
+synced-and-missing-at-a-newer-revision: false false false false false
+synced-and-progressing-at-a-newer-revision: false false false false false
+synced-and-suspended-at-a-newer-revision: false false false false false
+unknown-sync-and-healthy-at-a-newer-revision: true false false false false
