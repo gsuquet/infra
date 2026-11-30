@@ -75,11 +75,47 @@ mise run manifests:validate --source "$fixture" --out "$rendered_without_the_app
 rendered_without_the_upstream_charts="$work/rendered-without-upstream-charts"
 cp -R "$rendered" "$rendered_without_the_upstream_charts"
 for component in $catalog_components_added_to_the_host_cluster; do
-  find "$rendered_without_the_upstream_charts/clusters/$host_cluster/$component" -type f -name '*.yaml' \
-    -exec grep -lF -- "# Source: $component/charts/" {} + | while IFS= read -r upstream_file; do
+  {
+    find "$rendered_without_the_upstream_charts/clusters/$host_cluster/$component" -type f -name '*.yaml' \
+      -exec grep -lF -- "# Source: $component/charts/" {} + || true
+  } | while IFS= read -r upstream_file; do
     rm -- "$upstream_file"
   done
 done
+
+kargo_chart_settings() {
+  local rendered_kargo="$1" deployment configmap
+  for deployment in kargo-dex-server kargo-external-webhooks-server; do
+    if DEPLOYMENT="$deployment" yq -e 'select(.kind == "Deployment" and .metadata.name == strenv(DEPLOYMENT))' \
+      "$rendered_kargo"/*.yaml > /dev/null 2>&1; then
+      printf 'Deployment %s: rendered\n' "$deployment"
+    else
+      printf 'Deployment %s: not rendered\n' "$deployment"
+    fi
+  done
+  for configmap in kargo-api kargo-controller; do
+    CONFIGMAP="$configmap" yq -N 'select(.kind == "ConfigMap" and .metadata.name == strenv(CONFIGMAP)) | .data | to_entries[]
+      | select(.key | test("^(ARGOCD_INTEGRATION_ENABLED|ROLLOUTS_INTEGRATION_ENABLED|GITCLIENT_SIGNING_KEY_PATH|GITHUB_PUSH_VERIFY_UNTRUSTED_COMMITS)$"))
+      | "ConfigMap " + strenv(CONFIGMAP) + ": " + .key + "=" + .value' "$rendered_kargo"/*.yaml | LC_ALL=C sort
+  done
+}
+
+kargo_settings="$(kargo_chart_settings "$rendered/clusters/$host_cluster/$kargo_component")"
+expected_kargo_settings="$(printf '%s\n' \
+  'Deployment kargo-dex-server: not rendered' \
+  'Deployment kargo-external-webhooks-server: rendered' \
+  'ConfigMap kargo-api: ROLLOUTS_INTEGRATION_ENABLED=false' \
+  'ConfigMap kargo-controller: ARGOCD_INTEGRATION_ENABLED=false' \
+  'ConfigMap kargo-controller: GITCLIENT_SIGNING_KEY_PATH=/etc/kargo/git/signingKey' \
+  'ConfigMap kargo-controller: GITHUB_PUSH_VERIFY_UNTRUSTED_COMMITS=false' \
+  'ConfigMap kargo-controller: ROLLOUTS_INTEGRATION_ENABLED=false')"
+if [ "$kargo_settings" != "$expected_kargo_settings" ]; then
+  diff <(printf '%s\n' "$expected_kargo_settings") <(printf '%s\n' "$kargo_settings") >&2 || true
+  log_error "The kargo chart on $host_cluster must render without Dex, with the external webhooks server, without the Argo CD and Argo Rollouts integrations, and sign its own commits only (<: expected, >: rendered)"
+  exit 1
+fi
+log_info "The kargo chart on $host_cluster renders:"
+printf '%s\n' "$kargo_settings" >&2
 
 merge_flipped_fixture="$work/merge-flipped/gitops"
 merge_flipped_render="$work/merge-flipped/rendered"
@@ -89,7 +125,10 @@ mkdir -p "$work/merge-flipped"
 cp -R "$fixture" "$merge_flipped_fixture"
 CLUSTER="$host_cluster" yq -i '(.stages[] | select(.cluster == strenv(CLUSTER))).merge = "manual"' "$merge_flipped_pipeline"
 mise run manifests:render --source "$merge_flipped_fixture" --commit "$commit_in_the_expected_source_files" \
-  --out "$merge_flipped_render" --cluster "$host_cluster" --component "$kargo_component" 2> /dev/null
+  --out "$merge_flipped_render" --cluster "$host_cluster" --component "$kargo_component" 2> "$work/merge-flipped.log" || {
+  cat "$work/merge-flipped.log" >&2
+  exit 1
+}
 changed_files="$(diff -rq "$rendered/clusters/$host_cluster/$kargo_component" "$merge_flipped_render/clusters/$host_cluster/$kargo_component" || true)"
 expected_changed_files="Files $rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage and $merge_flipped_render/clusters/$host_cluster/$kargo_component/$merge_flipped_stage differ"
 changed_lines="$(diff -U1 "$rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage" \
