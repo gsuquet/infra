@@ -136,17 +136,30 @@ check_cluster() {
   done < <(yq '.tenants[]' "$file")
 }
 
-stages_waiting_on_each_other() {
+stages_in_or_after_a_cycle() {
   yq -o=json '[.stages[] | {"cluster": .cluster, "after": (.after // [])}]' "$1" | jq -r '
-    def stuck:
+    def blocked:
       (map(.cluster)) as $left
       | map(select(any(.after[]; . as $upstream | $left | index($upstream))))
-      | if length == ($left | length) then . else stuck end;
-    stuck | map(.cluster) | join(", ")'
+      | if length == ($left | length) then . else blocked end;
+    blocked | map(.cluster) | join(", ")'
+}
+
+cluster_enables() {
+  [ -f "$1" ] && COMPONENT="$2" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$1" > /dev/null 2>&1
+}
+
+pipeline_of() {
+  local root="$1" component="$2"
+  if [ -f "$root/promotion/$component.yaml" ]; then
+    printf '%s\n' "$root/promotion/$component.yaml"
+  else
+    printf '%s\n' "$root/promotion/default.yaml"
+  fi
 }
 
 check_pipeline() {
-  local root="$1" file="$2" name cluster upstream stuck
+  local root="$1" file="$2" name cluster upstream blocked
   validate promotion "$file" || return 0
   name="$(basename "$file" .yaml)"
   if [ "$name" != default ] && [ ! -f "$root/components/$name/component.yaml" ]; then
@@ -163,7 +176,7 @@ check_pipeline() {
     if [ ! -f "$root/clusters/$cluster/cluster.yaml" ]; then
       fail "$file: stage '$cluster' names an unknown cluster ($root/clusters/$cluster/cluster.yaml is missing)"
     elif [ "$name" != default ]; then
-      COMPONENT="$name" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$root/clusters/$cluster/cluster.yaml" > /dev/null 2>&1 \
+      cluster_enables "$root/clusters/$cluster/cluster.yaml" "$name" \
         || fail "$file: stage '$cluster' does not enable the component '$name' in its cluster.yaml"
     fi
   done < <(yq '.stages[].cluster' "$file")
@@ -174,19 +187,40 @@ check_pipeline() {
       || fail "$file: after names '$upstream', which is not a stage of this file"
   done < <(yq '[.stages[].after // [] | .[]] | unique | .[]' "$file")
 
-  stuck="$(stages_waiting_on_each_other "$file")"
-  [ -z "$stuck" ] || fail "$file: the stages $stuck wait on each other through after, so none of them can be promoted"
+  blocked="$(stages_in_or_after_a_cycle "$file")"
+  [ -z "$blocked" ] || fail "$file: the stages $blocked are in or after a cycle of after, so none of them can be promoted"
+}
+
+check_the_stages_of_the_enabled_components() {
+  local root="$1" file="$2" cluster component pipeline upstream
+  cluster="$(yq '.name' "$file")"
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    pipeline="$(pipeline_of "$root" "$component")"
+    [ -f "$pipeline" ] || continue
+    if ! CLUSTER="$cluster" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$pipeline" > /dev/null 2>&1; then
+      fail "$file: component '$component' is enabled, but $pipeline has no stage for '$cluster'"
+      continue
+    fi
+    while IFS= read -r upstream; do
+      [ -n "$upstream" ] || continue
+      cluster_enables "$root/clusters/$upstream/cluster.yaml" "$component" \
+        || fail "$pipeline: stage '$cluster' waits for '$upstream', which does not enable the component '$component'"
+    done < <(CLUSTER="$cluster" yq '.stages[] | select(.cluster == strenv(CLUSTER)) | .after // [] | .[]' "$pipeline")
+  done < <(yq '.components[].name' "$file")
 }
 
 check_pipelines() {
   local root="$1" file
-  [ -d "$root/promotion" ] || return 0
   [ -f "$root/promotion/default.yaml" ] \
     || fail "$root/promotion/default.yaml is missing: every component without its own pipeline follows it"
   for file in "$root"/promotion/*.yaml; do
     [ -f "$file" ] || continue
     check_pipeline "$root" "$file"
   done
+  while IFS= read -r file; do
+    check_the_stages_of_the_enabled_components "$root" "$file"
+  done < <(cluster_files "$root")
 }
 
 check_gitops_root() {

@@ -1,7 +1,7 @@
 {
   "$defs": {
     "cluster": {
-      "maxLength": 40,
+      "maxLength": 18,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
     },
@@ -14,7 +14,7 @@
       },
       "properties": {
         "after": {
-          "description": "Upstream stages, by cluster name. The stage is promoted to an infra commit once every upstream has posted deployed/<upstream>/<component> success for it, for at least the soak time (Kargo: requestedFreight sources.stages).",
+          "description": "Upstream stages, by cluster name. The stage is promoted to an infra commit once every upstream has posted deployed/<upstream>/<component> success for it and kept it for at least the soak time (Kargo: requestedFreight sources.stages with availabilityStrategy All; Kargo's default is OneOf).",
           "items": {
             "$ref": "#/$defs/cluster"
           },
@@ -40,7 +40,7 @@
         },
         "soak": {
           "default": "0s",
-          "description": "How long every upstream must have reported the commit deployed before the stage is promoted, as hours, minutes and seconds, for example 1h30m (Kargo: requiredSoakTime).",
+          "description": "How long every upstream must have kept the commit deployed, in one continuous stay, before the stage is promoted, as hours, minutes and seconds, for example 1h30m (Kargo: requiredSoakTime).",
           "pattern": "^([0-9]+[hms])+$",
           "type": "string"
         }

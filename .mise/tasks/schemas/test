@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that schemas:check accepts the promotion pipelines of testdata/promotion/gitops and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage without the component, or no default pipeline"
+#MISE description="Check that schemas:check accepts the promotion pipelines of testdata/promotion/gitops and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -61,7 +61,19 @@ check_fails "two stages of one cluster" "$duplicate_stage" "cluster 'stage-a' ha
 
 cycle="$(copy_of_the_fixture cycle)"
 yq -i '.stages[0].after = ["stage-b"]' "$cycle/promotion/default.yaml"
-check_fails "two stages after each other" "$cycle" "the stages stage-a, stage-b wait on each other"
+check_fails "two stages after each other" "$cycle" "the stages stage-a, stage-b are in or after a cycle"
+
+upstream_without_the_component="$(copy_of_the_fixture upstream-without-the-component)"
+yq -i 'del(.components[] | select(.name == "argo-cd"))' "$upstream_without_the_component/clusters/stage-a/cluster.yaml"
+check_fails "a default-pipeline upstream without the component" "$upstream_without_the_component" \
+  "stage 'stage-b' waits for 'stage-a', which does not enable the component 'argo-cd'"
+
+cluster_without_a_stage="$(copy_of_the_fixture cluster-without-a-stage)"
+mkdir -p "$cluster_without_a_stage/clusters/stage-c"
+yq '.name = "stage-c" | .components = [{"name": "argo-cd"}]' "$cluster_without_a_stage/clusters/stage-a/cluster.yaml" \
+  > "$cluster_without_a_stage/clusters/stage-c/cluster.yaml"
+check_fails "an enabled component without a stage for the cluster" "$cluster_without_a_stage" \
+  "promotion/default.yaml has no stage for 'stage-c'"
 
 unknown_component="$(copy_of_the_fixture unknown-component)"
 cp "$unknown_component/promotion/cert-manager.yaml" "$unknown_component/promotion/cilium.yaml"
