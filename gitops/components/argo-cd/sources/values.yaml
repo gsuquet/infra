@@ -4,7 +4,10 @@ argo-cd:
   dex:
     enabled: false
   notifications:
-    enabled: false
+    cm:
+      create: false
+    secret:
+      create: false
   applicationSet:
     replicas: 0
   configs:
