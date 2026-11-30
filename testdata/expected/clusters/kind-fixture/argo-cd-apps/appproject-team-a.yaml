@@ -18,12 +18,32 @@ spec:
     - name: in-cluster
       server: https://kubernetes.default.svc
       namespace: team-a-jobs
-  namespaceResourceBlacklist:
+  namespaceResourceWhitelist:
     - group: ""
-      kind: ResourceQuota
+      kind: ConfigMap
     - group: ""
-      kind: LimitRange
-    - group: rbac.authorization.k8s.io
-      kind: Role
-    - group: rbac.authorization.k8s.io
-      kind: RoleBinding
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Pod
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: apps
+      kind: ReplicaSet
+    - group: batch
+      kind: Job
+    - group: batch
+      kind: CronJob
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute

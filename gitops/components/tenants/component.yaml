@@ -5,9 +5,11 @@ kind: Component
 name: tenants
 description: >-
   One namespace per project of each tenant the cluster onboards, with its
-  ResourceQuota and its LimitRange.
+  ResourceQuota and its LimitRange, in wave 2 beside cilium and cert-manager,
+  so that an unhealthy tenants Application never stalls them.
 namespace: default
 baseline: true
+syncWave: 2
 targets:
   - kind
   - talos

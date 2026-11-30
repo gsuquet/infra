@@ -17,13 +17,6 @@ spec:
       server: https://kubernetes.default.svc
       namespace: {{ printf "%s-%s" $tenant .name }}
     {{- end }}
-  namespaceResourceBlacklist:
-    - group: ""
-      kind: ResourceQuota
-    - group: ""
-      kind: LimitRange
-    - group: rbac.authorization.k8s.io
-      kind: Role
-    - group: rbac.authorization.k8s.io
-      kind: RoleBinding
+  namespaceResourceWhitelist:
+    {{- toYaml $.Values.tenantResourceWhitelist | nindent 4 }}
 {{- end }}

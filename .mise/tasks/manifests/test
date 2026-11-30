@@ -245,3 +245,20 @@ for expected_error in "$work"/testdata/invalid-gitops/*/expected-render-error; d
   fi
 done
 [ "$cases_not_rejected" -eq 0 ] || exit 1
+
+collision_case=project-namespace-rendered-by-a-component
+collision_root="$work/testdata/invalid-gitops/$collision_case"
+collision_cluster=kind-collision
+collision_out="$work/rejected-one-component/$collision_case"
+collision_message="$(cat "$collision_root/expected-render-error")"
+mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component tenants
+if mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component cilium 2> "$work/$collision_case-component.log"; then
+  log_error "testdata/invalid-gitops/$collision_case: --component cilium accepted a namespace that its sibling tenants already renders"
+  exit 1
+fi
+if ! grep -qF -- "$collision_message" "$work/$collision_case-component.log"; then
+  cat "$work/$collision_case-component.log" >&2
+  log_error "testdata/invalid-gitops/$collision_case: --component cilium did not report: $collision_message"
+  exit 1
+fi
+log_info "testdata/invalid-gitops/$collision_case: --component cilium rejected against its sibling tenants with: $collision_message"

@@ -29,7 +29,7 @@
       "type": "string"
     },
     "projects": {
-      "description": "Projects of the tenant, each matching an OpenChoreo Project. Each one gets the namespace <tenant>-<project>, the only destination of its Application, which syncs clusters/<cluster>/<tenant>/<project>/ from gitops-tenants. schemas:check fails if a namespace starts with kube-, is the name or namespace of a catalog component, or is the namespace of another project.",
+      "description": "Projects of the tenant, each matching an OpenChoreo Project. Each one gets the namespace <tenant>-<project>, the only destination of its Application, which syncs clusters/<cluster>/<tenant>/<project>/ from gitops-tenants. schemas:check fails if a namespace starts with kube-, is local-path-storage (kind), is the name or namespace of a catalog component, or is the namespace of another project.",
       "items": {
         "additionalProperties": false,
         "properties": {

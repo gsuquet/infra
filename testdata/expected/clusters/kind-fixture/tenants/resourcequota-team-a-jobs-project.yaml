@@ -11,11 +11,14 @@ spec:
   hard:
     count/configmaps: "50"
     count/secrets: "50"
+    count/services: "20"
     limits.cpu: "2"
+    limits.ephemeral-storage: 20Gi
     limits.memory: 2Gi
     persistentvolumeclaims: "5"
     pods: "20"
     requests.cpu: "1"
+    requests.ephemeral-storage: 10Gi
     requests.memory: 1Gi
     requests.storage: 10Gi
     services.loadbalancers: "0"

@@ -38,10 +38,10 @@ k3s cluster until a Talos cluster from this repository replaces it.
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
   upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
-  kind remains. A component's `syncWave` (default 1) orders its Application: cilium and cert-manager (wave 2)
-  start after the wave-1 Applications are Healthy. Tenant Applications and the root Application take the wave
-  after the highest component wave: tenants sync after the platform, and the root's own health never gates the
-  sync of a later wave.
+  kind remains. A component's `syncWave` (default 1) orders its Application: cilium, cert-manager and tenants
+  (wave 2) start after the wave-1 Applications are Healthy. Tenant Applications and the root Application take the
+  wave after the highest component wave: tenants sync after the platform, and the root's own health never gates
+  the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
@@ -59,12 +59,18 @@ k3s cluster until a Talos cluster from this repository replaces it.
   Pod Security `restricted`, with a ResourceQuota and a LimitRange (defaults in its `sources/values.yaml`).
   `schemas:check` rejects a project namespace that starts with `kube-`, is `local-path-storage`, the name or
   namespace of a catalog component, or the namespace of another tenant's project. `argo-cd-apps` renders one
-  AppProject per tenant, limited to gitops-tenants and the tenant's project namespaces, without cluster-scoped
-  resources, ResourceQuotas, LimitRanges, Roles or RoleBindings, and one Application per project syncing the plain
-  `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from gitops-tenants `main` (Argo CD drops an
-  empty `directory`, so the `include` pattern keeps the source a plain directory). Removing a project or a tenant
-  deletes its Application, which leaves the synced objects in place (`cascadeDelete` is false), and keeps its
-  namespace, ResourceQuota and LimitRange (`Prune=false,Delete=false`): delete the namespace by hand.
+  AppProject per tenant, limited to gitops-tenants and the tenant's project namespaces, with no cluster-scoped
+  resources and only the namespaced kinds of its `tenantResourceWhitelist` (workloads, Services, ConfigMaps,
+  Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies and HTTPRoutes), and
+  one Application per project syncing the plain `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from
+  gitops-tenants `main` (Argo CD drops an empty `directory`, so the `include` pattern keeps the source a plain
+  directory). Automated sync does not retry a failed sync on the same commit once its retries are spent: a new
+  commit or a manual sync is needed. To onboard the first tenant of a cluster, promote `tenants` first, so that its
+  path exists when the root creates the `tenants` Application; inside the root sync, the waves create the
+  namespaces before the tenant Applications. Removing a project or a tenant deletes its Application, which leaves
+  the synced objects in place (`cascadeDelete` is false), and keeps its namespace, ResourceQuota and LimitRange
+  (`Prune=false,Delete=false`): delete the namespace by hand. Until then, the `tenants` Application stays
+  OutOfSync.
 * **Secrets**: no secret store yet. External Secrets Operator with a store named `secrets` in every project
   namespace comes with [#45](https://github.com/gsuquet/infra/issues/45); the backend is still open.
 

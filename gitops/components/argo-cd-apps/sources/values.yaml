@@ -3,4 +3,33 @@ repoURL: https://github.com/gsuquet/gitops-platform.git
 targetRevision: main
 tenantsRepoURL: https://github.com/gsuquet/gitops-tenants.git
 tenantsTargetRevision: main
+tenantResourceWhitelist:
+  - group: ""
+    kind: ConfigMap
+  - group: ""
+    kind: Secret
+  - group: ""
+    kind: Service
+  - group: ""
+    kind: ServiceAccount
+  - group: ""
+    kind: PersistentVolumeClaim
+  - group: ""
+    kind: Pod
+  - group: apps
+    kind: Deployment
+  - group: apps
+    kind: StatefulSet
+  - group: apps
+    kind: ReplicaSet
+  - group: batch
+    kind: Job
+  - group: batch
+    kind: CronJob
+  - group: autoscaling
+    kind: HorizontalPodAutoscaler
+  - group: networking.k8s.io
+    kind: NetworkPolicy
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
 cascadeDelete: false
