@@ -6,15 +6,16 @@
     {
       "currentValueTemplate": "master",
       "customType": "regex",
-      "datasourceTemplate": "github-digest",
+      "datasourceTemplate": "git-refs",
       "depNameTemplate": "yannh/kubernetes-json-schema",
-      "description": "Kubernetes JSON schemas that manifests:validate fetches: a commit of the master branch, dated so that minimumReleaseAge applies",
+      "description": "Kubernetes JSON schemas that manifests:validate fetches: the commit pin moves to the newest commit of the master branch",
       "managerFilePatterns": [
         "/^\\.mise/tasks/manifests/validate$/"
       ],
       "matchStrings": [
         "https://raw\\.githubusercontent\\.com/yannh/kubernetes-json-schema/(?<currentDigest>[0-9a-f]{40})/"
-      ]
+      ],
+      "packageNameTemplate": "https://github.com/yannh/kubernetes-json-schema"
     }
   ],
   "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
@@ -86,13 +87,6 @@
         "lockFileMaintenance"
       ],
       "semanticCommitScope": "lock"
-    },
-    {
-      "description": "Kubernetes JSON schemas: upstream commits every two days or so and Renovate ages the newest commit of master, so a 3-day minimumReleaseAge would skip most weekly runs; 1 day lets the pin move almost every week",
-      "matchDepNames": [
-        "yannh/kubernetes-json-schema"
-      ],
-      "minimumReleaseAge": "1 day"
     }
   ],
   "prConcurrentLimit": 10,
