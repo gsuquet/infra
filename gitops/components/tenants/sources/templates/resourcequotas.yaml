@@ -1,0 +1,14 @@
+{{- range $tenant, $spec := .Values.gitops.tenants }}
+{{- range $spec.projects }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: project
+  namespace: {{ printf "%s-%s" $tenant .name }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  {{- toYaml $.Values.resourceQuotaSpec | nindent 2 }}
+{{- end }}
+{{- end }}

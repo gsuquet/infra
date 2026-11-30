@@ -213,6 +213,27 @@ components_to_render() {
   printf '%s\n' "$only_component"
 }
 
+namespace_and_component_of_each_rendered_namespace() {
+  local cluster_out="$1" component_out
+  for component_out in "$cluster_out"/*/; do
+    [ -d "$component_out" ] || continue
+    find "$component_out" -maxdepth 1 -type f -name '*.yaml' -exec yq -N 'select(.kind == "Namespace") | .metadata.name' {} + \
+      | LC_ALL=C sort -u \
+      | COMPONENT="$(basename "$component_out")" awk '{ print $1, ENVIRON["COMPONENT"] }'
+  done
+}
+
+check_that_no_two_components_render_the_same_namespace() {
+  local cluster_file="$1" cluster_out="$2" rendered_namespaces namespace components
+  rendered_namespaces="$(namespace_and_component_of_each_rendered_namespace "$cluster_out")"
+  while IFS= read -r namespace; do
+    [ -n "$namespace" ] || continue
+    components="$(NAMESPACE="$namespace" awk '$1 == ENVIRON["NAMESPACE"] { print $2 }' <<< "$rendered_namespaces")"
+    log_error "$cluster_file: namespace '$namespace' is rendered by several components: ${components//$'\n'/, }"
+    errors=$((errors + 1))
+  done < <(cut -d' ' -f1 <<< "$rendered_namespaces" | LC_ALL=C sort | uniq -d)
+}
+
 render_cluster() {
   local root="$1" cluster_file="$2" cluster_out gitops_values component components
   cluster_out="$out/clusters/$(basename "$(dirname "$cluster_file")")"
@@ -250,6 +271,7 @@ render_cluster() {
       errors=$((errors + 1))
     fi
   done <<< "$components"
+  check_that_no_two_components_render_the_same_namespace "$cluster_file" "$cluster_out"
 }
 
 if [ -n "$only_cluster" ]; then

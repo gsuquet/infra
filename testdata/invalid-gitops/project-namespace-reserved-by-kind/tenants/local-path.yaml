@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: local-path
+description: Tenant whose project namespace is the one of the kind storage provisioner.
+projects:
+  - name: storage

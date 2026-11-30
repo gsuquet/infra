@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../../schemas/tenant.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: example
+description: Example tenant that proves the onboarding of a project on loc-kind-01.
+projects:
+  - name: demo

@@ -1,11 +1,10 @@
 ---
-# Source: hello/templates/tenant-namespaces.yaml
+# Source: hello/templates/namespace.yaml
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: team-a
+  name: hello
   labels:
     network.infra.gsuquet.com/policy: default-deny
-    infra.gsuquet.com/tenant: team-a
   annotations:
     argocd.argoproj.io/sync-wave: "-2"

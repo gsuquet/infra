@@ -1,0 +1,20 @@
+---
+# Source: tenants/templates/limitranges.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: project
+  namespace: team-a-web
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  limits:
+    - default:
+        cpu: 200m
+        ephemeral-storage: 2Gi
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        ephemeral-storage: 1Gi
+        memory: 64Mi
+      type: Container

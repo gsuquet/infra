@@ -38,19 +38,45 @@ k3s cluster until a Talos cluster from this repository replaces it.
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
   upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
-  kind remains. A component's `syncWave` (default 1) orders its Application: cilium and cert-manager (wave 2)
-  start after the wave-1 Applications are Healthy. The root Application takes the highest wave, so its own health
-  never gates the sync of a later wave.
+  kind remains. A component's `syncWave` (default 1) orders its Application: cilium, cert-manager and tenants
+  (wave 2) start after the wave-1 Applications are Healthy. Tenant Applications and the root Application take the
+  wave after the highest component wave: tenants sync after the platform, and the root's own health never gates
+  the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
-  `external-secrets`.
+  `tenants`. `manifests:render` fails when two components of a cluster render the same Namespace.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
-  public exposure through Cloudflare Tunnel, cluster-wide default-deny network policy.
-* **Tenants**: application code in its own repositories, rendered tenant manifests in `gsuquet/gitops`,
-  promoted by Kargo with git-only steps, onboarded from `gitops/tenants/`.
-* **Secrets**: External Secrets Operator with a store named `secrets` in every namespace; the backend is still open.
+  public exposure through Cloudflare Tunnel. A cluster-wide default-deny network policy is planned
+  ([#82](https://github.com/gsuquet/infra/issues/82)) for the namespaces labelled
+  `network.infra.gsuquet.com/policy: default-deny`; nothing enforces the label yet.
+* **Tenants**: application code in its own repositories, rendered tenant manifests in
+  [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), promoted by Kargo with git-only steps,
+  onboarded from `gitops/tenants/`. A tenant is an OpenChoreo Namespace and declares `projects:`, each an
+  OpenChoreo Project. A cluster lists the tenants it onboards in `cluster.yaml`. Per project, the `tenants`
+  component renders the namespace `<tenant>-<project>`, labelled for the planned default-deny policy and enforcing
+  Pod Security `restricted`, with a ResourceQuota and a LimitRange (defaults in its `sources/values.yaml`). A
+  container whose request exceeds the LimitRange default limit (200m CPU, 256Mi memory, 2Gi ephemeral storage)
+  must set an explicit limit, or the pod is rejected: a LimitRange does not check that the defaults it fills in
+  are consistent with the request.
+  `schemas:check` rejects a project namespace that starts with `kube-`, is `local-path-storage`, the name or
+  namespace of a catalog component, or the namespace of another tenant's project. `argo-cd-apps` renders one
+  AppProject per tenant, limited to gitops-tenants and the tenant's project namespaces, with no cluster-scoped
+  resources and only the namespaced kinds written in its template, which no cluster value can change (workloads,
+  Services, ConfigMaps, Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers,
+  NetworkPolicies and HTTPRoutes), and
+  one Application per project syncing the plain `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from
+  gitops-tenants `main` (Argo CD drops an empty `directory`, so the `include` pattern keeps the source a plain
+  directory). Automated sync does not retry a failed sync on the same commit once its retries are spent: a new
+  commit or a manual sync is needed. To onboard the first tenant of a cluster, promote `tenants` first, so that its
+  path exists when the root creates the `tenants` Application; inside the root sync, the waves create the
+  namespaces before the tenant Applications. Removing a project or a tenant deletes its Application, which leaves
+  the synced objects in place (`cascadeDelete` is false), and keeps its namespace, ResourceQuota and LimitRange
+  (`Prune=false,Delete=false`): delete the namespace by hand. Until then, the `tenants` Application stays
+  OutOfSync.
+* **Secrets**: no secret store yet. External Secrets Operator with a store named `secrets` in every project
+  namespace comes with [#45](https://github.com/gsuquet/infra/issues/45); the backend is still open.
 
 ## Layout
 
@@ -63,7 +89,9 @@ gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm cha
 gitops/clusters/<name>/    cluster.yaml
 gitops/promotion/          promotion pipelines: default.yaml and <component>.yaml
 gitops/tenants/            one file per tenant
-testdata/                  GitOps fixture and its expected render in testdata/expected/, promotion fixture
+testdata/                  GitOps fixture, its expected render in testdata/expected/, invalid roots in
+                           testdata/invalid-gitops/ that schemas:check or manifests:render must reject, and the
+                           promotion fixture in testdata/promotion/
 ```
 
 ## Usage
@@ -89,14 +117,18 @@ checks whose files did not change. `terraform plan` stays local.
 kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree;
 `--component` (with `--cluster`) renders and replaces only `<out>/clusters/<cluster>/<component>/`. The source must
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
-needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
-CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
+needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, checks
+the CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
+`testdata/expected/`, and checks that setting `tenantResourceWhitelist` in a cluster file leaves the tenant
+AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
+file and fails unless the render fails with that message; `schemas:check` does the same with
+`expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
 notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on two
 of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
 not evaluate `oncePer` nor the subscription selector, so how often a status is posted is not tested, and the root
-exclusion is checked instead on the render: only the root Application carries the label the selector excludes. `--update` rewrites both expected folders.
+exclusion is checked instead on the render: in every fixture cluster, only the root Application carries the label
+the selector excludes. `--update` rewrites both expected folders.
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,

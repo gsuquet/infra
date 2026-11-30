@@ -1,0 +1,49 @@
+---
+# Source: argo-cd-apps/templates/appprojects-tenants.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: team-a
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: "Test fixture tenant."
+  sourceRepos:
+    - https://github.com/gsuquet/gitops-tenants.git
+  destinations:
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: team-a-web
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: team-a-jobs
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Secret
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Pod
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: apps
+      kind: ReplicaSet
+    - group: batch
+      kind: Job
+    - group: batch
+      kind: CronJob
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute

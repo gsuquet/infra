@@ -1,0 +1,1 @@
+project namespace 'kube-public' is reserved by Kubernetes (kube-*)

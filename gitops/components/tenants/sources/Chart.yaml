@@ -1,0 +1,8 @@
+---
+apiVersion: v2
+name: tenants
+description: >-
+  Project namespaces of the onboarded tenants, owned by the platform so that
+  tenant Applications only sync into them.
+type: application
+version: 0.1.0
