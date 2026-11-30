@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects copies with a file of crds/ or templates/ deleted, edited or added"
+#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects, as differing from Gateway API, copies with a file of crds/ or templates/ deleted, edited or added, or with a subchart"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -11,6 +11,7 @@ require mise
 chart=gitops/components/gateway-api/sources
 crd=crds/customresourcedefinition-httproutes.gateway.networking.k8s.io.yaml
 policy=templates/validatingadmissionpolicy-safe-upgrades.gateway.networking.k8s.io.yaml
+rejection_message="differs from Gateway API"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -22,22 +23,45 @@ copy_of_the_chart() {
   printf '%s\n' "$copy"
 }
 
+write_a_cluster_admin_binding() {
+  cat > "$1" << 'MANIFEST'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: x
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: default
+MANIFEST
+}
+
 check_passes() {
-  if mise run vendor:gateway-api --check --chart "$2" > "$work/$1.log" 2>&1; then
-    log_info "$1: accepted"
+  local label="$1" copy="$2"
+  if mise run vendor:gateway-api --check --chart "$copy" > "$copy.log" 2>&1; then
+    log_info "$label: accepted"
   else
-    cat "$work/$1.log" >&2
-    log_error "$1: rejected, expected accepted"
+    cat "$copy.log" >&2
+    log_error "$label: rejected, expected accepted"
     failures=$((failures + 1))
   fi
 }
 
 check_fails() {
-  if mise run vendor:gateway-api --check --chart "$2" > "$work/$1.log" 2>&1; then
-    log_error "$1: accepted, expected rejected"
+  local label="$1" copy="$2"
+  if mise run vendor:gateway-api --check --chart "$copy" > "$copy.log" 2>&1; then
+    log_error "$label: accepted, expected rejected"
     failures=$((failures + 1))
+  elif grep -qF -- "$rejection_message" "$copy.log"; then
+    log_info "$label: rejected"
   else
-    log_info "$1: rejected"
+    cat "$copy.log" >&2
+    log_error "$label: failed without '$rejection_message'"
+    failures=$((failures + 1))
   fi
 }
 
@@ -68,24 +92,21 @@ cp "$yml_copy/$crd" "$yml_copy/${crd%.yaml}.yml"
 check_fails "a .yml copy of a CRD" "$yml_copy"
 
 extra_template="$(copy_of_the_chart extra-template)"
-cat > "$extra_template/templates/x.yaml" << 'MANIFEST'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: x
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: cluster-admin
-subjects:
-  - kind: ServiceAccount
-    name: default
-    namespace: default
-MANIFEST
+write_a_cluster_admin_binding "$extra_template/templates/x.yaml"
 check_fails "a ClusterRoleBinding to cluster-admin added to templates/" "$extra_template"
+
+subchart="$(copy_of_the_chart subchart)"
+mkdir -p "$subchart/charts/x/templates"
+printf 'apiVersion: v2\nname: x\nversion: 0.1.0\n' > "$subchart/charts/x/Chart.yaml"
+write_a_cluster_admin_binding "$subchart/charts/x/templates/x.yaml"
+check_fails "a subchart in charts/x/ with a ClusterRoleBinding to cluster-admin" "$subchart"
+
+dependency="$(copy_of_the_chart dependency)"
+printf 'dependencies:\n  - name: x\n    version: 0.1.0\n    repository: https://example.com\n' >> "$dependency/Chart.yaml"
+check_fails "a dependency in Chart.yaml" "$dependency"
 
 if [ "$failures" -gt 0 ]; then
   log_error "$failures vendor:gateway-api --check case(s) failed"
   exit 1
 fi
-log_info "vendor:gateway-api --check accepts the chart and rejects every deleted, edited or added file of crds/ and templates/"
+log_info "vendor:gateway-api --check accepts the chart and rejects every deleted, edited or added file, subchart and dependency"
