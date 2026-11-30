@@ -16,6 +16,7 @@ spec:
         includePaths:
           - "gitops/components/cert-manager"
           - "glob:gitops/clusters/*/cluster.yaml"
+          - "glob:gitops/components/*/component.yaml"
           - "gitops/tenants"
           - "gitops/promotion"
           - ".mise/tasks/manifests/render"

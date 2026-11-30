@@ -3,18 +3,18 @@ kargo:
   api:
     adminAccount:
       enabled: false
-    oidc:
-      dex:
-        enabled: false
     rollouts:
       integrationEnabled: false
   controller:
+    gitClient:
+      name: Kargo
+      email: kargo@infra.gsuquet.com
+      signingKeySecret:
+        name: kargo-git-signing-key
     argocd:
       integrationEnabled: false
     rollouts:
       integrationEnabled: false
-  externalWebhooksServer:
-    enabled: true
 
 promotion:
   project: platform
@@ -25,6 +25,7 @@ promotion:
     componentFolder: gitops/components/%s
     renderInputs:
       - glob:gitops/clusters/*/cluster.yaml
+      - glob:gitops/components/*/component.yaml
       - gitops/tenants
       - gitops/promotion
       - .mise/tasks/manifests/render

@@ -48,31 +48,41 @@ k3s cluster until a Talos cluster from this repository replaces it.
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
   `tenants`. `kargo` is enabled only on the cluster that hosts Kargo, beside `cert-manager`. `manifests:render`
   fails when two components of a cluster render the same Namespace.
-* **Kargo**: the `kargo` component installs the Kargo chart without Dex, without the admin account and without the
-  Argo CD and Argo Rollouts integrations, with its external webhook server, and generates the promotion resources
-  from `gitops.pipelines`: for each component enabled on a cluster, its pipeline (`gitops/promotion/<component>.yaml`,
-  else `default.yaml`) with only the stages whose cluster enables it. In the Project `platform`:
+* **Kargo**: the `kargo` component installs the Kargo chart without the admin account and without the Argo CD and
+  Argo Rollouts integrations (Dex stays off and the external webhook server on, as the chart defaults), and
+  generates the promotion resources from `gitops.pipelines`: for each component enabled on a cluster, its pipeline
+  (`gitops/promotion/<component>.yaml`, else `default.yaml`) with only the stages whose cluster enables it. In the
+  Project `platform`:
   * one Warehouse per component on infra `main`, every 24 hours and on the GitHub webhook, whose include paths are
-    the render inputs: the component folder, `glob:gitops/clusters/*/cluster.yaml`, `gitops/tenants`,
-    `gitops/promotion`, the render task with its library and `.mise/mise.lock`;
+    the render inputs: the component folder, `glob:gitops/clusters/*/cluster.yaml`,
+    `glob:gitops/components/*/component.yaml` (argo-cd-apps reads every component's namespace and wave),
+    `gitops/tenants`, `gitops/promotion`, the render task with its library and `.mise/mise.lock`;
   * one Stage `<cluster>--<component>` per stage, which takes Freight from the Warehouse when it has no `after`, or
     else from the upstream Stages with `availabilityStrategy: All` and `requiredSoakTime` from `soak`;
   * a ProjectConfig that enables auto-promotion for the stages with `promote: true`;
   * the ClusterPromotionTask `promote-platform-component`, whose steps come from `sources/files/`: it clones
-    gitops-platform, writes `clusters/<cluster>/<component>/source`, commits, pushes `promote/<cluster>/<component>/<sha>`
-    through the GitHub API (so GitHub signs the commit), opens the pull request, merges it with squash once mergeable
-    (`merge: auto`) or waits for a person to merge it (`manual`), then waits until the latest
-    `deployed/<cluster>/<component>` status by `gsuquet-cluster-<cluster>[bot]` on gitops-platform `main` is
-    `success`, and fails on `failure`. The Stage passes `merge` as a variable that the two step conditions read.
+    gitops-platform, writes `clusters/<cluster>/<component>/source` and commits it. Only when that commit is new
+    (`git-commit` is skipped when the file already holds the commit), it pushes `promote/<cluster>/<component>/<sha>`
+    through the GitHub API, opens the pull request, then merges it with squash once mergeable (`merge: auto`, at most
+    24 hours) or waits for a person to merge it (`manual`, at most 7 days). It then waits for the latest
+    `deployed/<cluster>/<component>` status by `gsuquet-cluster-<cluster>[bot]`: first on the merge commit for 15
+    minutes, then on gitops-platform `main` for an hour, polling every 2 minutes; `success` passes and `failure`
+    fails. The Stage passes `merge` as a variable that the two step conditions read.
   * Before the task, each Stage checks every upstream that still holds the Freight: an `http` step fails when the
     latest `deployed/<upstream>/<component>` status by that upstream's App on gitops-platform `main` is `failure`.
 
-  A ClusterConfig declares the cluster-wide GitHub webhook receiver, with its Secret `github-webhook` in
-  `kargo-system-resources`. The Freight enters a Stage once the deployed status is a success, so the soak counts
-  from the first success, as for `mise run promote`. Kargo differs from `mise run promote` on three points: an
-  upstream without any status yet on `main` does not block; the open-stay check reads only the statuses of the
-  `main` head, not those of every commit of the stay; and an upstream still holds the Freight when Kargo says so
-  (`currentlyIn`), not when its `source` file does. Installing Kargo, its Secrets and the webhook are not done yet.
+  The controller signs its commits with the GPG key of the Secret `kargo-git-signing-key` (identity `Kargo
+  <kargo@infra.gsuquet.com>`), so `github-push` replays them as verified commits and gitops-platform's signed-commit
+  rule lets the pull request merge; it does not verify untrusted commits. A ClusterConfig declares the cluster-wide
+  GitHub webhook receiver, with its Secret `github-webhook` in `kargo-system-resources`. Kargo differs from `mise run
+  promote` on four points: an upstream without any status yet on `main` does not block; the open-stay check reads
+  only the statuses of the `main` head, not those of every commit of the stay; an upstream still holds the Freight
+  when Kargo says so (`currentlyIn`), not when its `source` file does; and the soak counts from the end of the
+  upstream's Promotion, which waits for the first success, and never restarts after a failure (the open-stay check
+  blocks while the upstream fails, without restarting the clock). Before a host enables `kargo`,
+  [#89](https://github.com/gsuquet/infra/pull/89) must land, so that a promotion without a manifest change gets a
+  deployed status, and the prerequisites of [#93](https://github.com/gsuquet/infra/issues/93) (the Secrets, an
+  authenticated GitHub API, a login) must be met.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
   public exposure through Cloudflare Tunnel. A cluster-wide default-deny network policy is planned
   ([#82](https://github.com/gsuquet/infra/issues/82)) for the namespaces labelled

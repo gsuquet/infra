@@ -1,5 +1,5 @@
 {{- $promotion := .Values.promotion }}
-{{- $statusesURL := include "promotion.statusesURL" $promotion.gitopsPlatform }}
+{{- $mainStatusesURL := printf "%s/%s/statuses" (include "promotion.commitsURL" $promotion.gitopsPlatform.repository) $promotion.gitopsPlatform.branch }}
 {{- range $component, $pipeline := .Values.gitops.pipelines }}
 {{- range $stage := $pipeline.stages }}
 ---
@@ -35,11 +35,14 @@ spec:
         {{- $upstreamStage := include "promotion.stageName" (dict "cluster" $upstream "component" $component) }}
         - uses: http
           if: {{ include "promotion.kargoExpression" (printf "'%s' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {})" $upstreamStage) | quote }}
+          retry:
+            timeout: 1h
           config:
-            url: {{ $statusesURL }}
+            url: {{ $mainStatusesURL }}
             queryParams:
               - name: per_page
                 value: "100"
+            pollInterval: 2m
             successExpression: response.status == 200
             failureExpression: {{ include "promotion.latestDeployedStatusIs" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator $upstream) "state" "failure") | quote }}
         {{- end }}

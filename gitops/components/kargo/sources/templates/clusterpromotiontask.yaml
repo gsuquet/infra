@@ -18,6 +18,6 @@ spec:
       value: {{ include "promotion.repoURL" $promotion.gitopsPlatform.repository }}
     - name: gitopsPlatformBranch
       value: {{ $promotion.gitopsPlatform.branch }}
-    - name: gitopsPlatformStatusesURL
-      value: {{ include "promotion.statusesURL" $promotion.gitopsPlatform }}
+    - name: gitopsPlatformCommitsURL
+      value: {{ include "promotion.commitsURL" $promotion.gitopsPlatform.repository }}
   steps: {{- .Files.Get "files/promote-platform-component-steps.yaml" | trimPrefix "---\n" | nindent 4 }}
