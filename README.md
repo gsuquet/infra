@@ -151,8 +151,11 @@ promoted commit, from the promotion merge to the commit that next changes that f
 covers the later commits Argo CD synced. Within a stay, only `deployed/<upstream>/<component>` statuses created by
 `gsuquet-cluster-<upstream>[bot]` count, ordered by time then ID; the stay is kept from its first success after its
 last failure until the source changed, or now. The upstream passes when its longest stay reaches the soak, even if
-the source has moved on since. "Now" is the local clock. With `merge: auto`, it enables GitHub auto-merge (squash) on
-the pull request; with `manual`, a person merges. It refuses a promotion commit without a signature.
+the source has moved on since. Two rules are stricter than Kargo: the soak counts from the first success, not from the
+promotion, and while the source still holds the commit, the latest status of that open stay must be a success, so a
+degraded upstream blocks. "Now" is the local clock. With `merge: auto`, it enables GitHub auto-merge (squash) on the
+pull request; with `manual`, a person merges. It refuses a promotion commit without a signature, and after the push,
+one whose signature GitHub does not verify, naming the pushed branch to delete.
 `--dry-run` prints the branch, the commit, the file, the stage with the status evidence of each upstream, the soak
 and the merge mode, and pushes nothing. It checks once and never waits: run it again once the soak has passed.
 `schemas:check` validates the pipelines and fails on an unknown cluster, upstream or component, a duplicate stage, a

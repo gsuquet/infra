@@ -45,12 +45,15 @@ case "$1 $2" in
     platform_commit="${platform_commit%%/*}"
     cat "$PROMOTE_TEST_STATUSES/$platform_commit.json" 2> /dev/null || printf '[]\n'
     ;;
+  "api repos/"*)
+    printf '%s\n' "$PROMOTE_TEST_SIGNATURE_VERIFIED"
+    ;;
   "pr create")
-    printf '%s\n' "$*" | head -n 1 >> "$PROMOTE_TEST_GH_LOG"
+    printf '%s\n' "${*%%$'\n'*}" >> "$PROMOTE_TEST_GH_LOG"
     printf '%s\n' "$PROMOTE_TEST_PULL_REQUEST_URL"
     ;;
   "pr merge")
-    printf '%s\n' "$*" | head -n 1 >> "$PROMOTE_TEST_GH_LOG"
+    printf '%s\n' "$*" >> "$PROMOTE_TEST_GH_LOG"
     ;;
   *)
     printf 'gh stub: unexpected gh %s\n' "$*" >&2
@@ -74,7 +77,11 @@ create_the_infra_repository() {
   ln -s "$PWD/.mise" "$infra/.mise"
   git init --quiet --initial-branch main "$infra"
   printf '.mise\n' >> "$infra/.git/info/exclude"
+  mkdir -p "$infra/gitops/clusters/stage-c"
+  yq '.name = "stage-c"' "$fixture/clusters/stage-a/cluster.yaml" > "$infra/gitops/clusters/stage-c/cluster.yaml"
   git_as_the_test "$infra" add gitops
+  git_as_the_test "$infra" commit --quiet --message "an older commit with a cluster outside the pipeline"
+  git_as_the_test "$infra" rm --quiet -r gitops/clusters/stage-c
   git_as_the_test "$infra" commit --quiet --message "the commit promoted to stage-a"
   git_as_the_test "$infra" commit --quiet --allow-empty --message "a commit promoted nowhere yet"
   git init --quiet --bare "$work/infra.git"
@@ -97,21 +104,29 @@ create_the_gitops_platform_repository() {
   write_sources "$gitops_platform" "$previous_commit" clusters/stage-a/argo-cd/source clusters/stage-a/cert-manager/source \
     clusters/stage-b/argo-cd/source clusters/stage-b/cert-manager/source
   commit_minutes_ago "$gitops_platform" 300 --message "stage-a and stage-b at the previous commit"
+  platform_commit_before="$(git -C "$gitops_platform" rev-parse HEAD)"
+  local promotion
+  for promotion in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    write_sources "$gitops_platform" "$(printf '%040d' "$promotion")" clusters/stage-b/cilium/source
+    commit_minutes_ago "$gitops_platform" "$((300 - promotion))" --message "promote cilium to stage-b, $promotion"
+  done
   write_sources "$gitops_platform" "$promoted_commit" clusters/stage-a/argo-cd/source clusters/stage-a/cert-manager/source
   commit_minutes_ago "$gitops_platform" 250 --message "promote argo-cd and cert-manager to stage-a"
+  platform_commit_promotion="$(git -C "$gitops_platform" rev-parse HEAD)"
   write_sources "$gitops_platform" "$promoted_commit" clusters/stage-a/cilium/source
   commit_minutes_ago "$gitops_platform" 200 --message "promote cilium to stage-a"
+  platform_commit_later="$(git -C "$gitops_platform" rev-parse HEAD)"
 }
 
 create_a_gitops_platform_history() {
-  local repository="$work/$1" step
-  shift
+  local repository="$work/$1" component="$2" step
+  shift 2
   git init --quiet --initial-branch main "$repository"
-  write_sources "$repository" "$previous_commit" clusters/stage-a/argo-cd/source clusters/stage-b/argo-cd/source
+  write_sources "$repository" "$previous_commit" "clusters/stage-a/$component/source" "clusters/stage-b/$component/source"
   commit_minutes_ago "$repository" 400 --message "stage-a and stage-b at the previous commit"
   for step in "$@"; do
-    write_sources "$repository" "${step#*:}" clusters/stage-a/argo-cd/source
-    commit_minutes_ago "$repository" "${step%%:*}" --message "set stage-a argo-cd to ${step#*:}"
+    write_sources "$repository" "${step#*:}" "clusters/stage-a/$component/source"
+    commit_minutes_ago "$repository" "${step%%:*}" --message "set stage-a $component to ${step#*:}"
   done
   printf '%s\n' "$repository"
 }
@@ -144,6 +159,7 @@ run_promote() {
     MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
     GH="$gh_stub" PROMOTE_TEST_GITOPS_PLATFORM="$platform" PROMOTE_TEST_STATUSES="$statuses" \
     PROMOTE_TEST_GH_LOG="$log.gh" PROMOTE_TEST_PULL_REQUEST_URL="$pull_request_url" \
+    PROMOTE_TEST_SIGNATURE_VERIFIED="${signature_verified_by_github:-true}" \
     mise -C "$infra" run promote "$@" > "$log" 2>&1
 }
 
@@ -178,6 +194,18 @@ check_refuses() {
     failed "$log" "$label: refused without naming stage-a and '$expected'"
   else
     log_info "$label: refused, $(upstream_evidence "$log")"
+  fi
+}
+
+check_refuses_before_the_gate() {
+  local label="$1" expected="$2" log="$work/$1.log"
+  shift 2
+  if run_promote "$gitops_platform" "$(statuses_of_the_case none < /dev/null)" "$log" "$work/unsigned.gitconfig" "$@" --dry-run; then
+    failed "$log" "$label: promoted, expected refused"
+  elif ! grep -qF -- "$expected" "$log"; then
+    failed "$log" "$label: refused without '$expected'"
+  else
+    log_info "$label: refused, $expected"
   fi
 }
 
@@ -222,15 +250,28 @@ check_refuses_unsigned() {
   fi
 }
 
+check_refuses_an_unverified_signature() {
+  local label="$1" branch="$2" log="$work/$1.log" bare="$work/$1.git"
+  shift 2
+  git clone --quiet --bare "$gitops_platform" "$bare"
+  if signature_verified_by_github=false run_promote "$bare" "$(statuses_of_the_case none < /dev/null)" "$log" "$work/signed.gitconfig" "$@"; then
+    failed "$log" "$label: opened a pull request, expected refused"
+  elif ! grep -qF "GitHub does not verify the signature" "$log" || ! grep -qF "refs/heads/$branch" "$log"; then
+    failed "$log" "$label: refused without naming the unverified signature and the branch $branch to delete"
+  elif [ -s "$log.gh" ]; then
+    failed "$log.gh" "$label: called gh pr after an unverified signature"
+  else
+    log_info "$label: refused before gh pr create, names refs/heads/$branch to delete"
+  fi
+}
+
 write_the_gh_stub
 write_the_signing_configs
 create_the_infra_repository
+older_commit="$(git -C "$infra" rev-parse HEAD~2)"
 promoted_commit="$(git -C "$infra" rev-parse HEAD~1)"
 newest_commit="$(git -C "$infra" rev-parse HEAD)"
 create_the_gitops_platform_repository
-platform_commit_before="$(nth_commit "$gitops_platform" 1)"
-platform_commit_promotion="$(nth_commit "$gitops_platform" 2)"
-platform_commit_later="$(nth_commit "$gitops_platform" 3)"
 
 argo_cd=deployed/stage-a/argo-cd
 cert_manager=deployed/stage-a/cert-manager
@@ -265,7 +306,7 @@ check_refuses "a failure after the success" \
 check_refuses "an upstream not promoted to the commit" "$(statuses_of_the_case none < /dev/null)" \
   "promote stage-a first" stage-b argo-cd
 
-reverted="$(create_a_gitops_platform_history reverted "125:$promoted_commit" "100:$other_commit")"
+reverted="$(create_a_gitops_platform_history reverted argo-cd "125:$promoted_commit" "100:$other_commit")"
 platform_of_the_case="$reverted" check_refuses "a 120-minute success reverted after 25 minutes" \
   "$(status "$(nth_commit "$reverted" 2)" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case reverted)" \
   "kept 0h20m0s until the source changed" stage-b argo-cd --to "$promoted_commit"
@@ -274,12 +315,12 @@ platform_of_the_case="$reverted" check_refuses "a success only on the commit tha
   "$(status "$(nth_commit "$reverted" 3)" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case after-the-stay)" \
   "no $argo_cd success by $stage_a_app on the 1 " stage-b argo-cd --to "$promoted_commit"
 
-promoted_again="$(create_a_gitops_platform_history promoted-again "250:$promoted_commit" "230:$other_commit" "10:$promoted_commit")"
+promoted_again="$(create_a_gitops_platform_history promoted-again argo-cd "250:$promoted_commit" "230:$other_commit" "10:$promoted_commit")"
 platform_of_the_case="$promoted_again" check_refuses "a re-promotion without a new status" \
   "$(status "$(nth_commit "$promoted_again" 2)" "$argo_cd" success "$stage_a_app" 240 | statuses_of_the_case promoted-again)" \
   "kept 0h10m0s until the source changed" stage-b argo-cd --to "$promoted_commit"
 
-kept_then_reverted="$(create_a_gitops_platform_history kept-then-reverted \
+kept_then_reverted="$(create_a_gitops_platform_history kept-then-reverted argo-cd \
   "300:$promoted_commit" "100:$other_commit" "20:$promoted_commit")"
 platform_of_the_case="$kept_then_reverted" check_promotes "a success kept 3h10m before a revert, then 10 minutes after a re-promotion" \
   "$({
@@ -287,6 +328,37 @@ platform_of_the_case="$kept_then_reverted" check_promotes "a success kept 3h10m 
     status "$(nth_commit "$kept_then_reverted" 4)" "$argo_cd" success "$stage_a_app" 10
   } | statuses_of_the_case kept-then-reverted)" \
   "kept 3h10m0s until the source changed" stage-b argo-cd --to "$promoted_commit"
+
+platform_of_the_case="$kept_then_reverted" check_refuses "a success kept 3h10m before a revert, then a failure after a re-promotion" \
+  "$({
+    status "$(nth_commit "$kept_then_reverted" 2)" "$argo_cd" success "$stage_a_app" 290
+    status "$(nth_commit "$kept_then_reverted" 4)" "$argo_cd" failure "$stage_a_app" 10
+  } | statuses_of_the_case degraded-after-a-re-promotion)" \
+  "is failure since" stage-b argo-cd --to "$promoted_commit"
+
+platform_of_the_case="$kept_then_reverted" check_promotes "a success kept 3h10m before a revert, then a failure and a success after a re-promotion" \
+  "$({
+    status "$(nth_commit "$kept_then_reverted" 2)" "$argo_cd" success "$stage_a_app" 290
+    status "$(nth_commit "$kept_then_reverted" 4)" "$argo_cd" failure "$stage_a_app" 15
+    status "$(nth_commit "$kept_then_reverted" 4)" "$argo_cd" success "$stage_a_app" 5
+  } | statuses_of_the_case recovered-after-a-re-promotion)" \
+  "kept 3h10m0s until the source changed" stage-b argo-cd --to "$promoted_commit"
+
+platform_of_the_case="$kept_then_reverted" check_refuses "a success then a failure in a reverted stay, then 10 minutes after a re-promotion" \
+  "$({
+    status "$(nth_commit "$kept_then_reverted" 2)" "$argo_cd" success "$stage_a_app" 290
+    status "$(nth_commit "$kept_then_reverted" 2)" "$argo_cd" failure "$stage_a_app" 110
+    status "$(nth_commit "$kept_then_reverted" 4)" "$argo_cd" success "$stage_a_app" 10
+  } | statuses_of_the_case failed-in-a-reverted-stay)" \
+  "kept 0h10m" stage-b argo-cd --to "$promoted_commit"
+
+gateway_api_reverted="$(create_a_gitops_platform_history gateway-api-reverted gateway-api "300:$promoted_commit" "100:$other_commit")"
+platform_of_the_case="$gateway_api_reverted" check_promotes "no soak and a status posted after the stay ended" \
+  "$(status "$(nth_commit "$gateway_api_reverted" 2)" deployed/stage-a/gateway-api success "$stage_a_app" 50 | statuses_of_the_case after-the-stay-ended)" \
+  "kept 0h0m0s until the source changed" stage-b gateway-api --to "$promoted_commit"
+
+check_refuses_before_the_gate "a cluster that is no stage of the pipeline on infra main" \
+  "cluster 'stage-c' is not a stage of gitops/promotion/default.yaml on infra origin/main" stage-c argo-cd --to "$older_commit"
 
 check_promotes "a status on the promotion commit" \
   "$(status "$platform_commit_promotion" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case on-the-promotion)" \
@@ -323,6 +395,8 @@ check_opens_the_pull_request "merge auto" \
 
 check_opens_the_pull_request "merge manual" "$(statuses_of_the_case none < /dev/null)" \
   manual "promote/stage-a/argo-cd/${newest_commit:0:7}" stage-a argo-cd
+
+check_refuses_an_unverified_signature "a signature GitHub does not verify" "promote/stage-a/argo-cd/${newest_commit:0:7}" stage-a argo-cd
 
 check_refuses_unsigned "an unsigned promotion commit" "promote/stage-a/cert-manager/${newest_commit:0:7}" stage-a cert-manager
 

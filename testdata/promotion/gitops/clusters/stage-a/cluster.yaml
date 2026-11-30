@@ -8,4 +8,5 @@ kubernetesVersion: 1.37.0
 components:
   - name: argo-cd
   - name: cert-manager
+  - name: gateway-api
 tenants: []

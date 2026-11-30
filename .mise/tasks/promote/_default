@@ -91,7 +91,10 @@ stays_of_the_commit_in_the_source_file() {
         tip=HEAD
         end=null
       fi
-      git -C "$checkout" rev-list --first-parent "$tip" | sed "/^$change\$/q" | sed "s/^/$stay $end /"
+      {
+        git -C "$checkout" rev-list --first-parent "$tip" "^$change"
+        printf '%s\n' "$change"
+      } | sed "s/^/$stay $end /"
     fi
     newer="$change"
   done < <(git -C "$checkout" log --first-parent --format=%H HEAD -- "$file")
@@ -125,7 +128,10 @@ verdict_on_the_deployed_statuses() {
       ] as $stays
     | ($stays | max_by(.kept)) as $longest
     | ($trusted | sort_by([.created_at, .id]) | last) as $latest
-    | if $longest == null and $latest != null then
+    | ($trusted | map(select(.stay_end == null)) | sort_by([.created_at, .id]) | last) as $latest_in_the_open_stay
+    | if $latest_in_the_open_stay != null and $latest_in_the_open_stay.state != "success" then
+        "waiting\t\($context) by \($creator) is \($latest_in_the_open_stay.state) since \($latest_in_the_open_stay.created_at) on \($latest_in_the_open_stay.gitops_platform_commit[0:7]), while the source still holds the commit"
+      elif $longest == null and $latest != null then
         "waiting\t\($context) by \($creator) is \($latest.state) since \($latest.created_at) on \($latest.gitops_platform_commit[0:7])"
       elif $longest == null then
         "waiting\tno \($context) success by \($creator) \($where)"
@@ -181,6 +187,9 @@ git -C "$checkout" cat-file commit HEAD | grep '^gpgsig' > /dev/null \
   || refuse "the promotion commit is unsigned and $gitops_platform requires signed commits: set commit.gpgsign for github.com remotes"
 
 git -C "$checkout" push --quiet origin "$branch"
+promotion_commit="$(git -C "$checkout" rev-parse HEAD)"
+[ "$("$gh_command" api "repos/$gitops_platform/commits/$promotion_commit" --jq .commit.verification.verified)" = "true" ] \
+  || refuse "GitHub does not verify the signature of $promotion_commit, so $gitops_platform never merges it: delete the pushed branch with 'gh api -X DELETE repos/$gitops_platform/git/refs/heads/$branch' and fix the signing key registered on GitHub"
 
 changes_link="https://github.com/gsuquet/infra/commits/$commit"
 [ -n "$promoted_commit" ] && changes_link="https://github.com/gsuquet/infra/compare/$promoted_commit...$commit"
