@@ -1,0 +1,5 @@
+[0] deployed-success success on {{.app.status.operationState.syncResult.revision}}
+[1] deployed-failure failure on {{.app.status.operationState.syncResult.revision}}
+[2] deployed-failure failure on {{.app.status.operationState.syncResult.revision}}
+[3] deployed-success-on-synced-revision success on {{.app.status.sync.revision}}
+[4] deployed-failure-on-synced-revision failure on {{.app.status.sync.revision}}
