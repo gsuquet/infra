@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+#MISE description="Run promote --dry-run offline on testdata/promotion/gitops, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits for a deployed status of the promoted commit from its upstream's own App, older than the soak, and reports its merge mode"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require git jq mise
+
+fixture=testdata/promotion/gitops
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+infra="$work/infra"
+gitops_platform="$work/gitops-platform"
+gh_stub="$work/bin/gh"
+failures=0
+
+git_as_the_test() {
+  git -C "$1" -c user.name=promote-test -c user.email=promote-test@example.com -c commit.gpgsign=false "${@:2}"
+}
+
+write_the_gh_stub() {
+  mkdir -p "$(dirname "$gh_stub")"
+  cat > "$gh_stub" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "repo clone")
+    git clone --quiet --branch main "$PROMOTE_TEST_GITOPS_PLATFORM" "$4"
+    ;;
+  "api --paginate")
+    platform_commit="${3#*/commits/}"
+    platform_commit="${platform_commit%%/*}"
+    cat "$PROMOTE_TEST_STATUSES/$platform_commit.json" 2> /dev/null || printf '[]\n'
+    ;;
+  *)
+    printf 'gh stub: unexpected gh %s\n' "$*" >&2
+    exit 1
+    ;;
+esac
+STUB
+  chmod +x "$gh_stub"
+}
+
+create_the_infra_repository() {
+  mkdir -p "$infra"
+  cp -R "$fixture" "$infra/gitops"
+  ln -s "$PWD/.mise" "$infra/.mise"
+  git init --quiet --initial-branch main "$infra"
+  printf '.mise\n' >> "$infra/.git/info/exclude"
+  git_as_the_test "$infra" add gitops
+  git_as_the_test "$infra" commit --quiet --message "the commit promoted to stage-a"
+  git_as_the_test "$infra" commit --quiet --allow-empty --message "a commit promoted nowhere yet"
+  git init --quiet --bare "$work/infra.git"
+  git_as_the_test "$infra" remote add origin "$work/infra.git"
+  git_as_the_test "$infra" push --quiet origin main
+}
+
+write_sources() {
+  local commit="$1" source_file
+  shift
+  for source_file in "$@"; do
+    mkdir -p "$gitops_platform/$(dirname "$source_file")"
+    printf '%s\n' "$commit" > "$gitops_platform/$source_file"
+  done
+  git_as_the_test "$gitops_platform" add clusters
+}
+
+create_the_gitops_platform_repository() {
+  local previous_commit=1111111111111111111111111111111111111111
+  git init --quiet --initial-branch main "$gitops_platform"
+  write_sources "$previous_commit" clusters/stage-a/argo-cd/source clusters/stage-a/cert-manager/source \
+    clusters/stage-b/argo-cd/source clusters/stage-b/cert-manager/source
+  git_as_the_test "$gitops_platform" commit --quiet --message "stage-a and stage-b at the previous commit"
+  platform_commit_before="$(git -C "$gitops_platform" rev-parse HEAD)"
+  write_sources "$promoted_commit" clusters/stage-a/argo-cd/source clusters/stage-a/cert-manager/source
+  git_as_the_test "$gitops_platform" commit --quiet --message "promote argo-cd and cert-manager to stage-a"
+  platform_commit_promotion="$(git -C "$gitops_platform" rev-parse HEAD)"
+  write_sources "$promoted_commit" clusters/stage-a/cilium/source
+  git_as_the_test "$gitops_platform" commit --quiet --message "promote cilium to stage-a"
+  platform_commit_later="$(git -C "$gitops_platform" rev-parse HEAD)"
+}
+
+status() {
+  local platform_commit="$1" context="$2" state="$3" creator="$4" age_in_minutes="$5"
+  jq -n --arg commit "$platform_commit" --arg context "$context" --arg state "$state" --arg creator "$creator" \
+    --argjson age "$age_in_minutes" \
+    '{commit: $commit, context: $context, state: $state, creator: {login: $creator}, created_at: (now - $age * 60 | floor | todate)}'
+}
+
+statuses_of_the_case() {
+  local statuses="$work/statuses/$1"
+  mkdir -p "$statuses"
+  local commit_statuses
+  while IFS= read -r commit_statuses; do
+    jq '.statuses' <<< "$commit_statuses" > "$statuses/$(jq -r '.commit' <<< "$commit_statuses").json"
+  done < <(jq -cs 'group_by(.commit)[] | {commit: .[0].commit, statuses: (map(del(.commit)) | sort_by(.created_at) | reverse)}')
+  printf '%s\n' "$statuses"
+}
+
+promote_dry_run() {
+  local statuses="$1" log="$2"
+  shift 2
+  MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
+    GH="$gh_stub" PROMOTE_TEST_GITOPS_PLATFORM="$gitops_platform" PROMOTE_TEST_STATUSES="$statuses" \
+    mise -C "$infra" run promote "$@" --dry-run > "$log" 2>&1
+}
+
+upstream_evidence() {
+  grep -E '^  stage-a: ' "$1" | sed 's/^  //' || printf 'upstreams: %s\n' "$(grep -E '^upstreams: ' "$1" | sed 's/^upstreams: //')"
+}
+
+check_promotes() {
+  local label="$1" statuses="$2" expected="$3" log="$work/$1.log"
+  shift 3
+  if ! promote_dry_run "$statuses" "$log" "$@"; then
+    cat "$log" >&2
+    log_error "$label: refused, expected promoted"
+    failures=$((failures + 1))
+  elif ! grep -qF -- "$expected" "$log"; then
+    cat "$log" >&2
+    log_error "$label: promoted without '$expected'"
+    failures=$((failures + 1))
+  else
+    log_info "$label: promoted, $(upstream_evidence "$log"), $expected"
+  fi
+}
+
+check_refuses() {
+  local label="$1" statuses="$2" expected="$3" log="$work/$1.log"
+  shift 3
+  if promote_dry_run "$statuses" "$log" "$@"; then
+    cat "$log" >&2
+    log_error "$label: promoted, expected refused"
+    failures=$((failures + 1))
+  elif ! grep -qF -- "$expected" "$log" || ! grep -qF -- "waits for stage-a" "$log"; then
+    cat "$log" >&2
+    log_error "$label: refused without naming stage-a and '$expected'"
+    failures=$((failures + 1))
+  else
+    log_info "$label: refused, $(upstream_evidence "$log")"
+  fi
+}
+
+write_the_gh_stub
+create_the_infra_repository
+promoted_commit="$(git -C "$infra" rev-parse HEAD~1)"
+create_the_gitops_platform_repository
+
+argo_cd=deployed/stage-a/argo-cd
+stage_a_app='gsuquet-cluster-stage-a[bot]'
+
+check_refuses "no status" "$(statuses_of_the_case none < /dev/null)" \
+  "no $argo_cd success by $stage_a_app" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "a status by another cluster's App" \
+  "$(status "$platform_commit_later" "$argo_cd" success 'gsuquet-cluster-stage-b[bot]' 120 | statuses_of_the_case another-app)" \
+  "only 1 status(es) by other creators" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "a status younger than the soak" \
+  "$(status "$platform_commit_later" "$argo_cd" success "$stage_a_app" 10 | statuses_of_the_case too-young)" \
+  "younger than the soak of 1h0m0s" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "a status on a commit whose source differs" \
+  "$(status "$platform_commit_before" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case other-source)" \
+  "no $argo_cd success by $stage_a_app" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "a failure after the success" \
+  "$({
+    status "$platform_commit_promotion" "$argo_cd" success "$stage_a_app" 180
+    status "$platform_commit_later" "$argo_cd" failure "$stage_a_app" 60
+  } | statuses_of_the_case failure-after-success)" \
+  "is failure since" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "an upstream not promoted to the commit" "$(statuses_of_the_case none < /dev/null)" \
+  "promote stage-a first" stage-b argo-cd
+
+check_promotes "a status on the promotion commit" \
+  "$(status "$platform_commit_promotion" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case on-the-promotion)" \
+  "merge:     auto" stage-b argo-cd --to "$promoted_commit"
+
+check_promotes "a status on a later commit with the same source" \
+  "$(status "$platform_commit_later" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case on-a-later-commit)" \
+  "merge:     auto" stage-b argo-cd --to "$promoted_commit"
+
+check_promotes "a component with its own pipeline" \
+  "$(status "$platform_commit_later" deployed/stage-a/cert-manager success "$stage_a_app" 45 | statuses_of_the_case own-pipeline)" \
+  "merge:     manual" stage-b cert-manager --to "$promoted_commit"
+
+check_promotes "a stage without upstream" "$(statuses_of_the_case none < /dev/null)" \
+  "merge:     manual" stage-a argo-cd
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures promote case(s) failed"
+  exit 1
+fi
+log_info "promote waits for a deployed status of the promoted commit from each upstream's own App, older than the soak, and reports the merge mode"

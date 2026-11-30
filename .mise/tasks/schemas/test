@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+#MISE description="Check that schemas:check accepts the promotion pipelines of testdata/promotion/gitops and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage without the component, or no default pipeline"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require mise yq
+
+fixture=testdata/promotion/gitops
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+copy_of_the_fixture() {
+  local copy="$work/$1"
+  cp -R "$fixture" "$copy"
+  printf '%s\n' "$copy"
+}
+
+check_passes() {
+  local label="$1" copy="$2"
+  if GITOPS_ROOTS="$copy" mise run schemas:check > "$copy.log" 2>&1; then
+    log_info "$label: accepted"
+  else
+    cat "$copy.log" >&2
+    log_error "$label: rejected, expected accepted"
+    failures=$((failures + 1))
+  fi
+}
+
+check_fails() {
+  local label="$1" copy="$2" expected_error="$3"
+  if GITOPS_ROOTS="$copy" mise run schemas:check > "$copy.log" 2>&1; then
+    log_error "$label: accepted, expected rejected"
+    failures=$((failures + 1))
+  elif grep -qF -- "$expected_error" "$copy.log"; then
+    log_info "$label: rejected, $expected_error"
+  else
+    cat "$copy.log" >&2
+    log_error "$label: failed without '$expected_error'"
+    failures=$((failures + 1))
+  fi
+}
+
+check_passes "the fixture pipelines" "$(copy_of_the_fixture intact)"
+
+unknown_cluster="$(copy_of_the_fixture unknown-cluster)"
+yq -i '.stages[1].cluster = "stage-z"' "$unknown_cluster/promotion/default.yaml"
+check_fails "a stage naming an unknown cluster" "$unknown_cluster" "stage 'stage-z' names an unknown cluster"
+
+unknown_upstream="$(copy_of_the_fixture unknown-upstream)"
+yq -i '.stages[1].after = ["stage-z"]' "$unknown_upstream/promotion/default.yaml"
+check_fails "an upstream that is not a stage" "$unknown_upstream" "after names 'stage-z', which is not a stage of this file"
+
+duplicate_stage="$(copy_of_the_fixture duplicate-stage)"
+yq -i '.stages[1].cluster = "stage-a"' "$duplicate_stage/promotion/default.yaml"
+check_fails "two stages of one cluster" "$duplicate_stage" "cluster 'stage-a' has more than one stage"
+
+cycle="$(copy_of_the_fixture cycle)"
+yq -i '.stages[0].after = ["stage-b"]' "$cycle/promotion/default.yaml"
+check_fails "two stages after each other" "$cycle" "the stages stage-a, stage-b wait on each other"
+
+unknown_component="$(copy_of_the_fixture unknown-component)"
+cp "$unknown_component/promotion/cert-manager.yaml" "$unknown_component/promotion/cilium.yaml"
+check_fails "a pipeline of a component outside the catalog" "$unknown_component" "'cilium' is neither default nor a catalog component"
+
+component_not_enabled="$(copy_of_the_fixture component-not-enabled)"
+yq -i 'del(.components[] | select(.name == "cert-manager"))' "$component_not_enabled/clusters/stage-b/cluster.yaml"
+check_fails "a component pipeline naming a cluster without the component" "$component_not_enabled" \
+  "stage 'stage-b' does not enable the component 'cert-manager'"
+
+no_default="$(copy_of_the_fixture no-default)"
+rm "$no_default/promotion/default.yaml"
+check_fails "no default pipeline" "$no_default" "promotion/default.yaml is missing"
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures schemas:check case(s) failed"
+  exit 1
+fi
+log_info "schemas:check accepts the fixture pipelines and rejects every broken copy"

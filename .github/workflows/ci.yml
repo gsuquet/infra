@@ -182,11 +182,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install argocd helm jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
+      - name: Install argocd helm jq jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           minimum_release_age: 3d
-          install_args: argocd helm jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
+          install_args: argocd helm jq jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
 
       - name: Cache the Helm dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -198,6 +198,12 @@ jobs:
 
       - name: Check the schemas and GitOps files
         run: mise run schemas:check
+
+      - name: Check that schemas:check rejects promotion pipelines naming an unknown cluster, upstream or component
+        run: mise run schemas:test
+
+      - name: Check that promote waits for the deployed statuses of the upstream stages, with a gh stub
+        run: mise run promote:test
 
       - name: Compare the vendored Gateway API files with the pinned release
         run: mise run vendor:gateway-api --check

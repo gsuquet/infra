@@ -61,8 +61,9 @@ modules/                   every Terraform child module
 clusters/<name>/           one Terraform root per cluster
 gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart and default values)
 gitops/clusters/<name>/    cluster.yaml
+gitops/promotion/          promotion pipelines: default.yaml and <component>.yaml
 gitops/tenants/            one file per tenant
-testdata/                  GitOps fixture and its expected render in testdata/expected/
+testdata/                  GitOps fixture and its expected render in testdata/expected/, promotion fixture
 ```
 
 ## Usage
@@ -107,8 +108,22 @@ because the self-hosted Renovate runner allows no `postUpgradeCommands`.
 
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets
-`clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip); `--dry-run` prints
-the branch, the commit and the file, and pushes nothing.
+`clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip), following the
+promotion pipeline of the component on infra `origin/main`: `gitops/promotion/<component>.yaml`, or else
+`gitops/promotion/default.yaml`. Each stage of a pipeline names a cluster, its upstream stages (`after`), a `soak`
+duration, `promote` (whether a new commit starts a promotion, for Kargo) and `merge` (`auto` or `manual`, default
+`manual`), in Kargo's vocabulary. `promote` refuses a stage until each upstream has reported the commit deployed for
+the soak, and names the upstreams it waits for. An upstream counts as deployed when, on the gitops-platform commits
+where its `clusters/<upstream>/<component>/source` holds the promoted commit (the promotion merge and the later
+`main` commits Argo CD synced), its latest `deployed/<upstream>/<component>` status created by
+`gsuquet-cluster-<upstream>[bot]` is a success, and the first success after its last failure is older than the soak.
+With `merge: auto`, it enables GitHub auto-merge (squash) on the pull request; with `manual`, a person merges.
+`--dry-run` prints the branch, the commit, the file, the stage with the status evidence of each upstream, the soak
+and the merge mode, and pushes nothing. It checks once and never waits: run it again once the soak has passed.
+`schemas:check` validates the pipelines and fails on an unknown cluster, upstream or component, a duplicate stage or a
+cycle; `schemas:test` checks that it does on copies of `testdata/promotion/gitops`. `promote:test` runs
+`promote --dry-run` on that fixture, in local infra and gitops-platform repositories, with `GH` pointing at a gh
+stub that serves fixture statuses.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force [--only <component>] <name>` re-applies the bootstrap files, or one
