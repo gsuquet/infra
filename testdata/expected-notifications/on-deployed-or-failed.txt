@@ -3,7 +3,7 @@ error-and-healthy: false false true false false
 failed-and-degraded: false false true false false
 failed-and-healthy: false false true false false
 failed-without-sync-result: false false false false false
-out-of-sync-and-degraded-at-a-newer-revision: false true false false false
+out-of-sync-and-degraded-at-a-newer-revision: false false false false true
 out-of-sync-and-healthy-at-a-newer-revision: true false false false false
 outside-the-platform-project-and-degraded: false false false false false
 outside-the-platform-project: false false false false false
@@ -22,4 +22,7 @@ synced-and-healthy-without-any-sync: false false false true false
 synced-and-missing-at-a-newer-revision: false false false false false
 synced-and-progressing-at-a-newer-revision: false false false false false
 synced-and-suspended-at-a-newer-revision: false false false false false
+unknown-sync-and-degraded-at-a-branch: false true false false false
+unknown-sync-and-degraded-at-a-newer-revision: false false false false true
+unknown-sync-and-degraded-without-a-sync-revision: false true false false false
 unknown-sync-and-healthy-at-a-newer-revision: true false false false false

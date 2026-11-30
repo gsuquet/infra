@@ -23,7 +23,7 @@ data:
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-success
-    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and (app.status.sync.status != 'Synced' or app.status.operationState.syncResult.revision == app.status.sync.revision) and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and (app.status.operationState.syncResult.revision == app.status.sync.revision or not (app.status.sync.revision matches '^[0-9a-f]{40}$')) and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-failure
@@ -35,7 +35,7 @@ data:
       oncePer: app.status.sync.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-success-on-synced-revision
-    - when: app.spec.project == 'platform' and app.status.sync.status == 'Synced' and (app.status.operationState == nil or (app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and app.status.operationState.phase == 'Succeeded' and app.status.operationState.syncResult.revision != app.status.sync.revision)) and app.status.health.status == 'Degraded'
+    - when: app.spec.project == 'platform' and app.status.sync.revision matches '^[0-9a-f]{40}$' and (app.status.operationState == nil or (app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and app.status.operationState.phase == 'Succeeded' and app.status.operationState.syncResult.revision != app.status.sync.revision)) and app.status.health.status == 'Degraded'
       oncePer: app.status.sync.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-failure-on-synced-revision

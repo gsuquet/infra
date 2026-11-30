@@ -159,7 +159,7 @@ for application in "$notifications_fixtures"/*.yaml; do
   results="$(results_of_each_condition "$application")"
   printf '%s: %s\n' "$(basename "$application" .yaml)" "$results"
 done > "$rendered_notifications/$notifications_trigger.txt"
-log_info "$notifications_trigger, one result per condition (on the last synced revision: success when Healthy, failure when Degraded, failure when the sync failed; on a revision no sync ran on: success when Healthy, failure when Degraded):"
+log_info "$notifications_trigger, one result per condition (on the last synced revision: success when Healthy, failure when Degraded, failure when the sync failed; on a later commit no sync ran on: success when Synced and Healthy, failure when Degraded):"
 cat "$rendered_notifications/$notifications_trigger.txt" >&2
 
 root_application_label=infra.gsuquet.com/root-application

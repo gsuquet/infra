@@ -20,18 +20,21 @@ k3s cluster until a Talos cluster from this repository replaces it.
 * **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` for each
   Application of the `platform` project, once Argo CD has reconciled it after its last operation finished, so a
   status can come up to one reconcile late. A status lands either on the revision of the last sync
-  (`syncResult.revision`) or, when the Application is Synced at a later revision that no sync ran on, on that
-  revision (`sync.revision`), never on both. Argo CD runs no sync when a commit leaves the rendered manifests
-  unchanged, such as a promotion that changes only `source`. A change that touches only a hook runs no sync
-  either, so the hook does not run and the status still posts; the only hook rendered today, argo-helm's
-  `redis-secret-init`, is harmless to skip.
-  * On `syncResult.revision`, unless the Application is Synced at a later revision: `success` when the sync
-    Succeeded and the Application is Healthy, once per sync and health change; `failure` when the sync Succeeded
-    and it is Degraded, once per revision and health change.
-  * On `syncResult.revision`: `failure` when the sync Failed or Errored, once per sync.
-  * On `sync.revision`, when the Application is Synced there, no sync ran on it, and there was no sync yet or the
-    last one Succeeded: `success` when Healthy, `failure` when Degraded, once per revision and health change.
-    Every gitops-platform commit that leaves a Synced component unchanged gets one.
+  (`syncResult.revision`) or on a later commit no sync ran on (`sync.revision`), never on both. Argo CD runs no
+  sync when a commit leaves the rendered manifests unchanged, such as a promotion that changes only `source`. A
+  change that touches only a hook runs no sync either, so the hook does not run and the status still posts; the
+  only hook rendered today, argo-helm's `redis-secret-init`, is harmless to skip. A commit that leaves a Synced
+  component unchanged gets a status only if it is `main` HEAD at a reconcile, one per health change; commits that
+  land between two reconciles get none, which the promotion gate does not need.
+  * On `syncResult.revision`: `success` when the sync Succeeded and the Application is Healthy, unless it is
+    Synced at a later revision, once per sync and health change; `failure` when the sync Succeeded and it is
+    Degraded, unless `sync.revision` is a later commit, once per revision and health change; `failure` when the
+    sync Failed or Errored, once per sync.
+  * On `sync.revision`, a commit no sync ran on, when there was no sync yet or the last one Succeeded: `success`
+    when the Application is Synced and Healthy; `failure` when it is Degraded, whatever its sync status, so the
+    failure lands in the open stay; once per revision and health change. An Application Degraded at a
+    `sync.revision` that is not a commit, such as `main` while its sync status is Unknown, still posts its failure
+    on `syncResult.revision`.
 
   Progressing, Missing, Unknown and Suspended post nothing. The root Application, labelled
   `infra.gsuquet.com/root-application: "true"` by argo-cd-apps, posts nothing: the default subscription selects
@@ -41,7 +44,9 @@ k3s cluster until a Talos cluster from this repository replaces it.
   sync or health change, a Degraded failure at the next health change or revision. A perpetual self-heal drift
   loop posts one success per self-heal sync: with the v3.6.3 backoff (2s, factor 3, capped at 300s), about 288 a
   day, which reaches the cap on that commit and context in about 3.5 days. A health flap on a long-lived revision posts one status per health
-  change on it, toward the same cap. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
+  change on it, toward the same cap. The engine keeps the last 100 notified keys per Application, so after many
+  no-op commits the success of an old `syncResult.revision` can be posted on it again; the promotion gate gains
+  nothing from it. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
   gitops-platform with `commit statuses: write` and the mandatory `metadata: read`; its numeric App ID and
   installation ID go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
@@ -78,8 +83,9 @@ k3s cluster until a Talos cluster from this repository replaces it.
   NetworkPolicies and HTTPRoutes), and
   one Application per project syncing the plain `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from
   gitops-tenants `main` (Argo CD drops an empty `directory`, so the `include` pattern keeps the source a plain
-  directory). Automated sync does not retry a failed sync on the same commit once its retries are spent: a new
-  commit or a manual sync is needed. To onboard the first tenant of a cluster, promote `tenants` first, so that its
+  directory). Automated sync does not retry a failed sync on the same commit once its retries are spent: a manual
+  sync, or a commit that changes its manifests (a no-op commit after a failed hook leaves it Synced and triggers
+  nothing), is needed. To onboard the first tenant of a cluster, promote `tenants` first, so that its
   path exists when the root creates the `tenants` Application; inside the root sync, the waves create the
   namespaces before the tenant Applications. Removing a project or a tenant deletes its Application, which leaves
   the synced objects in place (`cascadeDelete` is false), and keeps its namespace, ResourceQuota and LimitRange
@@ -136,9 +142,9 @@ file and fails unless the render fails with that message; `schemas:check` does t
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
 notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on
 each template, lists the templates each condition sends with their state and revision, and compares the
-ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
-not evaluate `oncePer` nor the subscription selector, so how often a status is posted is not tested, and the root
-exclusion is checked instead on the render: in every fixture cluster, only the root Application carries the label
+ConfigMap and the results with `testdata/expected-notifications/`. `trigger run`
+evaluates `oncePer` but neither prints it nor deduplicates, so how often a status is posted is not tested. It does
+not evaluate the subscription selector either, so the root exclusion is checked on the render instead: in every fixture cluster, only the root Application carries the label
 the selector excludes. `--update` rewrites both expected folders.
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as

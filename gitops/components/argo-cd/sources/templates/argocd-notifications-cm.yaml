@@ -1,8 +1,10 @@
 {{- $githubApp := .Values.githubApp | default dict }}
 {{- $platformComponent := "app.spec.project == 'platform'" }}
 {{- $finishedAndReconciledSince := "app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" }}
-{{- $atTheLastSyncedRevision := "(app.status.sync.status != 'Synced' or app.status.operationState.syncResult.revision == app.status.sync.revision)" }}
-{{- $syncedWithoutSyncingThatRevisionAndLastSyncSucceeded := printf "app.status.sync.status == 'Synced' and (app.status.operationState == nil or (%s and app.status.operationState.phase == 'Succeeded' and app.status.operationState.syncResult.revision != app.status.sync.revision))" $finishedAndReconciledSince }}
+{{- $syncRevisionIsACommit := "app.status.sync.revision matches '^[0-9a-f]{40}$'" }}
+{{- $notSyncedOrSyncedAtTheLastSyncRevision := "(app.status.sync.status != 'Synced' or app.status.operationState.syncResult.revision == app.status.sync.revision)" }}
+{{- $atTheLastSyncRevisionOrSyncRevisionNotACommit := printf "(app.status.operationState.syncResult.revision == app.status.sync.revision or not (%s))" $syncRevisionIsACommit }}
+{{- $noOperationOrLastSyncSucceededAtAnotherRevision := printf "(app.status.operationState == nil or (%s and app.status.operationState.phase == 'Succeeded' and app.status.operationState.syncResult.revision != app.status.sync.revision))" $finishedAndReconciledSince }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -22,11 +24,11 @@ data:
         - on-deployed-or-failed
       selector: infra.gsuquet.com/root-application!=true
   trigger.on-deployed-or-failed: |
-    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and {{ $atTheLastSyncedRevision }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and {{ $notSyncedOrSyncedAtTheLastSyncRevision }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-success
-    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and {{ $atTheLastSyncedRevision }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and {{ $atTheLastSyncRevisionOrSyncRevisionNotACommit }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-failure
@@ -34,11 +36,11 @@ data:
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
       send:
         - deployed-failure
-    - when: {{ $platformComponent }} and {{ $syncedWithoutSyncingThatRevisionAndLastSyncSucceeded }} and app.status.health.status == 'Healthy'
+    - when: {{ $platformComponent }} and app.status.sync.status == 'Synced' and {{ $noOperationOrLastSyncSucceededAtAnotherRevision }} and app.status.health.status == 'Healthy'
       oncePer: app.status.sync.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-success-on-synced-revision
-    - when: {{ $platformComponent }} and {{ $syncedWithoutSyncingThatRevisionAndLastSyncSucceeded }} and app.status.health.status == 'Degraded'
+    - when: {{ $platformComponent }} and {{ $syncRevisionIsACommit }} and {{ $noOperationOrLastSyncSucceededAtAnotherRevision }} and app.status.health.status == 'Degraded'
       oncePer: app.status.sync.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-failure-on-synced-revision
