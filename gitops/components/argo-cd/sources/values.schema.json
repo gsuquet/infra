@@ -16,10 +16,6 @@
         "object",
         "null"
       ]
-    },
-    "rootApplication": {
-      "minLength": 1,
-      "type": "string"
     }
   },
   "type": "object"

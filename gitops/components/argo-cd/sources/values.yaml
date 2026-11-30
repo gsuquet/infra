@@ -1,5 +1,4 @@
 ---
-rootApplication: argo-cd-apps
 argo-cd:
   fullnameOverride: argocd
   dex:

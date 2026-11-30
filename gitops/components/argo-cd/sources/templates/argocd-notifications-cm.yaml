@@ -1,6 +1,6 @@
 {{- $githubApp := .Values.githubApp | default dict }}
-{{- $synced := printf "app.spec.project == 'platform' and app.metadata.name != '%s' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" .Values.rootApplication }}
-{{- $perRevisionAndHealthChange := "app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime" }}
+{{- $platformComponent := "app.spec.project == 'platform'" }}
+{{- $finishedAndReconciledSince := "app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,16 +18,17 @@ data:
         - github
       triggers:
         - on-deployed-or-failed
+      selector: infra.gsuquet.com/root-application!=true
   trigger.on-deployed-or-failed: |
-    - when: {{ $synced }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
-      oncePer: {{ $perRevisionAndHealthChange }}
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-success
-    - when: {{ $synced }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
-      oncePer: {{ $perRevisionAndHealthChange }}
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-failure
-    - when: {{ $synced }} and app.status.operationState.phase in ['Failed', 'Error']
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase in ['Failed', 'Error']
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
       send:
         - deployed-failure

@@ -123,7 +123,8 @@ throwaway_private_key="$work/github-app.pem"
 notifications_secret="$work/argocd-notifications-secret.yaml"
 openssl genrsa -out "$throwaway_private_key" 2048 2> /dev/null
 kubectl create secret generic argocd-notifications-secret --namespace argocd \
-  --from-file=github-privateKey="$throwaway_private_key" --dry-run=client --output=yaml > "$notifications_secret"
+  --from-file=github-privateKey="$throwaway_private_key" --dry-run=client --output=yaml \
+  --kubeconfig "$offline_kubeconfig" > "$notifications_secret"
 
 argocd_notifications_offline() {
   argocd admin notifications "$@" --config-map "$notifications_cm" --secret "$notifications_secret" \
@@ -134,20 +135,36 @@ results_of_each_condition() {
   local application="$1" output results
   output="$(argocd_notifications_offline trigger run "$notifications_trigger" "$application")"
   results="$(awk 'NR > 1 { printf "%s%s", sep, $NF; sep = " " }' <<< "$output")"
-  if ! [[ "$results" =~ ^(true|false)( (true|false))*$ ]]; then
+  if ! [[ "$results" =~ ^(true|false)( (true|false))*$ ]] || grep -qF 'failed to execute' "$work/argocd-notifications.log"; then
     printf '%s\n' "$output" >&2
     cat "$work/argocd-notifications.log" >&2
-    log_error "argocd admin notifications trigger run gave no result for $application"
+    log_error "argocd admin notifications trigger run could not evaluate every condition for $application"
     exit 1
   fi
   printf '%s\n' "$results"
 }
 
 for application in "$notifications_fixtures"/*.yaml; do
-  printf '%s: %s\n' "$(basename "$application" .yaml)" "$(results_of_each_condition "$application")"
+  results="$(results_of_each_condition "$application")"
+  printf '%s: %s\n' "$(basename "$application" .yaml)" "$results"
 done > "$rendered_notifications/$notifications_trigger.txt"
 log_info "$notifications_trigger, one result per condition (success when Healthy, failure when Degraded, failure when the sync failed):"
 cat "$rendered_notifications/$notifications_trigger.txt" >&2
+
+root_application_label=infra.gsuquet.com/root-application
+labelled_applications="$(LABEL="$root_application_label" yq -N \
+  'select(.kind == "Application" and .metadata.labels[strenv(LABEL)] == "true") | .metadata.name' \
+  "$rendered/clusters/$cluster/$applications_component"/*.yaml)"
+if [ "$labelled_applications" != "$applications_component" ]; then
+  log_error "Only the root Application $applications_component must carry $root_application_label=true, not: ${labelled_applications//$'\n'/, }"
+  exit 1
+fi
+subscription_selector="$(yq '.data.subscriptions' "$notifications_cm" | yq '.[0].selector')"
+if [ "$subscription_selector" != "$root_application_label!=true" ]; then
+  log_error "The default subscription of argocd-notifications-cm selects '$subscription_selector', not $root_application_label!=true"
+  exit 1
+fi
+log_info "Only the root Application carries $root_application_label=true, and the default subscription selects $subscription_selector"
 
 argocd_notifications_offline template notify deployed-success "$notifications_fixtures/succeeded-and-healthy.yaml" \
   --recipient console:test > "$rendered_notifications/deployed-success.yaml"

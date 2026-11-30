@@ -20,14 +20,18 @@ k3s cluster until a Talos cluster from this repository replaces it.
 * **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` on the
   gitops-platform commit (`syncResult.revision`) of each Application of the `platform` project, once its sync has
   finished and Argo CD has reconciled it since, so a status can come up to one reconcile late:
-  * `success` when the sync Succeeded and the Application is Healthy, once per revision and health change;
+  * `success` when the sync Succeeded and the Application is Healthy, once per sync and health change;
   * `failure` when the sync Succeeded and the Application is Degraded, once per revision and health change;
   * `failure` when the sync Failed or Errored, once per sync.
 
-  Progressing, Missing, Unknown and Suspended post nothing. The root Application (`rootApplication` of the argo-cd
-  values) posts nothing: it mirrors its children's health on a long-lived revision, and GitHub refuses more than
-  1000 statuses per commit and context. A send that fails, a refused one included, is not retried until the next
-  health change or sync. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
+  Progressing, Missing, Unknown and Suspended post nothing. The root Application, labelled
+  `infra.gsuquet.com/root-application: "true"` by argo-cd-apps, posts nothing: the default subscription selects
+  `infra.gsuquet.com/root-application!=true`, since the root mirrors its children's health on a long-lived
+  revision. GitHub refuses more than 1000 statuses per commit and context. A send that fails, a refused one
+  included, is never retried under the same key: a success or a failed-sync failure is posted again at the next
+  sync or health change, a Degraded failure at the next health change or revision. A perpetual self-heal drift
+  loop posts one success per self-heal sync: with the v3.6.3 backoff (2s, factor 3, capped at 300s), about 288 a
+  day, which reaches the cap on that commit and context in about 3.5 days. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
   gitops-platform with `commit statuses: write` and the mandatory `metadata: read`; its numeric App ID and
   installation ID go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
@@ -90,7 +94,8 @@ CRD Prune/Delete override warnings, validates the render without the Application
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
 notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on two
 of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
-not evaluate `oncePer`, so how often a status is posted is not tested. `--update` rewrites both expected folders.
+not evaluate `oncePer` nor the subscription selector, so how often a status is posted is not tested, and the root
+exclusion is checked instead on the render: only the root Application carries the label the selector excludes. `--update` rewrites both expected folders.
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,

@@ -2,23 +2,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: argo-cd-apps
+  name: cert-manager
   namespace: argocd
 spec:
   project: platform
   source:
     repoURL: https://github.com/gsuquet/gitops-platform.git
     targetRevision: main
-    path: clusters/kind-fixture/argo-cd-apps
+    path: clusters/kind-fixture/cert-manager
   destination:
     name: in-cluster
 status:
   reconciledAt: "2026-01-01T00:01:00Z"
   health:
-    status: Healthy
+    status: Degraded
     lastTransitionTime: "2026-01-01T00:00:45Z"
   operationState:
-    phase: Succeeded
+    phase: Failed
     startedAt: "2026-01-01T00:00:00Z"
     finishedAt: "2026-01-01T00:00:30Z"
     syncResult:
