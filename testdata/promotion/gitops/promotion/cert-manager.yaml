@@ -8,5 +8,5 @@ stages:
   - cluster: stage-b
     after:
       - stage-a
-    soak: 30m
+    soak: 1h30m15s
     promote: false

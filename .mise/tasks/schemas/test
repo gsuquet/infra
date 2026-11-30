@@ -69,11 +69,11 @@ check_fails "a default-pipeline upstream without the component" "$upstream_witho
   "stage 'stage-b' waits for 'stage-a', which does not enable the component 'argo-cd'"
 
 cluster_without_a_stage="$(copy_of_the_fixture cluster-without-a-stage)"
-mkdir -p "$cluster_without_a_stage/clusters/stage-c"
-yq '.name = "stage-c" | .components = [{"name": "argo-cd"}]' "$cluster_without_a_stage/clusters/stage-a/cluster.yaml" \
-  > "$cluster_without_a_stage/clusters/stage-c/cluster.yaml"
+mkdir -p "$cluster_without_a_stage/clusters/stage-d"
+yq '.name = "stage-d" | .components = [{"name": "argo-cd"}]' "$cluster_without_a_stage/clusters/stage-a/cluster.yaml" \
+  > "$cluster_without_a_stage/clusters/stage-d/cluster.yaml"
 check_fails "an enabled component without a stage for the cluster" "$cluster_without_a_stage" \
-  "promotion/default.yaml has no stage for 'stage-c'"
+  "promotion/default.yaml has no stage for 'stage-d'"
 
 unknown_component="$(copy_of_the_fixture unknown-component)"
 cp "$unknown_component/promotion/cert-manager.yaml" "$unknown_component/promotion/cilium.yaml"

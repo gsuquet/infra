@@ -110,8 +110,9 @@ statuses_during_the_stays_in() {
 }
 
 verdict_on_the_deployed_statuses() {
-  local upstream="$1" statuses="$2" platform_commits="$3"
+  local upstream="$1" statuses="$2" platform_commits="$3" open_stay="$4"
   jq -r \
+    --argjson open_stay "$open_stay" \
     --arg context "deployed/$upstream/$component" \
     --arg creator "gsuquet-cluster-${upstream}[bot]" \
     --arg where "on the $platform_commits $gitops_platform commit(s) where clusters/$upstream/$component/source is $short_commit" \
@@ -129,13 +130,15 @@ verdict_on_the_deployed_statuses() {
     | ($stays | max_by(.kept)) as $longest
     | ($trusted | sort_by([.created_at, .id]) | last) as $latest
     | ($trusted | map(select(.stay_end == null)) | sort_by([.created_at, .id]) | last) as $latest_in_the_open_stay
-    | if $latest_in_the_open_stay != null and $latest_in_the_open_stay.state != "success" then
-        "waiting\t\($context) by \($creator) is \($latest_in_the_open_stay.state) since \($latest_in_the_open_stay.created_at) on \($latest_in_the_open_stay.gitops_platform_commit[0:7]), while the source still holds the commit"
-      elif $longest == null and $latest != null then
-        "waiting\t\($context) by \($creator) is \($latest.state) since \($latest.created_at) on \($latest.gitops_platform_commit[0:7])"
-      elif $longest == null then
+    | if $latest == null then
         "waiting\tno \($context) success by \($creator) \($where)"
           + (if $untrusted > 0 then ", only \($untrusted) status(es) by other creators" else "" end)
+      elif $open_stay and $latest_in_the_open_stay == null then
+        "waiting\t\($context) by \($creator): no status yet while the source holds the commit"
+      elif $open_stay and $latest_in_the_open_stay.state != "success" then
+        "waiting\t\($context) by \($creator) is \($latest_in_the_open_stay.state) since \($latest_in_the_open_stay.created_at) on \($latest_in_the_open_stay.gitops_platform_commit[0:7]), while the source still holds the commit"
+      elif $longest == null then
+        "waiting\t\($context) by \($creator) is \($latest.state) since \($latest.created_at) on \($latest.gitops_platform_commit[0:7])"
       else
         $longest.since as $since
         | ("\($context) success by \($creator) since \($since.created_at) on \($since.gitops_platform_commit[0:7]), kept \($longest.kept | duration)"
@@ -156,7 +159,9 @@ for upstream in $upstreams; do
   stays_of_the_commit_in_the_source_file "clusters/$upstream/$component/source" > "$platform_commits"
   if [ -s "$platform_commits" ]; then
     statuses_during_the_stays_in "$platform_commits" > "$statuses"
-    verdict="$(verdict_on_the_deployed_statuses "$upstream" "$statuses" "$(wc -l < "$platform_commits" | tr -d ' ')")"
+    open_stay=false
+    grep -q '^[0-9]* null ' "$platform_commits" && open_stay=true
+    verdict="$(verdict_on_the_deployed_statuses "$upstream" "$statuses" "$(wc -l < "$platform_commits" | tr -d ' ')" "$open_stay")"
   else
     verdict="$(printf 'waiting\tno %s commit has clusters/%s/%s/source = %s: promote %s first' \
       "$gitops_platform" "$upstream" "$component" "$short_commit" "$upstream")"
@@ -188,8 +193,18 @@ git -C "$checkout" cat-file commit HEAD | grep '^gpgsig' > /dev/null \
 
 git -C "$checkout" push --quiet origin "$branch"
 promotion_commit="$(git -C "$checkout" rev-parse HEAD)"
-[ "$("$gh_command" api "repos/$gitops_platform/commits/$promotion_commit" --jq .commit.verification.verified)" = "true" ] \
-  || refuse "GitHub does not verify the signature of $promotion_commit, so $gitops_platform never merges it: delete the pushed branch with 'gh api -X DELETE repos/$gitops_platform/git/refs/heads/$branch' and fix the signing key registered on GitHub"
+delete_the_branch="delete the pushed branch with 'gh api -X DELETE repos/$gitops_platform/git/refs/heads/$branch'"
+verification=""
+for attempt in 1 2 3; do
+  verification="$("$gh_command" api "repos/$gitops_platform/commits/$promotion_commit" \
+    --jq '"\(.commit.verification.verified) \(.commit.verification.reason)"')" && [ -n "$verification" ] && break
+  verification=""
+  [ "$attempt" = 3 ] || sleep 2
+done
+[ -n "$verification" ] \
+  || refuse "the GitHub API did not return the signature verification of $promotion_commit after 3 attempts: check it on GitHub, then open the pull request or $delete_the_branch"
+[ "${verification%% *}" = "true" ] \
+  || refuse "GitHub does not verify the signature of $promotion_commit (verified: ${verification%% *}, reason: ${verification#* }), so $gitops_platform never merges it: $delete_the_branch and fix the signing key registered on GitHub"
 
 changes_link="https://github.com/gsuquet/infra/commits/$commit"
 [ -n "$promoted_commit" ] && changes_link="https://github.com/gsuquet/infra/compare/$promoted_commit...$commit"

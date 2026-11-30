@@ -9,4 +9,5 @@ components:
   - name: argo-cd
   - name: cert-manager
   - name: gateway-api
+  - name: trust-manager
 tenants: []
