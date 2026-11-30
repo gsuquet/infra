@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Detect the checks the files changed since the merge commit's base need
+      - name: Detect the checks needed by the files the merge commit changes on its base
         id: detect
         env:
           MERGE_COMMIT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
