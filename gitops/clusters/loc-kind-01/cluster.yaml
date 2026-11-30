@@ -6,6 +6,14 @@ name: loc-kind-01
 target: kind
 kubernetesVersion: 1.37.0
 components:
+  - name: gateway-api
+  - name: cilium
+    values:
+      cilium:
+        cluster:
+          name: loc-kind-01
+        k8sServiceHost: loc-kind-01-control-plane
+        k8sServicePort: 6443
   - name: argo-cd
   - name: argo-cd-apps
   - name: cert-manager

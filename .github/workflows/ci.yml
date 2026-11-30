@@ -182,11 +182,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install helm jsonschema kubeconform yq
+      - name: Install helm jsonschema kubeconform yq github:kubernetes-sigs/gateway-api
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           minimum_release_age: 3d
-          install_args: helm jsonschema kubeconform yq
+          install_args: helm jsonschema kubeconform yq github:kubernetes-sigs/gateway-api
 
       - name: Cache the Helm dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -198,6 +198,12 @@ jobs:
 
       - name: Check the schemas and GitOps files
         run: mise run schemas:check
+
+      - name: Compare the vendored Gateway API files with the pinned release
+        run: mise run vendor:gateway-api --check
+
+      - name: Check that the Gateway API comparison rejects deleted, edited and added files
+        run: mise run vendor:test
 
       - name: Render every cluster to rendered/
         run: mise run manifests:render

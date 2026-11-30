@@ -8,7 +8,11 @@ source .mise/tasks/_lib/gitops.sh
 
 require jq jsonschema mise
 
-published_schema="$(mise where github:renovatebot/renovate)/renovate-schema.json"
+renovate_dir="$(mise where github:renovatebot/renovate 2> /dev/null)" || {
+  log_error "github:renovatebot/renovate is not installed. Run 'mise install github:renovatebot/renovate'."
+  exit 1
+}
+published_schema="$renovate_dir/renovate-schema.json"
 [ -f "$published_schema" ] || {
   log_error "$published_schema not found. Run 'mise install github:renovatebot/renovate'."
   exit 1

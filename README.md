@@ -19,9 +19,9 @@ k3s cluster until a Talos cluster from this repository replaces it.
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
   upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
-  kind remains. A component's `syncWave` (default 1) orders its Application: cert-manager (wave 2) starts after
-  the wave-1 Applications are Healthy. The root Application takes the highest wave, so its own health never gates
-  the sync of a later wave.
+  kind remains. A component's `syncWave` (default 1) orders its Application: cilium and cert-manager (wave 2)
+  start after the wave-1 Applications are Healthy. The root Application takes the highest wave, so its own health
+  never gates the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
@@ -72,6 +72,14 @@ be a clean git checkout, since `source` names its commit; an extracted tree, suc
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
 CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
 `testdata/expected/` (`--update` rewrites them).
+
+The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
+`github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,
+which hold nothing else, with the split of its `standard-install.yaml`, and `--check`, which CI runs with
+`vendor:test`, fails when any file there is missing, edited or added, or when the chart holds anything besides
+`Chart.yaml` without dependencies, `crds/` and `templates/`.
+Every Gateway API bump from Renovate fails CI until someone runs `mise run vendor:gateway-api` on its branch,
+because the self-hosted Renovate runner allows no `postUpgradeCommands`.
 
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets

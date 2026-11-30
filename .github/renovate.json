@@ -43,6 +43,28 @@
       "semanticCommitScope": "tools"
     },
     {
+      "dependencyDashboardApproval": true,
+      "description": "Gateway API (mise tool github:kubernetes-sigs/gateway-api): its own PR, after approval on the Dependency Dashboard, because it follows the release the pinned Cilium supports. Tags carry a v prefix that mise versions do not. CI fails until mise run vendor:gateway-api rewrites the vendored files",
+      "extractVersion": "^v(?<version>.+)$",
+      "groupName": "gateway api",
+      "groupSlug": "gateway-api",
+      "matchPackageNames": [
+        "kubernetes-sigs/gateway-api"
+      ],
+      "semanticCommitScope": "gitops"
+    },
+    {
+      "dependencyDashboardApproval": true,
+      "description": "Cilium chart: minor and major updates wait for approval on the Dependency Dashboard, because each Cilium minor release documents its own Gateway API version",
+      "matchPackageNames": [
+        "cilium"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ]
+    },
+    {
       "description": "Terraform CLI: the mise tool and every required_version move together (exact pins must match)",
       "groupName": "terraform cli",
       "groupSlug": "terraform-cli",

@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+#MISE description="Write the gateway-api chart's crds/ and templates/, which hold nothing else, from the standard-install.yaml of the mise-pinned Gateway API release: CRDs to crds/, the safe-upgrades policy to templates/"
+#MISE dir="{{config_root}}"
+#USAGE flag "--check" help="Write nothing: fail if the chart holds more than Chart.yaml without dependencies, crds/ and templates/, or if a file there is missing, edited or not from the pinned release"
+#USAGE flag "--chart <dir>" help="Chart to write or check (default: gitops/components/gateway-api/sources)"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require mise yq
+
+chart="$(path_from_the_caller_directory "${usage_chart:-gitops/components/gateway-api/sources}")"
+release_tool=github:kubernetes-sigs/gateway-api
+vendored_folders="crds templates"
+chart_file=Chart.yaml
+vendored_kinds='CustomResourceDefinition ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding'
+
+release_dir="$(mise where "$release_tool" 2> /dev/null)" || {
+  log_error "$release_tool is not installed: run 'mise install $release_tool'"
+  exit 1
+}
+release_install="$release_dir/standard-install.yaml"
+[ -f "$release_install" ] || {
+  log_error "$release_install is missing: run 'mise install $release_tool'"
+  exit 1
+}
+version="$(mise current "$release_tool")"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+split_the_release_into() {
+  local out="$1" kind
+  for kind in $(yq -N '.kind' "$release_install" | LC_ALL=C sort -u); do
+    case " $vendored_kinds " in
+      *" $kind "*) ;;
+      *)
+        log_error "$release_install holds a $kind: only $vendored_kinds are vendored"
+        exit 1
+        ;;
+    esac
+  done
+  mkdir -p "$out/crds" "$out/templates"
+  (cd "$out" && yq 'select(. != null)' \
+    -s '(if .kind == "CustomResourceDefinition" then "crds/" else "templates/" end) + (.kind | downcase) + "-" + .metadata.name + ".yaml"' \
+    "$release_install")
+}
+
+copy_the_vendored_folders_into() {
+  local out="$1" folder
+  for folder in $vendored_folders; do
+    mkdir -p "$out/$folder"
+    [ ! -d "$chart/$folder" ] || cp -R "$chart/$folder/." "$out/$folder/"
+  done
+}
+
+entries_outside_the_chart_layout() {
+  local entry
+  for entry in "$chart"/* "$chart"/.[!.]* "$chart"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    case "$(basename "$entry")" in
+      "$chart_file" | crds | templates) ;;
+      *) printf '%s\n' "$(basename "$entry")" ;;
+    esac
+  done
+}
+
+check_the_chart() {
+  local differences=0 entries
+  entries="$(entries_outside_the_chart_layout)"
+  if [ -n "$entries" ]; then
+    log_error "$chart holds ${entries//$'\n'/, }: only $chart_file, crds/ and templates/ belong there"
+    differences=$((differences + 1))
+  fi
+  if [ "$(yq '.dependencies // [] | length' "$chart/$chart_file")" -gt 0 ]; then
+    log_error "$chart/$chart_file has dependencies: the chart holds only the vendored Gateway API files"
+    differences=$((differences + 1))
+  fi
+  split_the_release_into "$work/release"
+  copy_the_vendored_folders_into "$work/chart"
+  if ! diff -r "$work/release" "$work/chart" > "$work/diff" 2>&1; then
+    head -n 40 "$work/diff" >&2
+    differences=$((differences + 1))
+  fi
+  if [ "$differences" -gt 0 ]; then
+    log_error "$chart differs from Gateway API $version: run 'mise run vendor:gateway-api' and keep only $chart_file, crds/ and templates/"
+    exit 1
+  fi
+  log_info "$chart holds the Gateway API $version standard channel and nothing else"
+}
+
+write_the_chart() {
+  local folder
+  split_the_release_into "$work/release"
+  for folder in $vendored_folders; do
+    rm -rf "${chart:?}/$folder"
+    cp -R "$work/release/$folder" "$chart/$folder"
+  done
+  log_info "$chart: Gateway API $version standard channel written"
+}
+
+if [ "${usage_check:-false}" = "true" ]; then
+  check_the_chart
+else
+  write_the_chart
+  check_the_chart
+fi

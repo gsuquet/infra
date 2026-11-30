@@ -1,0 +1,10 @@
+---
+apiVersion: v2
+name: cilium
+description: Cilium, the CNI and the Gateway API implementation of the cluster.
+type: application
+version: 0.1.0
+dependencies:
+  - name: cilium
+    version: 1.20.5
+    repository: https://helm.cilium.io
