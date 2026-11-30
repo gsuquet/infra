@@ -34,7 +34,8 @@ k3s cluster until a Talos cluster from this repository replaces it.
     when the Application is Synced and Healthy; `failure` when it is Degraded, whatever its sync status, so the
     failure lands in the open stay; once per revision and health change. An Application Degraded at a
     `sync.revision` that is not a commit, such as `main` while its sync status is Unknown, still posts its failure
-    on `syncResult.revision`.
+    on `syncResult.revision` when its last sync Succeeded and it was reconciled since; with no sync yet it posts
+    nothing ([#94](https://github.com/gsuquet/infra/issues/94) tracks the gate-side fail-closed rule).
 
   Progressing, Missing, Unknown and Suspended post nothing. The root Application, labelled
   `infra.gsuquet.com/root-application: "true"` by argo-cd-apps, posts nothing: the default subscription selects

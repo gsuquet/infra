@@ -11,6 +11,8 @@ reconciled-in-the-finishing-second: false false false false false
 succeeded-and-healthy: true false false false false
 succeeded-before-the-last-reconcile: false false false false false
 succeeded-then-degraded: false true false false false
+synced-and-degraded-at-a-newer-revision-after-a-failed-sync: false false true false false
+synced-and-degraded-at-a-newer-revision-reconciled-in-the-finishing-second: false false false false false
 synced-and-degraded-at-a-newer-revision: false false false false true
 synced-and-degraded-without-any-sync: false false false false true
 synced-and-healthy-at-a-newer-revision-after-a-failed-sync: false false true false false
