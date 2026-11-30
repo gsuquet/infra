@@ -4,7 +4,7 @@
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
 #USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
-#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/ and tenants/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
+#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/ and promotion/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
 
@@ -180,9 +180,33 @@ render_component() {
   printf '%s\n' "$commit" > "$component_out/source"
 }
 
+cluster_and_component_of_each_enabled_component() {
+  local cluster_file
+  while IFS= read -r cluster_file; do
+    [ -n "$cluster_file" ] || continue
+    CLUSTER="$(yq '.name' "$cluster_file")" yq '.components[] | strenv(CLUSTER) + " " + .name' "$cluster_file"
+  done < <(cluster_files "$1")
+}
+
+write_promotion_pipelines() {
+  local root="$1" output="$2" enabled component pipeline
+  enabled="$(cluster_and_component_of_each_enabled_component "$root")"
+  yq -n '{}' > "$output"
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    pipeline="$root/promotion/$component.yaml"
+    [ -f "$pipeline" ] || pipeline="$root/promotion/default.yaml"
+    [ -f "$pipeline" ] || continue
+    COMPONENT="$component" PIPELINE="$pipeline" \
+      CLUSTERS_ENABLING_IT="^($(COMPONENT="$component" awk '$2 == ENVIRON["COMPONENT"] { print $1 }' <<< "$enabled" | paste -sd '|' -))$" \
+      yq -i '.[strenv(COMPONENT)].stages = [load(strenv(PIPELINE)).stages[] | select(.cluster | test(strenv(CLUSTERS_ENABLING_IT)))]' "$output"
+  done < <(cut -d' ' -f2 <<< "$enabled" | LC_ALL=C sort -u)
+}
+
 write_gitops_values() {
   local root="$1" cluster_file="$2" output="$3" component tenant tenant_file
-  CLUSTER="$cluster_file" yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {}' > "$output"
+  CLUSTER="$cluster_file" PIPELINES="$promotion_pipelines" \
+    yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \
@@ -283,6 +307,9 @@ if [ -n "$only_cluster" ]; then
 else
   cluster_files_to_render="$(cluster_files "$source_dir")"
 fi
+
+promotion_pipelines="$work/promotion-pipelines.yaml"
+write_promotion_pipelines "$source_dir" "$promotion_pipelines"
 
 log_info "Rendering $source_dir at $commit"
 while IFS= read -r cluster_file; do

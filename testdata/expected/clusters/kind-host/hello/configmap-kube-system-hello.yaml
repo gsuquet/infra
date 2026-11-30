@@ -1,0 +1,9 @@
+---
+# Source: hello/charts/hello/templates/configmap-named-like-the-umbrella-one-in-kube-system.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello
+  namespace: kube-system
+data:
+  owner: "hello"

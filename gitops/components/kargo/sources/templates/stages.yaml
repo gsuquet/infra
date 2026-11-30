@@ -1,0 +1,61 @@
+{{- $promotion := .Values.promotion }}
+{{- $statusesURL := include "promotion.statusesURL" $promotion.gitopsPlatform }}
+{{- range $component, $pipeline := .Values.gitops.pipelines }}
+{{- range $stage := $pipeline.stages }}
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: {{ include "promotion.stageName" (dict "cluster" $stage.cluster "component" $component) }}
+  namespace: {{ $promotion.project }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: {{ $component }}
+      sources:
+        {{- if $stage.after }}
+        stages:
+          {{- range $upstream := $stage.after }}
+          - {{ include "promotion.stageName" (dict "cluster" $upstream "component" $component) }}
+          {{- end }}
+        availabilityStrategy: All
+        {{- with $stage.soak }}
+        requiredSoakTime: {{ . }}
+        {{- end }}
+        {{- else }}
+        direct: true
+        {{- end }}
+  promotionTemplate:
+    spec:
+      steps:
+        {{- range $upstream := $stage.after }}
+        {{- $upstreamStage := include "promotion.stageName" (dict "cluster" $upstream "component" $component) }}
+        - uses: http
+          if: {{ include "promotion.kargoExpression" (printf "'%s' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {})" $upstreamStage) | quote }}
+          config:
+            url: {{ $statusesURL }}
+            queryParams:
+              - name: per_page
+                value: "100"
+            successExpression: response.status == 200
+            failureExpression: {{ include "promotion.latestDeployedStatusIs" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator $upstream) "state" "failure") | quote }}
+        {{- end }}
+        - task:
+            kind: ClusterPromotionTask
+            name: {{ $promotion.task }}
+          vars:
+            - name: cluster
+              value: {{ $stage.cluster }}
+            - name: component
+              value: {{ $component }}
+            - name: merge
+              value: {{ $stage.merge | default "manual" }}
+            - name: deployedStatusContext
+              value: {{ printf $promotion.deployedStatus.context $stage.cluster $component }}
+            - name: deployedStatusCreator
+              value: {{ printf $promotion.deployedStatus.creator $stage.cluster | quote }}
+{{- end }}
+{{- end }}

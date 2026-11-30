@@ -1,0 +1,43 @@
+---
+kargo:
+  api:
+    adminAccount:
+      enabled: false
+    oidc:
+      dex:
+        enabled: false
+    rollouts:
+      integrationEnabled: false
+  controller:
+    argocd:
+      integrationEnabled: false
+    rollouts:
+      integrationEnabled: false
+  externalWebhooksServer:
+    enabled: true
+
+promotion:
+  project: platform
+  task: promote-platform-component
+  infra:
+    repository: gsuquet/infra
+    branch: main
+    componentFolder: gitops/components/%s
+    renderInputs:
+      - glob:gitops/clusters/*/cluster.yaml
+      - gitops/tenants
+      - gitops/promotion
+      - .mise/tasks/manifests/render
+      - .mise/tasks/_lib/gitops.sh
+      - .mise/mise.lock
+  warehouseInterval: 24h
+  gitopsPlatform:
+    repository: gsuquet/gitops-platform
+    branch: main
+  deployedStatus:
+    context: deployed/%s/%s
+    creator: gsuquet-cluster-%s[bot]
+
+githubWebhookReceiver:
+  name: github
+  secretName: github-webhook

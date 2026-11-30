@@ -1,0 +1,22 @@
+{{- $promotion := .Values.promotion }}
+{{- range $component, $pipeline := .Values.gitops.pipelines }}
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: {{ $component }}
+  namespace: {{ $promotion.project }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  interval: {{ $promotion.warehouseInterval }}
+  subscriptions:
+    - git:
+        repoURL: {{ include "promotion.repoURL" $promotion.infra.repository }}
+        branch: {{ $promotion.infra.branch }}
+        includePaths:
+          - {{ printf $promotion.infra.componentFolder $component | quote }}
+          {{- range $promotion.infra.renderInputs }}
+          - {{ . | quote }}
+          {{- end }}
+{{- end }}

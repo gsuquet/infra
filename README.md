@@ -44,9 +44,35 @@ k3s cluster until a Talos cluster from this repository replaces it.
   the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
-  `gitops.cluster` and `gitops.tenants` last. Baseline:
+  `gitops.cluster`, `gitops.tenants` and `gitops.pipelines` last. Baseline:
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
-  `tenants`. `manifests:render` fails when two components of a cluster render the same Namespace.
+  `tenants`. `kargo` is enabled only on the cluster that hosts Kargo, beside `cert-manager`. `manifests:render`
+  fails when two components of a cluster render the same Namespace.
+* **Kargo**: the `kargo` component installs the Kargo chart without Dex, without the admin account and without the
+  Argo CD and Argo Rollouts integrations, with its external webhook server, and generates the promotion resources
+  from `gitops.pipelines`: for each component enabled on a cluster, its pipeline (`gitops/promotion/<component>.yaml`,
+  else `default.yaml`) with only the stages whose cluster enables it. In the Project `platform`:
+  * one Warehouse per component on infra `main`, every 24 hours and on the GitHub webhook, whose include paths are
+    the render inputs: the component folder, `glob:gitops/clusters/*/cluster.yaml`, `gitops/tenants`,
+    `gitops/promotion`, the render task with its library and `.mise/mise.lock`;
+  * one Stage `<cluster>--<component>` per stage, which takes Freight from the Warehouse when it has no `after`, or
+    else from the upstream Stages with `availabilityStrategy: All` and `requiredSoakTime` from `soak`;
+  * a ProjectConfig that enables auto-promotion for the stages with `promote: true`;
+  * the ClusterPromotionTask `promote-platform-component`, whose steps come from `sources/files/`: it clones
+    gitops-platform, writes `clusters/<cluster>/<component>/source`, commits, pushes `promote/<cluster>/<component>/<sha>`
+    through the GitHub API (so GitHub signs the commit), opens the pull request, merges it with squash once mergeable
+    (`merge: auto`) or waits for a person to merge it (`manual`), then waits until the latest
+    `deployed/<cluster>/<component>` status by `gsuquet-cluster-<cluster>[bot]` on gitops-platform `main` is
+    `success`, and fails on `failure`. The Stage passes `merge` as a variable that the two step conditions read.
+  * Before the task, each Stage checks every upstream that still holds the Freight: an `http` step fails when the
+    latest `deployed/<upstream>/<component>` status by that upstream's App on gitops-platform `main` is `failure`.
+
+  A ClusterConfig declares the cluster-wide GitHub webhook receiver, with its Secret `github-webhook` in
+  `kargo-system-resources`. The Freight enters a Stage once the deployed status is a success, so the soak counts
+  from the first success, as for `mise run promote`. Kargo differs from `mise run promote` on three points: an
+  upstream without any status yet on `main` does not block; the open-stay check reads only the statuses of the
+  `main` head, not those of every commit of the stay; and an upstream still holds the Freight when Kargo says so
+  (`currentlyIn`), not when its `source` file does. Installing Kargo, its Secrets and the webhook are not done yet.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
   public exposure through Cloudflare Tunnel. A cluster-wide default-deny network policy is planned
   ([#82](https://github.com/gsuquet/infra/issues/82)) for the namespaces labelled
@@ -117,10 +143,13 @@ checks whose files did not change. `terraform plan` stays local.
 kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree;
 `--component` (with `--cluster`) renders and replaces only `<out>/clusters/<cluster>/<component>/`. The source must
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
-needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, checks
-the CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/`, and checks that setting `tenantResourceWhitelist` in a cluster file leaves the tenant
-AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
+needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, and
+the catalog's cert-manager and kargo on the host fixture `kind-host`, checks the CRD Prune/Delete override warnings,
+validates the render without the Applications (the Kargo resources against the CRDs of the Kargo chart), then
+compares it with `testdata/expected/`, without the files rendered from the upstream charts of cert-manager and kargo,
+which Renovate bumps. It checks that setting `merge: manual` on `kind-host` in `testdata/gitops/promotion/hello.yaml`
+changes only the `merge` variable of the Stage `kind-host--hello`, and that setting `tenantResourceWhitelist` in a
+cluster file leaves the tenant AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
 file and fails unless the render fails with that message; `schemas:check` does the same with
 `expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin

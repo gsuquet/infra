@@ -1,0 +1,55 @@
+---
+# Source: kargo/templates/stages.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: kind-host--hello
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: hello
+      sources:
+        stages:
+          - kind-fixture--hello
+          - kind-no-tenants--hello
+        availabilityStrategy: All
+        requiredSoakTime: 1h30m
+  promotionTemplate:
+    spec:
+      steps:
+        - uses: http
+          if: "${{ 'kind-fixture--hello' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {}) }}"
+          config:
+            url: https://api.github.com/repos/gsuquet/gitops-platform/commits/main/statuses
+            queryParams:
+              - name: per_page
+                value: "100"
+            successExpression: response.status == 200
+            failureExpression: "response.status == 200 && find(response.body, .context == 'deployed/kind-fixture/hello' && .creator.login == 'gsuquet-cluster-kind-fixture[bot]')?.state == 'failure'"
+        - uses: http
+          if: "${{ 'kind-no-tenants--hello' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {}) }}"
+          config:
+            url: https://api.github.com/repos/gsuquet/gitops-platform/commits/main/statuses
+            queryParams:
+              - name: per_page
+                value: "100"
+            successExpression: response.status == 200
+            failureExpression: "response.status == 200 && find(response.body, .context == 'deployed/kind-no-tenants/hello' && .creator.login == 'gsuquet-cluster-kind-no-tenants[bot]')?.state == 'failure'"
+        - task:
+            kind: ClusterPromotionTask
+            name: promote-platform-component
+          vars:
+            - name: cluster
+              value: kind-host
+            - name: component
+              value: hello
+            - name: merge
+              value: auto
+            - name: deployedStatusContext
+              value: deployed/kind-host/hello
+            - name: deployedStatusCreator
+              value: "gsuquet-cluster-kind-host[bot]"

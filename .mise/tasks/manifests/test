@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, check that no cluster value changes the tenant AppProject, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with testdata/expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ and testdata/expected-notifications/ with the render instead of comparing"
 set -euo pipefail
@@ -36,8 +36,21 @@ add_the_catalog_components_to_every_cluster() {
   done
 }
 
+host_cluster=kind-host
+catalog_components_added_to_the_host_cluster="cert-manager kargo"
+kargo_component=kargo
+
+add_the_catalog_components_to_the_host_cluster() {
+  local root="$1" component
+  for component in $catalog_components_added_to_the_host_cluster; do
+    cp -R "gitops/components/$component" "$root/components/$component"
+    COMPONENT="$component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$root/clusters/$host_cluster/cluster.yaml"
+  done
+}
+
 cp -R testdata "$work/testdata"
 add_the_catalog_components_to_every_cluster "$fixture"
+add_the_catalog_components_to_the_host_cluster "$fixture"
 
 if ! mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" 2> "$render_log"; then
   cat "$render_log" >&2
@@ -58,6 +71,41 @@ rendered_without_the_applications="$work/rendered-without-applications"
 cp -R "$rendered" "$rendered_without_the_applications"
 rm -rf "${rendered_without_the_applications:?}"/clusters/*/"$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
+
+rendered_without_the_upstream_charts="$work/rendered-without-upstream-charts"
+cp -R "$rendered" "$rendered_without_the_upstream_charts"
+for component in $catalog_components_added_to_the_host_cluster; do
+  find "$rendered_without_the_upstream_charts/clusters/$host_cluster/$component" -type f -name '*.yaml' \
+    -exec grep -lF -- "# Source: $component/charts/" {} + | while IFS= read -r upstream_file; do
+    rm -- "$upstream_file"
+  done
+done
+
+merge_flipped_fixture="$work/merge-flipped/gitops"
+merge_flipped_render="$work/merge-flipped/rendered"
+merge_flipped_pipeline="$merge_flipped_fixture/promotion/hello.yaml"
+merge_flipped_stage=stage-platform-kind-host--hello.yaml
+mkdir -p "$work/merge-flipped"
+cp -R "$fixture" "$merge_flipped_fixture"
+CLUSTER="$host_cluster" yq -i '(.stages[] | select(.cluster == strenv(CLUSTER))).merge = "manual"' "$merge_flipped_pipeline"
+mise run manifests:render --source "$merge_flipped_fixture" --commit "$commit_in_the_expected_source_files" \
+  --out "$merge_flipped_render" --cluster "$host_cluster" --component "$kargo_component" 2> /dev/null
+changed_files="$(diff -rq "$rendered/clusters/$host_cluster/$kargo_component" "$merge_flipped_render/clusters/$host_cluster/$kargo_component" || true)"
+expected_changed_files="Files $rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage and $merge_flipped_render/clusters/$host_cluster/$kargo_component/$merge_flipped_stage differ"
+changed_lines="$(diff -U1 "$rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage" \
+  "$merge_flipped_render/clusters/$host_cluster/$kargo_component/$merge_flipped_stage" | sed '1,2d;/^@@/d' || true)"
+expected_changed_lines="$(printf '%s\n' \
+  '             - name: merge' \
+  '-              value: auto' \
+  '+              value: manual' \
+  '             - name: deployedStatusContext')"
+if [ "$changed_files" != "$expected_changed_files" ] || [ "$changed_lines" != "$expected_changed_lines" ]; then
+  printf '%s\n%s\n' "$changed_files" "$changed_lines" >&2
+  log_error "merge: manual for $host_cluster in hello.yaml must change only the merge var of $merge_flipped_stage, which the conditions of the git-merge-pr and git-wait-for-pr steps read"
+  exit 1
+fi
+log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the conditions of the git-merge-pr and git-wait-for-pr steps read:"
+printf '%s\n' "$changed_lines" >&2
 
 notifications_fixtures=testdata/notifications
 expected_notifications=testdata/expected-notifications
@@ -186,13 +234,13 @@ argocd_notifications_offline template notify deployed-failure "$notifications_fi
 
 if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected" "$expected_notifications"
-  cp -R "$rendered" "$expected"
+  cp -R "$rendered_without_the_upstream_charts" "$expected"
   cp -R "$rendered_notifications" "$expected_notifications"
   log_info "$expected and $expected_notifications replaced with the render of the fixtures"
   exit 0
 fi
 
-if ! diff -r "$expected" "$rendered"; then
+if ! diff -r "$expected" "$rendered_without_the_upstream_charts"; then
   log_error "The render of the fixture differs from $expected (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
   exit 1
 fi

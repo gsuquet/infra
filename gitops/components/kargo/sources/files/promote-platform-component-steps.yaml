@@ -1,0 +1,62 @@
+---
+- uses: git-clone
+  config:
+    repoURL: ${{ vars.gitopsPlatformRepoURL }}
+    checkout:
+      - branch: ${{ vars.gitopsPlatformBranch }}
+        path: ./gitops-platform
+- uses: file-write
+  config:
+    path: ./gitops-platform/clusters/${{ vars.cluster }}/${{ vars.component }}/source
+    contents: ${{ quote(commitFrom(vars.infraRepoURL).ID + "\n") }}
+    overwrite: true
+- uses: git-commit
+  config:
+    path: ./gitops-platform
+    message: >-
+      chore: promote ${{ vars.component }} to ${{ vars.cluster }}
+      at ${{ commitFrom(vars.infraRepoURL).ID[0:7] }}
+- uses: github-push
+  as: push
+  config:
+    path: ./gitops-platform
+    targetBranch: promote/${{ vars.cluster }}/${{ vars.component }}/${{ commitFrom(vars.infraRepoURL).ID[0:7] }}
+- uses: git-open-pr
+  as: open-pr
+  config:
+    repoURL: ${{ vars.gitopsPlatformRepoURL }}
+    provider: github
+    sourceBranch: ${{ task.outputs.push.branch }}
+    targetBranch: ${{ vars.gitopsPlatformBranch }}
+    title: >-
+      chore: promote ${{ vars.component }} to ${{ vars.cluster }}
+      at ${{ commitFrom(vars.infraRepoURL).ID[0:7] }}
+- uses: git-merge-pr
+  if: ${{ success() && vars.merge == 'auto' }}
+  config:
+    repoURL: ${{ vars.gitopsPlatformRepoURL }}
+    provider: github
+    prNumber: ${{ task.outputs['open-pr'].pr.id }}
+    mergeMethod: squash
+    deleteSourceBranch: true
+    wait: true
+- uses: git-wait-for-pr
+  if: ${{ success() && vars.merge == 'manual' }}
+  config:
+    repoURL: ${{ vars.gitopsPlatformRepoURL }}
+    provider: github
+    prNumber: ${{ task.outputs['open-pr'].pr.id }}
+- uses: http
+  config:
+    url: ${{ vars.gitopsPlatformStatusesURL }}
+    queryParams:
+      - name: per_page
+        value: "100"
+    successExpression: >-
+      response.status == 200
+      && find(response.body, .context == '${{ vars.deployedStatusContext }}'
+      && .creator.login == '${{ vars.deployedStatusCreator }}')?.state == 'success'
+    failureExpression: >-
+      response.status == 200
+      && find(response.body, .context == '${{ vars.deployedStatusContext }}'
+      && .creator.login == '${{ vars.deployedStatusCreator }}')?.state == 'failure'
