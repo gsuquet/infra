@@ -5,12 +5,9 @@ kind: Component
 name: tenants
 description: >-
   One namespace per project of each tenant the cluster onboards, with its
-  ResourceQuota, its LimitRange and, when the cluster enables external-secrets,
-  its External Secrets store, in a wave after the components whose CRDs it
-  uses.
+  ResourceQuota and its LimitRange.
 namespace: default
 baseline: true
-syncWave: 3
 targets:
   - kind
   - talos

@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: cilium
+description: Tenant whose project namespace is a namespace that the cilium chart renders.
+projects:
+  - name: secrets

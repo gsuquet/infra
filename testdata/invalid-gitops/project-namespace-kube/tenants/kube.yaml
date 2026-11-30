@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: kube
+description: Tenant whose project namespace is kube-public.
+projects:
+  - name: public

@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: certificates
+description: Component whose namespace is a project namespace.
+namespace: cert-manager
+baseline: false
+targets:
+  - kind

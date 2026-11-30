@@ -23,3 +23,7 @@ spec:
       kind: ResourceQuota
     - group: ""
       kind: LimitRange
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding

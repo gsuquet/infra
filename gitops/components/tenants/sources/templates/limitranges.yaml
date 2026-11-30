@@ -6,6 +6,8 @@ kind: LimitRange
 metadata:
   name: project
   namespace: {{ printf "%s-%s" $tenant .name }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   {{- toYaml $.Values.limitRangeSpec | nindent 2 }}
 {{- end }}

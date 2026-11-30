@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: argo
+description: Tenant whose project namespace is the name of the argo-cd component.
+projects:
+  - name: cd

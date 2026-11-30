@@ -5,6 +5,8 @@ kind: LimitRange
 metadata:
   name: project
   namespace: team-a-jobs
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   limits:
     - default:
