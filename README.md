@@ -76,7 +76,8 @@ CRD Prune/Delete override warnings, validates the render without the Application
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,
 which hold nothing else, with the split of its `standard-install.yaml`, and `--check`, which CI runs with
-`vendor:test`, fails when any file there is missing, edited or added.
+`vendor:test`, fails when any file there is missing, edited or added, or when the chart holds anything besides
+`Chart.yaml` without dependencies, `crds/` and `templates/`.
 Every Gateway API bump from Renovate fails CI until someone runs `mise run vendor:gateway-api` on its branch,
 because the self-hosted Renovate runner allows no `postUpgradeCommands`.
 
