@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "githubApp": {
+      "properties": {
+        "appID": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "installationID": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "type": "object"
+}

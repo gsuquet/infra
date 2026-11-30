@@ -7,8 +7,8 @@ data:
   context: |
     cluster: {{ .Values.gitops.cluster.name }}
   service.github: |
-    appID: {{ required "githubApp.appID: the App ID of gsuquet-cluster-<cluster>, set in the cluster file" .Values.githubApp.appID | int64 }}
-    installationID: {{ required "githubApp.installationID: its installation on gsuquet/gitops-platform, set in the cluster file" .Values.githubApp.installationID | int64 }}
+    appID: {{ required "githubApp.appID: the numeric App ID of gsuquet-cluster-<cluster>, not the client ID, set in the cluster file" .Values.githubApp.appID | int64 }}
+    installationID: {{ required "githubApp.installationID: the numeric ID of its installation on gsuquet/gitops-platform, set in the cluster file" .Values.githubApp.installationID | int64 }}
     privateKey: $github-privateKey
   subscriptions: |
     - recipients:
@@ -17,11 +17,12 @@ data:
         - on-healthy-or-degraded
 {{- `
   trigger.on-healthy-or-degraded: |
-    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
-      oncePer: app.status.operationState.syncResult.revision
+    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-status
-    - when: app.status.operationState != nil and app.status.health.status == 'Degraded'
+    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.health.status == 'Degraded'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
       send:
         - deployed-status
   template.deployed-status: |

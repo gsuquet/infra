@@ -18,9 +18,11 @@ k3s cluster until a Talos cluster from this repository replaces it.
   `argocd-notifications-secret` from it, outside Argo CD, which never prunes it; without the key, Argo CD syncs
   but posts no commit status.
 * **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` on the
-  gitops-platform commit an Application synced: `success` once per revision when it is Healthy, `failure` when it
-  degrades. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, allowed only to write commit
-  statuses on gitops-platform; its App and installation IDs go in `githubApp` of the cluster's argo-cd values.
+  gitops-platform commit a platform Application synced: `success` when it becomes Healthy, `failure` when it
+  becomes Degraded, once per revision and health change. A failed send is not retried until the next health
+  change or revision. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
+  gitops-platform with `commit statuses: write` and the mandatory `metadata: read`; its numeric App ID and
+  installation ID go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
@@ -77,7 +79,9 @@ kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster 
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
 CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/` (`--update` rewrites them).
+`testdata/expected/`. It also renders the argo-cd `argocd-notifications-cm` alone, compares it with
+`testdata/expected/argocd-notifications-cm.yaml` and checks that a client ID, or a missing App or installation
+ID, fails (`--update` rewrites the expected files).
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,

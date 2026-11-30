@@ -1,7 +1,5 @@
 ---
-githubApp:
-  appID: ""
-  installationID: ""
+githubApp: {}
 argo-cd:
   fullnameOverride: argocd
   dex:
