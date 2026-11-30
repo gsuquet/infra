@@ -2,6 +2,22 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
+  "customManagers": [
+    {
+      "currentValueTemplate": "master",
+      "customType": "regex",
+      "datasourceTemplate": "git-refs",
+      "depNameTemplate": "yannh/kubernetes-json-schema",
+      "description": "Kubernetes JSON schemas that manifests:validate fetches: the commit pin moves to the newest commit of the master branch",
+      "managerFilePatterns": [
+        "/^\\.mise/tasks/manifests/validate$/"
+      ],
+      "matchStrings": [
+        "https://raw\\.githubusercontent\\.com/yannh/kubernetes-json-schema/(?<currentDigest>[0-9a-f]{40})/"
+      ],
+      "packageNameTemplate": "https://github.com/yannh/kubernetes-json-schema"
+    }
+  ],
   "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
   "extends": [
     "config:best-practices",
@@ -19,7 +35,7 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "* 0-6 * * 1"
+      "* * * * 1"
     ]
   },
   "minimumReleaseAge": "3 days",
@@ -99,7 +115,7 @@
   "prHourlyLimit": 4,
   "rangeStrategy": "pin",
   "schedule": [
-    "* 0-6 * * 1"
+    "* * * * 1"
   ],
   "timezone": "Europe/Paris",
   "vulnerabilityAlerts": {

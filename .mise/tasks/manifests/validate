@@ -35,9 +35,9 @@ write_json_schemas_of_rendered_crds() {
   done < <(grep -rlE '^kind: CustomResourceDefinition$' "$rendered" | LC_ALL=C sort)
 }
 
-kubernetes_schemas="${KUBERNETES_SCHEMA_LOCATION:-default}"
+kubernetes_schemas_of_the_pinned_commit='https://raw.githubusercontent.com/yannh/kubernetes-json-schema/e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json'
+kubernetes_schemas="${KUBERNETES_SCHEMA_LOCATION:-$kubernetes_schemas_of_the_pinned_commit}"
 crd_schema_file='{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-schemas_of_crds_that_operators_create_at_runtime="schemas/crds/$crd_schema_file"
 kinds_missing_from_the_kubernetes_schemas=CustomResourceDefinition
 
 failures=0
@@ -61,7 +61,6 @@ validate_cluster() {
     -kubernetes-version "$(yq '.kubernetesVersion' "$cluster_file")" \
     -schema-location "$kubernetes_schemas" \
     -schema-location "$rendered_crd_schemas/$crd_schema_file" \
-    -schema-location "$schemas_of_crds_that_operators_create_at_runtime" \
     "$rendered"; then
     failures=$((failures + 1))
   fi
