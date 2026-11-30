@@ -56,12 +56,16 @@ k3s cluster until a Talos cluster from this repository replaces it.
   onboarded from `gitops/tenants/`. A tenant is an OpenChoreo Namespace and declares `projects:`, each an
   OpenChoreo Project. A cluster lists the tenants it onboards in `cluster.yaml`. Per project, the `tenants`
   component renders the namespace `<tenant>-<project>`, labelled for the planned default-deny policy and enforcing
-  Pod Security `restricted`, with a ResourceQuota and a LimitRange (defaults in its `sources/values.yaml`).
+  Pod Security `restricted`, with a ResourceQuota and a LimitRange (defaults in its `sources/values.yaml`). A
+  container whose request exceeds the LimitRange default limit (200m CPU, 256Mi memory, 2Gi ephemeral storage)
+  must set an explicit limit, or the pod is rejected: a LimitRange does not check that the defaults it fills in
+  are consistent with the request.
   `schemas:check` rejects a project namespace that starts with `kube-`, is `local-path-storage`, the name or
   namespace of a catalog component, or the namespace of another tenant's project. `argo-cd-apps` renders one
   AppProject per tenant, limited to gitops-tenants and the tenant's project namespaces, with no cluster-scoped
-  resources and only the namespaced kinds of its `tenantResourceWhitelist` (workloads, Services, ConfigMaps,
-  Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies and HTTPRoutes), and
+  resources and only the namespaced kinds written in its template, which no cluster value can change (workloads,
+  Services, ConfigMaps, Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers,
+  NetworkPolicies and HTTPRoutes), and
   one Application per project syncing the plain `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from
   gitops-tenants `main` (Argo CD drops an empty `directory`, so the `include` pattern keeps the source a plain
   directory). Automated sync does not retry a failed sync on the same commit once its retries are spent: a new
@@ -113,7 +117,8 @@ kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster 
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, checks
 the CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/`. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
+`testdata/expected/`, and checks that setting `tenantResourceWhitelist` in a cluster file leaves the tenant
+AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
 file and fails unless the render fails with that message; `schemas:check` does the same with
 `expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, check that no cluster value changes the tenant AppProject, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ and testdata/expected-notifications/ with the render instead of comparing"
 set -euo pipefail
@@ -225,6 +225,26 @@ if ! diff -r "$expected/clusters/$cluster/$component" "$rendered/clusters/$clust
   exit 1
 fi
 log_info "--component $component replaces only its own folder"
+
+tenant_appproject=appproject-team-a.yaml
+for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
+  overridden_fixture="$work/whitelist-override/gitops"
+  overridden_render="$work/whitelist-override/rendered"
+  rm -rf "$work/whitelist-override"
+  mkdir -p "$work/whitelist-override"
+  cp -R "$fixture" "$overridden_fixture"
+  COMPONENT="$applications_component" OVERRIDE="$whitelist_override" \
+    yq -i '(.components[] | select(.name == strenv(COMPONENT))).values.tenantResourceWhitelist = (strenv(OVERRIDE) | from_yaml)' \
+    "$overridden_fixture/clusters/$cluster/cluster.yaml"
+  mise run manifests:render --source "$overridden_fixture" --commit "$commit_in_the_expected_source_files" \
+    --out "$overridden_render" --cluster "$cluster" --component "$applications_component" 2> /dev/null
+  if ! diff "$expected/clusters/$cluster/$applications_component/$tenant_appproject" \
+    "$overridden_render/clusters/$cluster/$applications_component/$tenant_appproject"; then
+    log_error "tenantResourceWhitelist: $whitelist_override in $cluster changed the tenant AppProject"
+    exit 1
+  fi
+  log_info "tenantResourceWhitelist: $whitelist_override in the cluster file leaves the tenant AppProject unchanged"
+done
 
 cases_not_rejected=0
 for expected_error in "$work"/testdata/invalid-gitops/*/expected-render-error; do
