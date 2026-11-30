@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/, and check argocd-notifications-cm against testdata/expected/argocd-notifications-cm.yaml and its rejected App IDs"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -7,7 +7,7 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require diff grep yq
+require diff grep helm yq
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -48,18 +48,67 @@ cp -R "$rendered" "$rendered_without_the_applications"
 rm -rf "${rendered_without_the_applications:?}/clusters/$cluster/$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
+argocd_sources=gitops/components/argo-cd/sources
+notifications_chart="$work/argocd-notifications-cm"
+expected_notifications_cm="$expected/argocd-notifications-cm.yaml"
+rendered_notifications_cm="$work/argocd-notifications-cm.yaml"
+fixture_app_id=1234567
+fixture_installation_id=76543210
+client_id=Iv23liZZlMpMMLnBxa0z
+
+mkdir -p "$notifications_chart/templates"
+printf 'apiVersion: v2\nname: argo-cd\nversion: 0.0.0\n' > "$notifications_chart/Chart.yaml"
+cp "$argocd_sources/values.yaml" "$argocd_sources/values.schema.json" "$notifications_chart/"
+cp "$argocd_sources/templates/argocd-notifications-cm.yaml" "$notifications_chart/templates/"
+
+render_the_notifications_cm() {
+  helm template argo-cd "$notifications_chart" --namespace argocd --set gitops.cluster.name="$cluster" "$@"
+}
+
+render_the_notifications_cm --set githubApp.appID="$fixture_app_id" --set githubApp.installationID="$fixture_installation_id" > "$rendered_notifications_cm"
+
+notifications_cm_rejects_with() {
+  local reason="$1" expected_error="$2" error
+  shift 2
+  if render_the_notifications_cm "$@" > /dev/null 2> "$work/notifications-cm.log"; then
+    log_error "argocd-notifications-cm rendered with $reason"
+    exit 1
+  fi
+  error="$(grep -F -- "$expected_error" "$work/notifications-cm.log" || true)"
+  if [ -z "$error" ]; then
+    cat "$work/notifications-cm.log" >&2
+    log_error "argocd-notifications-cm failed with $reason, but not on: $expected_error"
+    exit 1
+  fi
+  log_info "argocd-notifications-cm rejects $reason: $error"
+}
+
+notifications_cm_rejects_with "a client ID as appID" "'/githubApp/appID': got string, want integer" \
+  --set-string githubApp.appID="$client_id" --set githubApp.installationID="$fixture_installation_id"
+notifications_cm_rejects_with "no appID" "githubApp.appID: the numeric App ID" \
+  --set githubApp.installationID="$fixture_installation_id"
+notifications_cm_rejects_with "no installationID" "githubApp.installationID: the numeric ID" \
+  --set githubApp.appID="$fixture_app_id"
+
 if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected"
   cp -R "$rendered" "$expected"
-  log_info "$expected replaced with the render of the fixture"
+  cp "$rendered_notifications_cm" "$expected_notifications_cm"
+  log_info "$expected replaced with the render of the fixture and of argocd-notifications-cm"
   exit 0
 fi
 
-if ! diff -r "$expected" "$rendered"; then
+if ! diff -r "$expected/clusters" "$rendered/clusters"; then
   log_error "The render of the fixture differs from $expected (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
   exit 1
 fi
 log_info "The render of the fixture matches $expected"
+
+if ! diff "$expected_notifications_cm" "$rendered_notifications_cm"; then
+  log_error "argocd-notifications-cm differs from $expected_notifications_cm (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
+  exit 1
+fi
+log_info "argocd-notifications-cm matches $expected_notifications_cm"
 
 component=hello
 sibling_left_alone="$rendered/clusters/$cluster/another-component/kept.yaml"
