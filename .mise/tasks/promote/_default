@@ -77,22 +77,32 @@ auto_promotion="$(jq -r '.promote' <<< "$stage")"
 merge="$(jq -r '.merge // "manual"' <<< "$stage")"
 soak_seconds="$(jq -rn --arg soak "$soak" '[$soak | scan("([0-9]+)([hms])") | (.[0] | tonumber) * {"h": 3600, "m": 60, "s": 1}[.[1]]] | add // 0')"
 
-gitops_platform_commits_where_the_source_file_holds_the_commit() {
-  local file="$1" newer="" change tip
+source_file_blob="$(printf '%s\n' "$commit" | git hash-object --stdin)"
+
+stays_of_the_commit_in_the_source_file() {
+  local file="$1" stay=0 newer="" change tip end
   while IFS= read -r change; do
-    if [ "$(git -C "$checkout" show "$change:$file" 2> /dev/null | tr -d '[:space:]')" = "$commit" ]; then
-      tip="${newer:+$newer^}"
-      git -C "$checkout" rev-list --first-parent "${tip:-HEAD}" | sed "/^$change\$/q"
+    if [ "$(git -C "$checkout" rev-parse --verify --quiet "$change:$file" || true)" = "$source_file_blob" ]; then
+      stay=$((stay + 1))
+      if [ -n "$newer" ]; then
+        tip="$newer^"
+        end="$(git -C "$checkout" log -1 --format=%ct "$newer")"
+      else
+        tip=HEAD
+        end=null
+      fi
+      git -C "$checkout" rev-list --first-parent "$tip" | sed "/^$change\$/q" | sed "s/^/$stay $end /"
     fi
     newer="$change"
   done < <(git -C "$checkout" log --first-parent --format=%H HEAD -- "$file")
 }
 
-statuses_of_the_gitops_platform_commits_in() {
-  local platform_commit
-  while IFS= read -r platform_commit; do
-    "$gh_command" api --paginate "repos/$gitops_platform/commits/$platform_commit/statuses?per_page=100" \
-      | jq --arg commit "$platform_commit" '.[] | . + {gitops_platform_commit: $commit}'
+statuses_during_the_stays_in() {
+  local stay end platform_commit
+  while read -r stay end platform_commit; do
+    "$gh_command" api --paginate "repos/$gitops_platform/commits/$platform_commit/statuses?per_page=100" < /dev/null \
+      | jq --argjson stay "$stay" --argjson end "$end" --arg commit "$platform_commit" \
+        '.[] | . + {stay: $stay, stay_end: $end, gitops_platform_commit: $commit}'
   done < "$1" | jq -s '.'
 }
 
@@ -105,20 +115,27 @@ verdict_on_the_deployed_statuses() {
     --argjson soak "$soak_seconds" '
     def duration: "\(. / 3600 | floor)h\(. % 3600 / 60 | floor)m\(. % 60)s";
     map(select(.context == $context)) as $deployed
-    | ($deployed | map(select(.creator.login == $creator)) | sort_by(.created_at)) as $trusted
+    | ($deployed | map(select(.creator.login == $creator))) as $trusted
     | (($deployed | length) - ($trusted | length)) as $untrusted
-    | ($trusted | map(select(.state != "success")) | last) as $last_failure
-    | ($trusted | map(select(.state == "success" and .created_at > ($last_failure.created_at // ""))) | first) as $since
-    | if $since == null and $last_failure != null then
-        "waiting\t\($context) by \($creator) is \($last_failure.state) since \($last_failure.created_at) on \($last_failure.gitops_platform_commit[0:7])"
-      elif $since == null then
+    | [
+        $trusted | group_by(.stay)[] | sort_by([.created_at, .id])
+        | ([to_entries[] | select(.value.state != "success") | .key] | last // -1) as $last_failure
+        | .[$last_failure + 1] | select(. != null)
+        | {since: ., kept: ([(.stay_end // now) - (.created_at | fromdateiso8601), 0] | max | floor)}
+      ] as $stays
+    | ($stays | max_by(.kept)) as $longest
+    | ($trusted | sort_by([.created_at, .id]) | last) as $latest
+    | if $longest == null and $latest != null then
+        "waiting\t\($context) by \($creator) is \($latest.state) since \($latest.created_at) on \($latest.gitops_platform_commit[0:7])"
+      elif $longest == null then
         "waiting\tno \($context) success by \($creator) \($where)"
           + (if $untrusted > 0 then ", only \($untrusted) status(es) by other creators" else "" end)
       else
-        (now - ($since.created_at | fromdateiso8601) | floor) as $age
-        | "\($context) success by \($creator) since \($since.created_at) on \($since.gitops_platform_commit[0:7]), \($age | duration) old" as $evidence
-        | if $age < $soak then
-            "waiting\t\($evidence), younger than the soak of \($soak | duration)"
+        $longest.since as $since
+        | ("\($context) success by \($creator) since \($since.created_at) on \($since.gitops_platform_commit[0:7]), kept \($longest.kept | duration)"
+          + (if $since.stay_end then " until the source changed at \($since.stay_end | todate)" else "" end)) as $evidence
+        | if $longest.kept < $soak then
+            "waiting\t\($evidence), shorter than the soak of \($soak | duration)"
           else
             "deployed\t\($evidence)"
           end
@@ -128,11 +145,11 @@ verdict_on_the_deployed_statuses() {
 evidence=""
 waiting_upstreams=""
 for upstream in $upstreams; do
-  platform_commits="$work/$upstream.commits"
+  platform_commits="$work/$upstream.stays"
   statuses="$work/$upstream.statuses.json"
-  gitops_platform_commits_where_the_source_file_holds_the_commit "clusters/$upstream/$component/source" > "$platform_commits"
+  stays_of_the_commit_in_the_source_file "clusters/$upstream/$component/source" > "$platform_commits"
   if [ -s "$platform_commits" ]; then
-    statuses_of_the_gitops_platform_commits_in "$platform_commits" > "$statuses"
+    statuses_during_the_stays_in "$platform_commits" > "$statuses"
     verdict="$(verdict_on_the_deployed_statuses "$upstream" "$statuses" "$(wc -l < "$platform_commits" | tr -d ' ')")"
   else
     verdict="$(printf 'waiting\tno %s commit has clusters/%s/%s/source = %s: promote %s first' \
@@ -160,7 +177,7 @@ mkdir -p "$checkout/$(dirname "$source_file")"
 printf '%s\n' "$commit" > "$checkout/$source_file"
 git -C "$checkout" add -- "$source_file"
 git -C "$checkout" commit --quiet --message "$title"
-[ "$(git -C "$checkout" log -1 --format=%G? HEAD)" != "N" ] \
+git -C "$checkout" cat-file commit HEAD | grep '^gpgsig' > /dev/null \
   || refuse "the promotion commit is unsigned and $gitops_platform requires signed commits: set commit.gpgsign for github.com remotes"
 
 git -C "$checkout" push --quiet origin "$branch"

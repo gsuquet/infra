@@ -113,17 +113,22 @@ promotion pipeline of the component on infra `origin/main`: `gitops/promotion/<c
 `gitops/promotion/default.yaml`. Each stage of a pipeline names a cluster, its upstream stages (`after`), a `soak`
 duration, `promote` (whether a new commit starts a promotion, for Kargo) and `merge` (`auto` or `manual`, default
 `manual`), in Kargo's vocabulary. `promote` refuses a stage until each upstream has reported the commit deployed for
-the soak, and names the upstreams it waits for. An upstream counts as deployed when, on the gitops-platform commits
-where its `clusters/<upstream>/<component>/source` holds the promoted commit (the promotion merge and the later
-`main` commits Argo CD synced), its latest `deployed/<upstream>/<component>` status created by
-`gsuquet-cluster-<upstream>[bot]` is a success, and the first success after its last failure is older than the soak.
-With `merge: auto`, it enables GitHub auto-merge (squash) on the pull request; with `manual`, a person merges.
+the soak, and names the upstreams it waits for. Like Kargo's soak, it scores each stay of the commit in the
+upstream: a stay is a run of gitops-platform `main` commits where `clusters/<upstream>/<component>/source` holds the
+promoted commit, from the promotion merge to the commit that next changes that file (open while none does), so it
+covers the later commits Argo CD synced. Within a stay, only `deployed/<upstream>/<component>` statuses created by
+`gsuquet-cluster-<upstream>[bot]` count, ordered by time then ID; the stay is kept from its first success after its
+last failure until the source changed, or now. The upstream passes when its longest stay reaches the soak, even if
+the source has moved on since. "Now" is the local clock. With `merge: auto`, it enables GitHub auto-merge (squash) on
+the pull request; with `manual`, a person merges. It refuses a promotion commit without a signature.
 `--dry-run` prints the branch, the commit, the file, the stage with the status evidence of each upstream, the soak
 and the merge mode, and pushes nothing. It checks once and never waits: run it again once the soak has passed.
-`schemas:check` validates the pipelines and fails on an unknown cluster, upstream or component, a duplicate stage or a
-cycle; `schemas:test` checks that it does on copies of `testdata/promotion/gitops`. `promote:test` runs
-`promote --dry-run` on that fixture, in local infra and gitops-platform repositories, with `GH` pointing at a gh
-stub that serves fixture statuses.
+`schemas:check` validates the pipelines and fails on an unknown cluster, upstream or component, a duplicate stage, a
+cycle, a missing `default.yaml`, an enabled component whose pipeline has no stage for the cluster, or a stage whose
+cluster or upstream does not enable the component; `schemas:test` checks that it does on copies of
+`testdata/promotion/gitops`. `promote:test` runs `promote` on that fixture, in local infra and gitops-platform
+repositories, with `GH` pointing at a gh stub that serves fixture statuses and records `gh pr create` and
+`gh pr merge`, and a throwaway SSH signing key.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force [--only <component>] <name>` re-applies the bootstrap files, or one
