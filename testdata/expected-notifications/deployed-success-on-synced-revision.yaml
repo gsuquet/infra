@@ -1,0 +1,7 @@
+github:
+  repoURLPath: '{{.app.spec.source.repoURL}}'
+  revisionPath: '{{.app.status.sync.revision}}'
+  status:
+    label: deployed/kind-fixture/cert-manager
+    state: success
+message: cert-manager is Healthy on kind-fixture

@@ -246,7 +246,7 @@ for application in "$notifications_fixtures"/*.yaml; do
   results="$(results_of_each_condition "$application")"
   printf '%s: %s\n' "$(basename "$application" .yaml)" "$results"
 done > "$rendered_notifications/$notifications_trigger.txt"
-log_info "$notifications_trigger, one result per condition (success when Healthy, failure when Degraded, failure when the sync failed):"
+log_info "$notifications_trigger, one result per condition (on the last synced revision: success when Healthy, failure when Degraded, failure when the sync failed; on a later commit no sync ran on: success when Synced and Healthy, failure when Degraded):"
 cat "$rendered_notifications/$notifications_trigger.txt" >&2
 
 root_application_label=infra.gsuquet.com/root-application
@@ -266,10 +266,31 @@ if [ "$subscription_selector" != "$root_application_label!=true" ]; then
 fi
 log_info "In every fixture cluster, only the root Application carries $root_application_label=true, and the default subscription selects $subscription_selector"
 
-argocd_notifications_offline template notify deployed-success "$notifications_fixtures/succeeded-and-healthy.yaml" \
-  --recipient console:test > "$rendered_notifications/deployed-success.yaml"
-argocd_notifications_offline template notify deployed-failure "$notifications_fixtures/failed-and-healthy.yaml" \
-  --recipient console:test > "$rendered_notifications/deployed-failure.yaml"
+while read -r template application; do
+  argocd_notifications_offline template notify "$template" "$notifications_fixtures/$application.yaml" \
+    --recipient console:test > "$rendered_notifications/$template.yaml"
+done << 'EOF'
+deployed-success succeeded-and-healthy
+deployed-success-on-synced-revision synced-and-healthy-at-a-newer-revision
+deployed-failure failed-and-healthy
+deployed-failure-on-synced-revision synced-and-degraded-at-a-newer-revision
+EOF
+
+templates_of_each_condition="$rendered_notifications/$notifications_trigger-templates.txt"
+TRIGGER="trigger.$notifications_trigger" yq '.data[strenv(TRIGGER)]' "$notifications_cm" \
+  | yq 'to_entries | .[] | "[" + (.key | tostring) + "] " + (.value.send | join(" "))' \
+  | while read -r condition templates; do
+    for template in $templates; do
+      if [ ! -f "$rendered_notifications/$template.yaml" ]; then
+        log_error "Condition $condition of $notifications_trigger sends $template, which manifests:test does not render"
+        exit 1
+      fi
+      printf '%s %s %s\n' "$condition" "$template" \
+        "$(yq '.github.status.state + " on " + .github.revisionPath' "$rendered_notifications/$template.yaml")"
+    done
+  done > "$templates_of_each_condition"
+log_info "$notifications_trigger, the templates each condition sends, their state and revision:"
+cat "$templates_of_each_condition" >&2
 
 if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected" "$expected_notifications"

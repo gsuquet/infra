@@ -1,0 +1,28 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hello
+  namespace: argocd
+spec:
+  project: team-a
+  source:
+    repoURL: https://github.com/gsuquet/gitops-platform.git
+    targetRevision: main
+    path: clusters/kind-fixture/hello
+  destination:
+    name: in-cluster
+status:
+  reconciledAt: "2026-01-01T00:01:00Z"
+  sync:
+    status: Synced
+    revision: 89abcdef0123456789abcdef0123456789abcdef
+  health:
+    status: Degraded
+    lastTransitionTime: "2026-01-01T00:00:45Z"
+  operationState:
+    phase: Succeeded
+    startedAt: "2026-01-01T00:00:00Z"
+    finishedAt: "2026-01-01T00:00:30Z"
+    syncResult:
+      revision: 0123456789abcdef0123456789abcdef01234567

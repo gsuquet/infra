@@ -14,6 +14,9 @@ spec:
     name: in-cluster
 status:
   reconciledAt: "2026-01-01T00:01:00Z"
+  sync:
+    status: OutOfSync
+    revision: 0123456789abcdef0123456789abcdef01234567
   health:
     status: Degraded
     lastTransitionTime: "2026-01-01T00:00:45Z"

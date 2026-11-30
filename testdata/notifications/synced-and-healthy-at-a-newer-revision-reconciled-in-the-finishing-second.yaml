@@ -1,0 +1,28 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/gsuquet/gitops-platform.git
+    targetRevision: main
+    path: clusters/kind-fixture/cert-manager
+  destination:
+    name: in-cluster
+status:
+  reconciledAt: "2026-01-01T00:00:30Z"
+  sync:
+    status: Synced
+    revision: 89abcdef0123456789abcdef0123456789abcdef
+  health:
+    status: Healthy
+    lastTransitionTime: "2026-01-01T00:00:45Z"
+  operationState:
+    phase: Succeeded
+    startedAt: "2026-01-01T00:00:00Z"
+    finishedAt: "2026-01-01T00:00:30Z"
+    syncResult:
+      revision: 0123456789abcdef0123456789abcdef01234567
