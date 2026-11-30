@@ -44,11 +44,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Detect the checks the changed files need
+      - name: Detect the checks needed by the files the merge commit changes on its base
         id: detect
         env:
-          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
-        run: .mise/tasks/ci/changes --base "$PULL_REQUEST_BASE" | tee -a "$GITHUB_OUTPUT"
+          MERGE_COMMIT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: .mise/tasks/ci/changes --base "$MERGE_COMMIT_BASE" | tee -a "$GITHUB_OUTPUT"
 
   secrets:
     name: secrets
