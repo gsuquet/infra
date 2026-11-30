@@ -37,6 +37,7 @@ spec:
           if: {{ include "promotion.kargoExpression" (printf "'%s' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {})" $upstreamStage) | quote }}
           retry:
             timeout: 1h
+            errorThreshold: 5
           config:
             url: {{ $mainStatusesURL }}
             queryParams:

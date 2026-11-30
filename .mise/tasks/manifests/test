@@ -95,9 +95,12 @@ kargo_chart_settings() {
   done
   for configmap in kargo-api kargo-controller; do
     CONFIGMAP="$configmap" yq -N 'select(.kind == "ConfigMap" and .metadata.name == strenv(CONFIGMAP)) | .data | to_entries[]
-      | select(.key | test("^(ARGOCD_INTEGRATION_ENABLED|ROLLOUTS_INTEGRATION_ENABLED|GITCLIENT_SIGNING_KEY_PATH|GITHUB_PUSH_VERIFY_UNTRUSTED_COMMITS)$"))
+      | select(.key | test("^(ARGOCD_INTEGRATION_ENABLED|ROLLOUTS_INTEGRATION_ENABLED|GITCLIENT_NAME|GITCLIENT_EMAIL|GITCLIENT_SIGNING_KEY_TYPE|GITCLIENT_SIGNING_KEY_PATH|GITHUB_PUSH_VERIFY_UNTRUSTED_COMMITS)$"))
       | "ConfigMap " + strenv(CONFIGMAP) + ": " + .key + "=" + .value' "$rendered_kargo"/*.yaml | LC_ALL=C sort
   done
+  yq -N 'select(.kind == "Deployment" and .metadata.name == "kargo-controller") | .spec.template.spec.volumes[]
+    | select(.name == "git") | "Deployment kargo-controller: volume git from Secret " + .secret.secretName' \
+    "$rendered_kargo"/*.yaml
 }
 
 kargo_settings="$(kargo_chart_settings "$rendered/clusters/$host_cluster/$kargo_component")"
@@ -106,12 +109,16 @@ expected_kargo_settings="$(printf '%s\n' \
   'Deployment kargo-external-webhooks-server: rendered' \
   'ConfigMap kargo-api: ROLLOUTS_INTEGRATION_ENABLED=false' \
   'ConfigMap kargo-controller: ARGOCD_INTEGRATION_ENABLED=false' \
+  'ConfigMap kargo-controller: GITCLIENT_EMAIL=kargo@infra.gsuquet.com' \
+  'ConfigMap kargo-controller: GITCLIENT_NAME=Kargo' \
   'ConfigMap kargo-controller: GITCLIENT_SIGNING_KEY_PATH=/etc/kargo/git/signingKey' \
+  'ConfigMap kargo-controller: GITCLIENT_SIGNING_KEY_TYPE=gpg' \
   'ConfigMap kargo-controller: GITHUB_PUSH_VERIFY_UNTRUSTED_COMMITS=false' \
-  'ConfigMap kargo-controller: ROLLOUTS_INTEGRATION_ENABLED=false')"
+  'ConfigMap kargo-controller: ROLLOUTS_INTEGRATION_ENABLED=false' \
+  'Deployment kargo-controller: volume git from Secret kargo-git-signing-key')"
 if [ "$kargo_settings" != "$expected_kargo_settings" ]; then
   diff <(printf '%s\n' "$expected_kargo_settings") <(printf '%s\n' "$kargo_settings") >&2 || true
-  log_error "The kargo chart on $host_cluster must render without Dex, with the external webhooks server, without the Argo CD and Argo Rollouts integrations, and sign its own commits only (<: expected, >: rendered)"
+  log_error "The kargo chart on $host_cluster must render without Dex, with the external webhooks server, without the Argo CD and Argo Rollouts integrations, and sign its own commits as Kargo <kargo@infra.gsuquet.com> with the GPG key of kargo-git-signing-key only (<: expected, >: rendered)"
   exit 1
 fi
 log_info "The kargo chart on $host_cluster renders:"

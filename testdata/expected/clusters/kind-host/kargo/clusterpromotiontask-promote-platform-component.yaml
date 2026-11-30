@@ -64,7 +64,7 @@ spec:
       as: merge-pr
       if: ${{ success() && status('commit') == 'Succeeded' && vars.merge == 'auto' }}
       retry:
-        timeout: 24h
+        timeout: 2h
       config:
         repoURL: ${{ vars.gitopsPlatformRepoURL }}
         provider: github
@@ -72,6 +72,7 @@ spec:
         mergeMethod: squash
         deleteSourceBranch: true
         wait: true
+        pollInterval: 1m
     - uses: git-wait-for-pr
       as: wait-for-pr
       if: ${{ success() && status('commit') == 'Succeeded' && vars.merge == 'manual' }}
@@ -81,12 +82,14 @@ spec:
         repoURL: ${{ vars.gitopsPlatformRepoURL }}
         provider: github
         prNumber: ${{ task.outputs['open-pr'].pr.id }}
+        pollInterval: 2m
     - uses: http
       as: deployed-on-the-merge-commit
       if: ${{ success() && status('commit') == 'Succeeded' }}
       continueOnError: true
       retry:
         timeout: 15m
+        errorThreshold: 5
       config:
         url: >-
           ${{ vars.gitopsPlatformCommitsURL }}/${{ task.outputs['merge-pr']?.commit ?? task.outputs['wait-for-pr']?.commit }}/statuses
@@ -103,6 +106,7 @@ spec:
       if: ${{ success() && status('deployed-on-the-merge-commit') != 'Succeeded' }}
       retry:
         timeout: 1h
+        errorThreshold: 5
       config:
         url: ${{ vars.gitopsPlatformCommitsURL }}/${{ vars.gitopsPlatformBranch }}/statuses
         queryParams:

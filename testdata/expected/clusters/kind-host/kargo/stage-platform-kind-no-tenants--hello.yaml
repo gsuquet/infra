@@ -24,6 +24,7 @@ spec:
           if: "${{ 'kind-fixture--hello' in (freightStatus(ctx.targetFreight.name).currentlyIn ?? {}) }}"
           retry:
             timeout: 1h
+            errorThreshold: 5
           config:
             url: https://api.github.com/repos/gsuquet/gitops-platform/commits/main/statuses
             queryParams:
