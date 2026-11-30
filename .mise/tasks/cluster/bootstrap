@@ -57,32 +57,37 @@ else
   rendered="$work/gitops-platform/clusters/$cluster"
 fi
 
-cluster_file="$(cluster_file "$cluster")"
 argocd_components="argo-cd argo-cd-apps"
+components_to_apply=""
 
-enabled_in_the_cluster_file() {
-  COMPONENT="$1" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$cluster_file" > /dev/null 2>&1
+[ -d "$rendered/$ROOT_APPLICATION" ] || {
+  log_error "$ROOT_APPLICATION is not promoted to gitops-platform: run mise run promote $cluster $ROOT_APPLICATION, or merge its promotion"
+  exit 1
+}
+
+has_an_application_in_the_root() {
+  [ -n "$(COMPONENT="$1" yq -N 'select(.kind == "Application" and .metadata.name == strenv(COMPONENT)) | .metadata.name' "$rendered/$ROOT_APPLICATION"/*.yaml)" ]
 }
 
 for component in $crds_then_cni_then_argocd_then_root_application; do
   [ -z "$only" ] || [ "$component" = "$only" ] || continue
-  if ! enabled_in_the_cluster_file "$component"; then
-    case " $argocd_components " in
-      *" $component "*)
-        log_error "$component is not enabled in $cluster_file: the bootstrap hands the cluster over to it"
-        exit 1
-        ;;
-    esac
-    [ -z "$only" ] || {
-      log_error "--only $component: it is not enabled in $cluster_file"
-      exit 1
-    }
-    continue
-  fi
+  case " $argocd_components " in
+    *" $component "*) ;;
+    *)
+      if ! has_an_application_in_the_root "$component"; then
+        [ -z "$only" ] || {
+          log_error "--only $component: $ROOT_APPLICATION has no Application $component for $cluster"
+          exit 1
+        }
+        continue
+      fi
+      ;;
+  esac
   [ -d "$rendered/$component" ] || {
     log_error "$component is enabled but not promoted to gitops-platform: run mise run promote $cluster $component, or merge its promotion"
     exit 1
   }
+  components_to_apply+=" $component"
 done
 
 apply_as_argocd_or_fail_when_none_selected() {
@@ -138,9 +143,7 @@ apply_the_appprojects_then_the_root_application() {
   apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"
 }
 
-for component in $crds_then_cni_then_argocd_then_root_application; do
-  [ -z "$only" ] || [ "$component" = "$only" ] || continue
-  [ -d "$rendered/$component" ] || continue
+for component in $components_to_apply; do
   case "$component" in
     argo-cd)
       wait_for_cluster_dns
