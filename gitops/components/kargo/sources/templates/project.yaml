@@ -1,0 +1,35 @@
+{{- $project := .Values.promotion.project }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $project }}
+  labels:
+    kargo.akuity.io/project: "true"
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Project
+metadata:
+  name: {{ $project }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: {{ $project }}
+  namespace: {{ $project }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+{{- $autoPromotedStages := list }}
+{{- range $component, $pipeline := .Values.gitops.pipelines }}
+{{- range $stage := $pipeline.stages }}
+{{- if $stage.promote }}
+{{- $name := include "promotion.stageName" (dict "cluster" $stage.cluster "component" $component) }}
+{{- $autoPromotedStages = append $autoPromotedStages (dict "stageSelector" (dict "name" $name) "autoPromotionEnabled" true) }}
+{{- end }}
+{{- end }}
+{{- end }}
+spec:
+  promotionPolicies: {{- toYaml $autoPromotedStages | nindent 4 }}

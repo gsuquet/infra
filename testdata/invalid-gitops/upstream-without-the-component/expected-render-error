@@ -1,0 +1,1 @@
+stage 'kind-downstream' waits for 'kind-upstream', which does not enable the component 'greeter'

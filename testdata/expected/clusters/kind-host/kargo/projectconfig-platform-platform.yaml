@@ -1,0 +1,32 @@
+---
+# Source: kargo/templates/project.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: platform
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  promotionPolicies:
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-fixture--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-no-tenants--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-fixture--goodbye
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-fixture--hello
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-host--hello
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-fixture--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-no-tenants--tenants

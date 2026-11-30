@@ -1,0 +1,23 @@
+{{- $promotion := .Values.promotion }}
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ClusterPromotionTask
+metadata:
+  name: {{ $promotion.task }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  vars:
+    - name: cluster
+    - name: component
+    - name: merge
+    - name: deployedStatusContext
+    - name: deployedStatusCreator
+    - name: infraRepoURL
+      value: {{ include "promotion.repoURL" $promotion.infra.repository }}
+    - name: gitopsPlatformRepoURL
+      value: {{ include "promotion.repoURL" $promotion.gitopsPlatform.repository }}
+    - name: gitopsPlatformBranch
+      value: {{ $promotion.gitopsPlatform.branch }}
+    - name: gitopsPlatformCommitsURL
+      value: {{ include "promotion.commitsURL" $promotion.gitopsPlatform.repository }}
+  steps: {{- .Files.Get "files/promote-platform-component-steps.yaml" | trimPrefix "---\n" | nindent 4 }}

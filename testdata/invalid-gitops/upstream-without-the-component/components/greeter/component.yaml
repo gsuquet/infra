@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: greeter
+description: Component that only the downstream stage of its pipeline enables.
+namespace: greeter
+baseline: false
+targets:
+  - kind

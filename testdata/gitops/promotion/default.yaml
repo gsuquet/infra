@@ -7,3 +7,6 @@ stages:
     promote: true
   - cluster: kind-no-tenants
     promote: true
+  - cluster: kind-host
+    promote: false
+    merge: auto

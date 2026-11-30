@@ -1,0 +1,13 @@
+---
+apiVersion: v2
+name: kargo
+description: >-
+  Kargo without Dex nor the Argo CD and Argo Rollouts integrations, with its
+  external webhook server, and the promotion resources generated from
+  gitops.pipelines.
+type: application
+version: 0.1.0
+dependencies:
+  - name: kargo
+    version: 1.12.7
+    repository: oci://ghcr.io/akuity/kargo-charts
