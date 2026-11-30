@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: {{ .Release.Namespace }}
+data:
+  context: |
+    cluster: {{ .Values.gitops.cluster.name }}
+  service.github: |
+    appID: {{ required "githubApp.appID: the App ID of gsuquet-cluster-<cluster>, set in the cluster file" .Values.githubApp.appID | int64 }}
+    installationID: {{ required "githubApp.installationID: its installation on gsuquet/gitops-platform, set in the cluster file" .Values.githubApp.installationID | int64 }}
+    privateKey: $github-privateKey
+  subscriptions: |
+    - recipients:
+        - github
+      triggers:
+        - on-healthy-or-degraded
+{{- `
+  trigger.on-healthy-or-degraded: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.syncResult.revision
+      send:
+        - deployed-status
+    - when: app.status.operationState != nil and app.status.health.status == 'Degraded'
+      send:
+        - deployed-status
+  template.deployed-status: |
+    message: '{{.app.metadata.name}} is {{.app.status.health.status}} on {{.context.cluster}}'
+    github:
+      status:
+        state: '{{if eq .app.status.health.status "Healthy"}}success{{else}}failure{{end}}'
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+` }}

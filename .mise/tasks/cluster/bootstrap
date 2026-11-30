@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, its notifications Secret from the cluster's GitHub App key, then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
@@ -22,6 +22,7 @@ gitops_platform_url=https://github.com/gsuquet/gitops-platform.git
 gitops_platform_branch=main
 crds_then_cni_then_argocd_then_root_application="gateway-api cilium argo-cd argo-cd-apps"
 argocd_field_manager=argocd-controller
+github_app_private_key="$HOME/.config/infra/clusters/$cluster/github-app.pem"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG ROOT_APPLICATION
 
@@ -143,11 +144,25 @@ apply_the_appprojects_then_the_root_application() {
   apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"
 }
 
+create_the_notifications_secret_from_the_github_app_private_key() {
+  [ -f "$github_app_private_key" ] || {
+    log_warn "$github_app_private_key is missing: Argo CD posts no deployed/$cluster/<component> commit status"
+    return 0
+  }
+  log_info "argocd-notifications-secret from $github_app_private_key, outside Argo CD"
+  kubectl create secret generic argocd-notifications-secret \
+    --namespace "$ARGOCD_NAMESPACE" \
+    --from-file=github-privateKey="$github_app_private_key" \
+    --dry-run=client --output=yaml \
+    | kubectl apply --server-side --field-manager=cluster-bootstrap -f -
+}
+
 for component in $components_to_apply; do
   case "$component" in
     argo-cd)
       wait_for_cluster_dns
       apply_and_roll_out "$component"
+      create_the_notifications_secret_from_the_github_app_private_key
       ;;
     argo-cd-apps) apply_the_appprojects_then_the_root_application ;;
     *) apply_and_roll_out "$component" ;;

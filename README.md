@@ -14,7 +14,13 @@ k3s cluster until a Talos cluster from this repository replaces it.
   ready, Argo CD once, server-side as Argo CD's field manager (so a field later removed from Git leaves the
   cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them from gitops-platform and
   installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
-  as PreSync hooks in Argo CD.
+  as PreSync hooks in Argo CD. When `~/.config/infra/clusters/<cluster>/github-app.pem` exists, it also creates
+  `argocd-notifications-secret` from it, outside Argo CD, which never prunes it; without the key, Argo CD syncs
+  but posts no commit status.
+* **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` on the
+  gitops-platform commit an Application synced: `success` once per revision when it is Healthy, `failure` when it
+  degrades. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, allowed only to write commit
+  statuses on gitops-platform; its App and installation IDs go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
