@@ -31,9 +31,20 @@ data:
       oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
       send:
         - deployed-failure
+    - when: app.spec.project == 'platform' and app.status.sync != nil and app.status.sync.status == 'Synced' and app.status.health.status == 'Healthy' and (app.status.operationState == nil or (app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt)) and (app.status.operationState == nil or app.status.operationState.syncResult == nil or app.status.operationState.syncResult.revision != app.status.sync.revision)
+      oncePer: app.status.sync.revision + '/' + app.status.health.lastTransitionTime
+      send:
+        - deployed-success-on-synced-revision
   template.deployed-success: |
     message: '{{.app.metadata.name}} is Healthy on {{.context.cluster}}'
     github:
+      status:
+        state: success
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+  template.deployed-success-on-synced-revision: |
+    message: '{{.app.metadata.name}} is Healthy on {{.context.cluster}}'
+    github:
+      revisionPath: '{{.app.status.sync.revision}}'
       status:
         state: success
         label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'

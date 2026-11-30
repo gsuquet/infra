@@ -22,7 +22,11 @@ k3s cluster until a Talos cluster from this repository replaces it.
   finished and Argo CD has reconciled it since, so a status can come up to one reconcile late:
   * `success` when the sync Succeeded and the Application is Healthy, once per sync and health change;
   * `failure` when the sync Succeeded and the Application is Degraded, once per revision and health change;
-  * `failure` when the sync Failed or Errored, once per sync.
+  * `failure` when the sync Failed or Errored, once per sync;
+  * `success` on `sync.revision` instead when the Application is Synced and Healthy at a revision its last sync
+    did not run on, once per revision and health change. Argo CD runs no sync when a commit leaves the rendered
+    manifests unchanged, such as a promotion that changes only `source`, so this also posts on every later
+    gitops-platform commit that leaves the component unchanged. Failures stay on `syncResult.revision`.
 
   Progressing, Missing, Unknown and Suspended post nothing. The root Application, labelled
   `infra.gsuquet.com/root-application: "true"` by argo-cd-apps, posts nothing: the default subscription selects
@@ -122,8 +126,8 @@ AppProject unchanged. It also renders each root of `testdata/invalid-gitops/` th
 file and fails unless the render fails with that message; `schemas:check` does the same with
 `expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
 ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
-notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on two
-of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
+notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on
+three of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
 not evaluate `oncePer` nor the subscription selector, so how often a status is posted is not tested, and the root
 exclusion is checked instead on the render: in every fixture cluster, only the root Application carries the label
 the selector excludes. `--update` rewrites both expected folders.

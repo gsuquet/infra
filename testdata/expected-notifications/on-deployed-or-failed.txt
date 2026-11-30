@@ -1,10 +1,16 @@
-degraded-while-syncing: false false false
-error-and-healthy: false false true
-failed-and-degraded: false false true
-failed-and-healthy: false false true
-failed-without-sync-result: false false false
-outside-the-platform-project: false false false
-reconciled-in-the-finishing-second: false false false
-succeeded-and-healthy: true false false
-succeeded-before-the-last-reconcile: false false false
-succeeded-then-degraded: false true false
+degraded-while-syncing: false false false false
+error-and-healthy: false false true false
+failed-and-degraded: false false true false
+failed-and-healthy: false false true false
+failed-without-sync-result: false false false true
+out-of-sync-and-healthy-at-a-newer-revision: true false false false
+outside-the-platform-project: false false false false
+reconciled-in-the-finishing-second: false false false false
+succeeded-and-healthy: true false false false
+succeeded-before-the-last-reconcile: false false false false
+succeeded-then-degraded: false true false false
+synced-and-healthy-at-a-newer-revision-reconciled-in-the-finishing-second: false false false false
+synced-and-healthy-at-a-newer-revision-while-a-sync-runs: false false false false
+synced-and-healthy-at-a-newer-revision: true false false true
+synced-and-healthy-without-any-sync: false false false true
+synced-and-progressing-at-a-newer-revision: false false false false
