@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "cluster": {
+      "maxLength": 18,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "stage": {
+      "additionalProperties": false,
+      "dependentRequired": {
+        "soak": [
+          "after"
+        ]
+      },
+      "properties": {
+        "after": {
+          "description": "Upstream stages, by cluster name. The stage is promoted to an infra commit once every upstream has posted deployed/<upstream>/<component> success for it and kept it for at least the soak time (Kargo: requestedFreight sources.stages with availabilityStrategy All; Kargo's default is OneOf).",
+          "items": {
+            "$ref": "#/$defs/cluster"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "cluster": {
+          "$ref": "#/$defs/cluster",
+          "description": "Cluster of the stage, gitops/clusters/<cluster>/cluster.yaml. schemas:check fails if it does not exist."
+        },
+        "merge": {
+          "default": "manual",
+          "description": "How the promotion pull request on gitops-platform merges: auto enables GitHub auto-merge (squash) once its required checks pass, manual leaves the merge to a person.",
+          "enum": [
+            "auto",
+            "manual"
+          ]
+        },
+        "promote": {
+          "description": "Whether a new infra commit starts a promotion of the stage (Kargo: auto-promotion). mise run promote promotes on request either way.",
+          "type": "boolean"
+        },
+        "soak": {
+          "default": "0s",
+          "description": "How long every upstream must have kept the commit deployed, in one continuous stay, before the stage is promoted, as hours, minutes and seconds, for example 1h30m (Kargo: requiredSoakTime).",
+          "pattern": "^([0-9]+[hms])+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cluster",
+        "promote"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/gsuquet/infra/schemas/promotion.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "gitops/promotion/default.yaml, or gitops/promotion/<component>.yaml for a component that follows its own pipeline: the stages through which mise run promote, and later Kargo, promote an infra commit of a component to the clusters.",
+  "properties": {
+    "apiVersion": {
+      "const": "infra.gsuquet.com/v1alpha1",
+      "description": "Version of this schema."
+    },
+    "kind": {
+      "const": "PromotionPipeline"
+    },
+    "stages": {
+      "description": "One stage per cluster. schemas:check fails if two stages name the same cluster, if after names a cluster that is not a stage of the file, or if stages wait on each other in a cycle.",
+      "items": {
+        "$ref": "#/$defs/stage"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "stages"
+  ],
+  "title": "GitOps promotion pipeline",
+  "type": "object"
+}

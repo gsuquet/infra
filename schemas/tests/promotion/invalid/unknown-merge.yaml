@@ -1,0 +1,7 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: PromotionPipeline
+stages:
+  - cluster: kind-dev
+    promote: true
+    merge: always

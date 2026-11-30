@@ -1,0 +1,13 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: PromotionPipeline
+stages:
+  - cluster: kind-dev
+    promote: true
+    merge: auto
+  - cluster: talos-home
+    after:
+      - kind-dev
+    soak: 1h30m
+    promote: false
+    merge: manual

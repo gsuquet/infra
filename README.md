@@ -87,9 +87,11 @@ modules/                   every Terraform child module
 clusters/<name>/           one Terraform root per cluster
 gitops/components/<name>/  component catalog: component.yaml, sources/ (Helm chart and default values)
 gitops/clusters/<name>/    cluster.yaml
+gitops/promotion/          promotion pipelines: default.yaml and <component>.yaml
 gitops/tenants/            one file per tenant
-testdata/                  GitOps fixture, its expected render in testdata/expected/, and invalid roots in
-                           testdata/invalid-gitops/ that schemas:check or manifests:render must reject
+testdata/                  GitOps fixture, its expected render in testdata/expected/, invalid roots in
+                           testdata/invalid-gitops/ that schemas:check or manifests:render must reject, and the
+                           promotion fixture in testdata/promotion/
 ```
 
 ## Usage
@@ -138,8 +140,32 @@ because the self-hosted Renovate runner allows no `postUpgradeCommands`.
 
 `mise run promote <cluster> <component> [--to <commit>] [--dry-run]` opens a
 [gitops-platform](https://github.com/gsuquet/gitops-platform) pull request that sets
-`clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip); `--dry-run` prints
-the branch, the commit and the file, and pushes nothing.
+`clusters/<cluster>/<component>/source` to an infra commit of `origin/main` (default: its tip), following the
+promotion pipeline of the component on infra `origin/main`: `gitops/promotion/<component>.yaml`, or else
+`gitops/promotion/default.yaml`. Each stage of a pipeline names a cluster, its upstream stages (`after`), a `soak`
+duration, `promote` (whether a new commit starts a promotion, for Kargo) and `merge` (`auto` or `manual`, default
+`manual`), in Kargo's vocabulary. `promote` refuses a stage until each upstream has reported the commit deployed for
+the soak, and names the upstreams it waits for. Like Kargo's soak, it scores each stay of the commit in the
+upstream: a stay is a run of gitops-platform `main` commits where `clusters/<upstream>/<component>/source` holds the
+promoted commit, from the promotion merge to the commit that next changes that file (open while none does), so it
+covers the later commits Argo CD synced. Within a stay, only `deployed/<upstream>/<component>` statuses created by
+`gsuquet-cluster-<upstream>[bot]` count, ordered by time then ID; the stay is kept from its first success after its
+last failure until the source changed, or now. The upstream passes when its longest stay reaches the soak, even if
+the source has moved on since. Two rules are stricter than Kargo: the soak counts from the first success, not from the
+promotion, and while the source still holds the commit, the open stay must have a status and its latest must be a
+success, so a degraded or not yet reporting upstream blocks. A promotion that changes no manifest waits until
+[#88](https://github.com/gsuquet/infra/issues/88) posts a status for it. "Now" is the local clock. With `merge: auto`,
+it enables GitHub auto-merge (squash) on the pull request; with `manual`, a person merges. It refuses a promotion
+commit without a signature, and after the push, one whose signature GitHub does not verify (three tries; an API
+failure is reported apart from `verified: false` and its reason), naming the pushed branch to delete.
+`--dry-run` prints the branch, the commit, the file, the stage with the status evidence of each upstream, the soak
+and the merge mode, and pushes nothing. It checks once and never waits: run it again once the soak has passed.
+`schemas:check` validates the pipelines and fails on an unknown cluster or component, an `after` that is not a stage of the file, a duplicate stage, a
+cycle, a missing `default.yaml`, an enabled component whose pipeline has no stage for the cluster, or a stage whose
+cluster or upstream does not enable the component; `schemas:test` checks that it does on copies of
+`testdata/promotion/gitops`. `promote:test` runs `promote` on that fixture, in local infra and gitops-platform
+repositories, with `GH` pointing at a gh stub that serves fixture statuses and records `gh pr create` and
+`gh pr merge`, and a throwaway SSH signing key.
 
 `mise run cluster:up <name>` creates a cluster from `clusters/<name>/` and bootstraps it once; `cluster:down <name>`
 destroys it. `cluster:bootstrap --force [--only <component>] <name>` re-applies the bootstrap files, or one

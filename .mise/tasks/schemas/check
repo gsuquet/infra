@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component and tenant file, and that schemas:check rejects each case of testdata/invalid-gitops/ with its expected error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, and that schemas:check rejects each case of testdata/invalid-gitops/ with its expected error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require jsonschema yq
+require jq jsonschema yq
 
 kind_local_path_provisioner_namespace=local-path-storage
 invalid_gitops_roots=testdata/invalid-gitops
@@ -39,7 +39,7 @@ check_the_schemas() {
 run_the_schema_tests() {
   local schema output
   log_info "Running the schema tests"
-  for schema in cluster component tenant; do
+  for schema in cluster component promotion tenant; do
     if [ -d "schemas/tests/$schema/valid" ]; then
       validate "$schema" "schemas/tests/$schema/valid" || true
     fi
@@ -146,6 +146,93 @@ check_cluster() {
   done < <(yq '.tenants[]' "$file")
 }
 
+stages_in_or_after_a_cycle() {
+  yq -o=json '[.stages[] | {"cluster": .cluster, "after": (.after // [])}]' "$1" | jq -r '
+    def blocked:
+      (map(.cluster)) as $left
+      | map(select(any(.after[]; . as $upstream | $left | index($upstream))))
+      | if length == ($left | length) then . else blocked end;
+    blocked | map(.cluster) | join(", ")'
+}
+
+cluster_enables() {
+  [ -f "$1" ] && COMPONENT="$2" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$1" > /dev/null 2>&1
+}
+
+pipeline_of() {
+  local root="$1" component="$2"
+  if [ -f "$root/promotion/$component.yaml" ]; then
+    printf '%s\n' "$root/promotion/$component.yaml"
+  else
+    printf '%s\n' "$root/promotion/default.yaml"
+  fi
+}
+
+check_pipeline() {
+  local root="$1" file="$2" name cluster upstream blocked
+  validate promotion "$file" || return 0
+  name="$(basename "$file" .yaml)"
+  if [ "$name" != default ] && [ ! -f "$root/components/$name/component.yaml" ]; then
+    fail "$file: '$name' is neither default nor a catalog component ($root/components/$name/component.yaml)"
+  fi
+
+  while IFS= read -r cluster; do
+    if [ -n "$cluster" ]; then
+      fail "$file: cluster '$cluster' has more than one stage"
+    fi
+  done < <(yq '[.stages[].cluster] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "$file")
+
+  while IFS= read -r cluster; do
+    if [ ! -f "$root/clusters/$cluster/cluster.yaml" ]; then
+      fail "$file: stage '$cluster' names an unknown cluster ($root/clusters/$cluster/cluster.yaml is missing)"
+    elif [ "$name" != default ]; then
+      cluster_enables "$root/clusters/$cluster/cluster.yaml" "$name" \
+        || fail "$file: stage '$cluster' does not enable the component '$name' in its cluster.yaml"
+    fi
+  done < <(yq '.stages[].cluster' "$file")
+
+  while IFS= read -r upstream; do
+    [ -n "$upstream" ] || continue
+    CLUSTER="$upstream" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$file" > /dev/null 2>&1 \
+      || fail "$file: after names '$upstream', which is not a stage of this file"
+  done < <(yq '[.stages[].after // [] | .[]] | unique | .[]' "$file")
+
+  blocked="$(stages_in_or_after_a_cycle "$file")"
+  [ -z "$blocked" ] || fail "$file: the stages $blocked wait on a cycle of after, so none can be promoted"
+}
+
+check_the_stages_of_the_enabled_components() {
+  local root="$1" file="$2" cluster component pipeline upstream
+  cluster="$(yq '.name' "$file")"
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    pipeline="$(pipeline_of "$root" "$component")"
+    [ -f "$pipeline" ] || continue
+    if ! CLUSTER="$cluster" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$pipeline" > /dev/null 2>&1; then
+      fail "$file: component '$component' is enabled, but $pipeline has no stage for '$cluster'"
+      continue
+    fi
+    while IFS= read -r upstream; do
+      [ -n "$upstream" ] || continue
+      cluster_enables "$root/clusters/$upstream/cluster.yaml" "$component" \
+        || fail "$pipeline: stage '$cluster' waits for '$upstream', which does not enable the component '$component'"
+    done < <(CLUSTER="$cluster" yq '.stages[] | select(.cluster == strenv(CLUSTER)) | .after // [] | .[]' "$pipeline")
+  done < <(yq '.components[].name' "$file")
+}
+
+check_pipelines() {
+  local root="$1" file
+  [ -f "$root/promotion/default.yaml" ] \
+    || fail "$root/promotion/default.yaml is missing: every component without its own pipeline follows it"
+  for file in "$root"/promotion/*.yaml; do
+    [ -f "$file" ] || continue
+    check_pipeline "$root" "$file"
+  done
+  while IFS= read -r file; do
+    check_the_stages_of_the_enabled_components "$root" "$file"
+  done < <(cluster_files "$root")
+}
+
 check_gitops_root() {
   local root="$1"
   log_info "Checking $root"
@@ -154,6 +241,7 @@ check_gitops_root() {
   while IFS= read -r file; do
     check_cluster "$root" "$file"
   done < <(cluster_files "$root")
+  check_pipelines "$root"
 }
 
 check_that_each_invalid_gitops_root_is_rejected() {

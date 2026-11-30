@@ -54,7 +54,7 @@ changed_terraform_paths_or_none_for_all() {
   fi
 }
 
-needs_check gitops '^(gitops/|testdata/|schemas/|\.mise/tasks/(manifests|schemas|vendor|_lib)/)'
+needs_check gitops '^(gitops/|testdata/|schemas/|\.mise/tasks/(manifests|promote|schemas|vendor|_lib)/)'
 needs_check json_toml '\.(json|toml)$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$'
 needs_check shell '^(\.mise/tasks/|\.editorconfig$)'

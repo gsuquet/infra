@@ -6,6 +6,6 @@ metadata:
   name: hello
   namespace: hello
 data:
-  cluster: "kind-fixture-without-tenants"
+  cluster: "kind-no-tenants"
   target: "kind"
   tenants: ""

@@ -8,7 +8,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
-  description: Platform components of the cluster kind-fixture-without-tenants.
+  description: Platform components of the cluster kind-no-tenants.
   sourceRepos:
     - https://github.com/gsuquet/gitops-platform.git
   destinations:

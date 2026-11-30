@@ -3,21 +3,19 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: argo-cd-apps
+  name: tenants
   namespace: argocd
-  labels:
-    infra.gsuquet.com/root-application: "true"
   annotations:
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   project: platform
   source:
     repoURL: https://github.com/gsuquet/gitops-platform.git
     targetRevision: main
-    path: clusters/kind-fixture-without-tenants/argo-cd-apps
+    path: clusters/kind-no-tenants/tenants
   destination:
     name: in-cluster
-    namespace: argocd
+    namespace: default
   syncPolicy:
     automated:
       prune: true
