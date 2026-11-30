@@ -1,0 +1,14 @@
+---
+# Source: tenants/templates/resourcequotas.yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: project
+  namespace: team-a-web
+spec:
+  hard:
+    limits.cpu: "2"
+    limits.memory: 2Gi
+    pods: "20"
+    requests.cpu: "1"
+    requests.memory: 1Gi

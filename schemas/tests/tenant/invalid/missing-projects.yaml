@@ -1,0 +1,5 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: team-a
+description: Example tenant.

@@ -49,11 +49,11 @@ run_the_schema_tests() {
   done
 }
 
-catalog_namespaces() {
+catalog_names_and_namespaces() {
   local file
   for file in "$1"/*/component.yaml; do
     [ -f "$file" ] || continue
-    yq '.namespace' "$file"
+    yq '.name, .namespace' "$file"
   done
 }
 
@@ -74,8 +74,8 @@ check_catalog() {
 }
 
 check_tenants() {
-  local root="$1" platform_namespaces file name namespace
-  platform_namespaces="$(catalog_namespaces "$root/components")"
+  local root="$1" catalog_names file name namespace project_namespaces_seen=""
+  catalog_names="$(catalog_names_and_namespaces "$root/components")"
   for file in "$root"/tenants/*.yaml; do
     [ -f "$file" ] || continue
     validate tenant "$file" || continue
@@ -83,14 +83,16 @@ check_tenants() {
     [ "$name" = "$(basename "$file" .yaml)" ] || fail "$file: name '$name' must be the file name '$(basename "$file" .yaml)'"
     while IFS= read -r namespace; do
       case "$namespace" in
-        kube-*) fail "$file: namespace '$namespace' is reserved by Kubernetes (kube-*)" ;;
-        "$name" | "$name"-*) ;;
-        *) fail "$file: namespace '$namespace' must be '$name' or start with '$name-'" ;;
+        kube-*) fail "$file: project namespace '$namespace' is reserved by Kubernetes (kube-*)" ;;
       esac
-      if grep -qxF -- "$namespace" <<< "$platform_namespaces"; then
-        fail "$file: namespace '$namespace' is the namespace of a catalog component"
+      if grep -qxF -- "$namespace" <<< "$catalog_names"; then
+        fail "$file: project namespace '$namespace' is the name or namespace of a catalog component"
       fi
-    done < <(yq '.namespaces[]' "$file")
+      if grep -qxF -- "$namespace" <<< "$project_namespaces_seen"; then
+        fail "$file: project namespace '$namespace' is also the namespace of a project of another tenant"
+      fi
+      project_namespaces_seen+="$namespace"$'\n'
+    done < <(yq '.name + "-" + .projects[].name' "$file")
   done
 }
 

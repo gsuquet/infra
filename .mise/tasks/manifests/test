@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, then compare it with testdata/expected/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace testdata/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -19,14 +19,19 @@ expected=testdata/expected
 
 cluster=kind-fixture
 applications_component=argo-cd-apps
+catalog_components_added_to_every_fixture_cluster="tenants $applications_component"
 render_log="$work/render.log"
 override_warning="Prune or Delete of these CRDs overridden to false:"
 crd_with_its_own_prune_and_delete=greetings.example.com
 crd_without_sync_options=farewells.example.com
 
 cp -R testdata "$work/testdata"
-cp -R "gitops/components/$applications_component" "$fixture/components/$applications_component"
-COMPONENT="$applications_component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$fixture/clusters/$cluster/cluster.yaml"
+for component in $catalog_components_added_to_every_fixture_cluster; do
+  cp -R "gitops/components/$component" "$fixture/components/$component"
+  while IFS= read -r cluster_file; do
+    COMPONENT="$component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$cluster_file"
+  done < <(cluster_files "$fixture")
+done
 
 if ! mise run manifests:render --source "$fixture" --commit "$commit_in_the_expected_source_files" --out "$rendered" 2> "$render_log"; then
   cat "$render_log" >&2
@@ -45,7 +50,7 @@ fi
 
 rendered_without_the_applications="$work/rendered-without-applications"
 cp -R "$rendered" "$rendered_without_the_applications"
-rm -rf "${rendered_without_the_applications:?}/clusters/$cluster/$applications_component"
+rm -rf "${rendered_without_the_applications:?}"/clusters/*/"$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
 if [ "${usage_update:-false}" = "true" ]; then

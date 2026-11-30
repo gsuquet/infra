@@ -1,31 +1,8 @@
 {
-  "$defs": {
-    "quantity": {
-      "description": "A Kubernetes quantity, for example 500m, 2 or 1Gi.",
-      "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$",
-      "type": "string"
-    },
-    "resources": {
-      "additionalProperties": false,
-      "properties": {
-        "cpu": {
-          "$ref": "#/$defs/quantity"
-        },
-        "memory": {
-          "$ref": "#/$defs/quantity"
-        }
-      },
-      "required": [
-        "cpu",
-        "memory"
-      ],
-      "type": "object"
-    }
-  },
   "$id": "https://github.com/gsuquet/infra/schemas/tenant.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/tenants/<tenant>.yaml: a tenant that clusters can onboard. A cluster lists the tenant in cluster.yaml; the tenant component renders its namespaces, AppProject, ResourceQuota, LimitRange and Application.",
+  "description": "gitops/tenants/<tenant>.yaml: a tenant that clusters can onboard, matching an OpenChoreo Namespace. A cluster lists the tenant in cluster.yaml; the tenants component renders one namespace <tenant>-<project> per project, and argo-cd-apps the tenant's AppProject and one Application per project.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
@@ -39,25 +16,8 @@
     "kind": {
       "const": "Tenant"
     },
-    "limits": {
-      "additionalProperties": false,
-      "description": "LimitRange of each namespace of the tenant: the container defaults.",
-      "properties": {
-        "default": {
-          "$ref": "#/$defs/resources"
-        },
-        "defaultRequest": {
-          "$ref": "#/$defs/resources"
-        }
-      },
-      "required": [
-        "defaultRequest",
-        "default"
-      ],
-      "type": "object"
-    },
     "name": {
-      "description": "Tenant name. Must be equal to the file name. It is also the AppProject name and the folder tenants/<tenant>/ in the gitops repo. The platform AppProject names are reserved.",
+      "description": "Tenant name. Must be equal to the file name. It is also the AppProject name and the folder clusters/<cluster>/<tenant>/ in gitops-tenants. The platform AppProject names are reserved.",
       "maxLength": 30,
       "not": {
         "enum": [
@@ -68,38 +28,26 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
     },
-    "namespaces": {
-      "description": "Namespaces of the tenant, the only destinations of its AppProject. schemas:check fails if a namespace is not the tenant name or does not start with <tenant>-, starts with kube-, or is the namespace of a catalog component.",
+    "projects": {
+      "description": "Projects of the tenant, each matching an OpenChoreo Project. Each one gets the namespace <tenant>-<project>, the only destination of its Application, which syncs clusters/<cluster>/<tenant>/<project>/ from gitops-tenants. schemas:check fails if a namespace starts with kube-, is the name or namespace of a catalog component, or is the namespace of another project.",
       "items": {
-        "maxLength": 63,
-        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-        "type": "string"
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Project name.",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
       },
       "minItems": 1,
       "type": "array",
       "uniqueItems": true
-    },
-    "quota": {
-      "additionalProperties": false,
-      "description": "ResourceQuota of each namespace of the tenant.",
-      "properties": {
-        "limits": {
-          "$ref": "#/$defs/resources"
-        },
-        "pods": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "requests": {
-          "$ref": "#/$defs/resources"
-        }
-      },
-      "required": [
-        "requests",
-        "limits",
-        "pods"
-      ],
-      "type": "object"
     }
   },
   "required": [
@@ -107,9 +55,7 @@
     "kind",
     "name",
     "description",
-    "namespaces",
-    "quota",
-    "limits"
+    "projects"
   ],
   "title": "GitOps tenant",
   "type": "object"

@@ -4,8 +4,9 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: argo-cd-apps
 description: >-
-  The Argo CD AppProjects and one Application per enabled component, itself
-  included as the root Application.
+  The Argo CD AppProjects, one Application per enabled component, itself
+  included as the root Application, and one AppProject per onboarded tenant
+  with one Application per project from gitops-tenants.
 namespace: argocd
 baseline: true
 targets:

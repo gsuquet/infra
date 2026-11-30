@@ -20,17 +20,26 @@ k3s cluster until a Talos cluster from this repository replaces it.
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
   upstream is left behind and keeps its Application OutOfSync; delete it by hand once no custom resource of its
   kind remains. A component's `syncWave` (default 1) orders its Application: cilium and cert-manager (wave 2)
-  start after the wave-1 Applications are Healthy. The root Application takes the highest wave, so its own health
-  never gates the sync of a later wave.
+  start after the wave-1 Applications are Healthy, and tenants (wave 3) after the components whose CRDs it uses.
+  Tenant Applications and the root Application take the wave after the highest component wave: tenants sync
+  after the platform, and the root's own health never gates the sync of a later wave.
 * **Catalog**: components in `gitops/components/`, enabled per cluster in `cluster.yaml`. A component's default
   values live in `sources/values.yaml`; `cluster.yaml` overrides them, and `manifests:render` sets
   `gitops.cluster` and `gitops.tenants` last. Baseline:
   `gateway-api` (not GKE, which owns its CRDs), `cilium` (not GKE), `argo-cd`, `argo-cd-apps`, `cert-manager`,
-  `external-secrets`.
+  `external-secrets`, `tenants`.
 * **Networking**: Cilium with kube-proxy replacement (GKE: Dataplane V2), Gateway API with one CRD owner,
   public exposure through Cloudflare Tunnel, cluster-wide default-deny network policy.
-* **Tenants**: application code in its own repositories, rendered tenant manifests in `gsuquet/gitops`,
-  promoted by Kargo with git-only steps, onboarded from `gitops/tenants/`.
+* **Tenants**: application code in its own repositories, rendered tenant manifests in
+  [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), promoted by Kargo with git-only steps,
+  onboarded from `gitops/tenants/`. A tenant is an OpenChoreo Namespace and declares `projects:`, each an
+  OpenChoreo Project. A cluster lists the tenants it onboards in `cluster.yaml`. Per project, the `tenants`
+  component renders the namespace `<tenant>-<project>`, labelled default-deny and Pod Security `restricted`, with
+  a ResourceQuota and a LimitRange (defaults in its `sources/values.yaml`) and, once the cluster enables
+  `external-secrets`, the SecretStore `secrets`. `argo-cd-apps` renders one AppProject per tenant, limited to
+  gitops-tenants and the tenant's project namespaces, without cluster-scoped resources, quotas or limit ranges,
+  and one Application per project syncing `clusters/<cluster>/<tenant>/<project>/` from gitops-tenants `main`.
+  Removing a project leaves its namespace and content behind (`Prune=false,Delete=false`): delete them by hand.
 * **Secrets**: External Secrets Operator with a store named `secrets` in every namespace; the backend is still open.
 
 ## Layout
@@ -69,8 +78,8 @@ checks whose files did not change. `terraform plan` stays local.
 kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster and the GitOps tree;
 `--component` (with `--cluster`) renders and replaces only `<out>/clusters/<cluster>/<component>/`. The source must
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
-needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
-CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
+needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, checks
+the CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
 `testdata/expected/` (`--update` rewrites them).
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as

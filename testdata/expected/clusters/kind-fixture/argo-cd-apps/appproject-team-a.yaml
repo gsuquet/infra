@@ -1,0 +1,25 @@
+---
+# Source: argo-cd-apps/templates/appprojects-tenants.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: team-a
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: "Test fixture tenant."
+  sourceRepos:
+    - https://github.com/gsuquet/gitops-tenants.git
+  destinations:
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: team-a-web
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: team-a-jobs
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange

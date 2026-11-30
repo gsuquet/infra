@@ -1,0 +1,25 @@
+{{- range $tenant, $spec := .Values.gitops.tenants }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $tenant }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: {{ $spec.description | quote }}
+  sourceRepos:
+    - {{ $.Values.tenantsRepoURL }}
+  destinations:
+    {{- range $spec.projects }}
+    - name: in-cluster
+      server: https://kubernetes.default.svc
+      namespace: {{ printf "%s-%s" $tenant .name }}
+    {{- end }}
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+{{- end }}

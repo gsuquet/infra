@@ -1,0 +1,21 @@
+---
+resourceQuotaSpec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+    pods: "20"
+limitRangeSpec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 256Mi
+secretStoreSpec:
+  provider:
+    fake:
+      data: []

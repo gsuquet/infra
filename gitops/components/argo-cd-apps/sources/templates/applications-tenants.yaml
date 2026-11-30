@@ -1,0 +1,39 @@
+{{- $cluster := .Values.gitops.cluster }}
+{{- $tenantApplicationWave := include "argo-cd-apps.waveAfterTheComponents" . }}
+{{- range $tenant, $spec := .Values.gitops.tenants }}
+{{- range $project := $spec.projects }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ printf "%s-%s" $tenant $project.name }}
+  namespace: {{ $.Release.Namespace }}
+  {{- if $.Values.cascadeDelete }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  {{- end }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $tenantApplicationWave | quote }}
+spec:
+  project: {{ $tenant }}
+  source:
+    repoURL: {{ $.Values.tenantsRepoURL }}
+    targetRevision: {{ $.Values.tenantsTargetRevision }}
+    path: {{ printf "clusters/%s/%s/%s" $cluster.name $tenant $project.name }}
+  destination:
+    name: in-cluster
+    namespace: {{ printf "%s-%s" $tenant $project.name }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+{{- end }}
+{{- end }}

@@ -1,0 +1,6 @@
+---
+apiVersion: v2
+name: external-secrets
+description: Test fixture chart with the SecretStore CRD of External Secrets.
+type: application
+version: 0.1.0

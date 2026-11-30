@@ -2,7 +2,8 @@
 apiVersion: v2
 name: argo-cd-apps
 description: >-
-  Argo CD AppProjects and Applications of the cluster's components, apart from
-  argo-cd so that syncing them never re-syncs Argo CD and its PreSync hook.
+  Argo CD AppProjects and Applications of the cluster's components and tenant
+  projects, apart from argo-cd so that syncing them never re-syncs Argo CD and
+  its PreSync hook.
 type: application
 version: 0.1.0

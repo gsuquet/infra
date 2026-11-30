@@ -13,5 +13,6 @@ components:
       hello:
         replicas: 2
   - name: goodbye
+  - name: external-secrets
 tenants:
   - team-a

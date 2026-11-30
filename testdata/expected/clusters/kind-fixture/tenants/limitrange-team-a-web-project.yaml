@@ -1,0 +1,16 @@
+---
+# Source: tenants/templates/limitranges.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: project
+  namespace: team-a-web
+spec:
+  limits:
+    - default:
+        cpu: 200m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      type: Container

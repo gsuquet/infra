@@ -17,4 +17,6 @@ components:
   - name: argo-cd
   - name: argo-cd-apps
   - name: cert-manager
-tenants: []
+  - name: tenants
+tenants:
+  - example
