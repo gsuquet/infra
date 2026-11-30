@@ -14,7 +14,26 @@ k3s cluster until a Talos cluster from this repository replaces it.
   ready, Argo CD once, server-side as Argo CD's field manager (so a field later removed from Git leaves the
   cluster too), with the root Application of `argo-cd-apps`. Argo CD adopts them from gitops-platform and
   installs everything else. Helm hooks, such as the argocd-redis secret Job, run once there as plain objects, then
-  as PreSync hooks in Argo CD.
+  as PreSync hooks in Argo CD. When `~/.config/infra/clusters/<cluster>/github-app.pem` exists, it also creates
+  `argocd-notifications-secret` from it, outside Argo CD, which never prunes it; without the key, Argo CD syncs
+  but posts no commit status.
+* **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` on the
+  gitops-platform commit (`syncResult.revision`) of each Application of the `platform` project, once its sync has
+  finished and Argo CD has reconciled it since, so a status can come up to one reconcile late:
+  * `success` when the sync Succeeded and the Application is Healthy, once per sync and health change;
+  * `failure` when the sync Succeeded and the Application is Degraded, once per revision and health change;
+  * `failure` when the sync Failed or Errored, once per sync.
+
+  Progressing, Missing, Unknown and Suspended post nothing. The root Application, labelled
+  `infra.gsuquet.com/root-application: "true"` by argo-cd-apps, posts nothing: the default subscription selects
+  `infra.gsuquet.com/root-application!=true`, since the root mirrors its children's health on a long-lived
+  revision. GitHub refuses more than 1000 statuses per commit and context. A send that fails, a refused one
+  included, is never retried under the same key: a success or a failed-sync failure is posted again at the next
+  sync or health change, a Degraded failure at the next health change or revision. A perpetual self-heal drift
+  loop posts one success per self-heal sync: with the v3.6.3 backoff (2s, factor 3, capped at 300s), about 288 a
+  day, which reaches the cap on that commit and context in about 3.5 days. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
+  gitops-platform with `commit statuses: write` and the mandatory `metadata: read`; its numeric App ID and
+  installation ID go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
   stores no rendered output. The render puts every CRD in wave -1 and marks it `Prune=false,Delete=false`: Argo
   CD never deletes a CRD, so the custom resources of its kind survive an Application deletion. A CRD removed
@@ -88,9 +107,15 @@ kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster 
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps and tenants, checks
 the CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/` (`--update` rewrites them). It also renders each root of `testdata/invalid-gitops/` that has an
-`expected-render-error` file and fails unless the render fails with that message; `schemas:check` does the same
-with `expected-schemas-check-error`.
+`testdata/expected/`. It also renders each root of `testdata/invalid-gitops/` that has an `expected-render-error`
+file and fails unless the render fails with that message; `schemas:check` does the same with
+`expected-schemas-check-error`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
+ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
+notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on two
+of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
+not evaluate `oncePer` nor the subscription selector, so how often a status is posted is not tested, and the root
+exclusion is checked instead on the render: in every fixture cluster, only the root Application carries the label
+the selector excludes. `--update` rewrites both expected folders.
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,

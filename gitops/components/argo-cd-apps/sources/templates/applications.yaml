@@ -7,6 +7,10 @@ kind: Application
 metadata:
   name: {{ $component.name }}
   namespace: {{ $.Release.Namespace }}
+  {{- if eq $component.name $.Release.Name }}
+  labels:
+    infra.gsuquet.com/root-application: "true"
+  {{- end }}
   {{- if $.Values.cascadeDelete }}
   finalizers:
     - resources-finalizer.argocd.argoproj.io

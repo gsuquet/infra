@@ -5,6 +5,8 @@ kind: Application
 metadata:
   name: argo-cd-apps
   namespace: argocd
+  labels:
+    infra.gsuquet.com/root-application: "true"
   annotations:
     argocd.argoproj.io/sync-wave: "4"
 spec:

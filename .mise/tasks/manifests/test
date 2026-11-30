@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, then check that each render case of testdata/invalid-gitops/ fails with its expected error"
+#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it with testdata/expected/, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace testdata/expected/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace testdata/expected/ and testdata/expected-notifications/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require diff grep yq
+require argocd diff grep helm kubectl openssl yq
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -59,10 +59,136 @@ cp -R "$rendered" "$rendered_without_the_applications"
 rm -rf "${rendered_without_the_applications:?}"/clusters/*/"$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
+notifications_fixtures=testdata/notifications
+expected_notifications=testdata/expected-notifications
+rendered_notifications="$work/notifications"
+notifications_chart="$work/argocd-notifications-cm-chart"
+notifications_trigger=on-deployed-or-failed
+argocd_sources=gitops/components/argo-cd/sources
+fixture_app_id=1234567
+fixture_installation_id=76543210
+client_id=Iv23liZZlMpMMLnBxa0z
+
+mkdir -p "$notifications_chart/templates" "$rendered_notifications"
+printf 'apiVersion: v2\nname: argo-cd\nversion: 0.0.0\n' > "$notifications_chart/Chart.yaml"
+cp "$argocd_sources/values.yaml" "$argocd_sources/values.schema.json" "$notifications_chart/"
+cp "$argocd_sources/templates/argocd-notifications-cm.yaml" "$notifications_chart/templates/"
+
+render_the_notifications_cm_with_values() {
+  local values="$work/notifications-values.yaml"
+  printf 'gitops:\n  cluster:\n    name: %s\n%s\n' "$cluster" "$1" > "$values"
+  helm template argo-cd "$notifications_chart" --namespace argocd --values "$values"
+}
+
+notifications_cm_rejects_with() {
+  local reason="$1" expected_error="$2" values="$3" error
+  if render_the_notifications_cm_with_values "$values" > /dev/null 2> "$work/notifications-cm.log"; then
+    log_error "argocd-notifications-cm rendered with $reason"
+    exit 1
+  fi
+  error="$(grep -F -- "$expected_error" "$work/notifications-cm.log" || true)"
+  if [ -z "$error" ]; then
+    cat "$work/notifications-cm.log" >&2
+    log_error "argocd-notifications-cm failed with $reason, but not on: $expected_error"
+    exit 1
+  fi
+  log_info "argocd-notifications-cm rejects $reason: $error"
+}
+
+notifications_cm_rejects_with "a client ID as appID" "'/githubApp/appID': got string, want integer" \
+  "$(printf 'githubApp:\n  appID: %s\n  installationID: %s' "$client_id" "$fixture_installation_id")"
+notifications_cm_rejects_with "appID 0" "'/githubApp/appID': minimum: got 0, want 1" \
+  "$(printf 'githubApp:\n  appID: 0\n  installationID: %s' "$fixture_installation_id")"
+notifications_cm_rejects_with "no appID" "githubApp.appID: the numeric App ID" \
+  "$(printf 'githubApp:\n  installationID: %s' "$fixture_installation_id")"
+notifications_cm_rejects_with "no installationID" "githubApp.installationID: the numeric ID" \
+  "$(printf 'githubApp:\n  appID: %s' "$fixture_app_id")"
+notifications_cm_rejects_with "githubApp: null" "githubApp.appID: the numeric App ID" "githubApp: null"
+
+notifications_cm="$rendered_notifications/argocd-notifications-cm.yaml"
+render_the_notifications_cm_with_values \
+  "$(printf 'githubApp:\n  appID: %s\n  installationID: %s' "$fixture_app_id" "$fixture_installation_id")" \
+  > "$notifications_cm"
+
+offline_kubeconfig="$work/offline-kubeconfig"
+cat > "$offline_kubeconfig" << 'EOF'
+apiVersion: v1
+kind: Config
+clusters:
+  - name: offline
+    cluster:
+      server: https://127.0.0.1:1
+contexts:
+  - name: offline
+    context:
+      cluster: offline
+      user: offline
+      namespace: argocd
+current-context: offline
+users:
+  - name: offline
+    user:
+      token: offline
+EOF
+throwaway_private_key="$work/github-app.pem"
+notifications_secret="$work/argocd-notifications-secret.yaml"
+openssl genrsa -out "$throwaway_private_key" 2048 2> /dev/null
+kubectl create secret generic argocd-notifications-secret --namespace argocd \
+  --from-file=github-privateKey="$throwaway_private_key" --dry-run=client --output=yaml \
+  --kubeconfig "$offline_kubeconfig" > "$notifications_secret"
+
+argocd_notifications_offline() {
+  argocd admin notifications "$@" --config-map "$notifications_cm" --secret "$notifications_secret" \
+    --kubeconfig "$offline_kubeconfig" 2> "$work/argocd-notifications.log"
+}
+
+results_of_each_condition() {
+  local application="$1" output results
+  output="$(argocd_notifications_offline trigger run "$notifications_trigger" "$application")"
+  results="$(awk 'NR > 1 { printf "%s%s", sep, $NF; sep = " " }' <<< "$output")"
+  if ! [[ "$results" =~ ^(true|false)( (true|false))*$ ]] || grep -qF 'failed to execute' "$work/argocd-notifications.log"; then
+    printf '%s\n' "$output" >&2
+    cat "$work/argocd-notifications.log" >&2
+    log_error "argocd admin notifications trigger run could not evaluate every condition for $application"
+    exit 1
+  fi
+  printf '%s\n' "$results"
+}
+
+for application in "$notifications_fixtures"/*.yaml; do
+  results="$(results_of_each_condition "$application")"
+  printf '%s: %s\n' "$(basename "$application" .yaml)" "$results"
+done > "$rendered_notifications/$notifications_trigger.txt"
+log_info "$notifications_trigger, one result per condition (success when Healthy, failure when Degraded, failure when the sync failed):"
+cat "$rendered_notifications/$notifications_trigger.txt" >&2
+
+root_application_label=infra.gsuquet.com/root-application
+for rendered_applications in "$rendered"/clusters/*/"$applications_component"; do
+  labelled_applications="$(LABEL="$root_application_label" yq -N \
+    'select(.kind == "Application" and .metadata.labels[strenv(LABEL)] == "true") | .metadata.name' \
+    "$rendered_applications"/*.yaml)"
+  if [ "$labelled_applications" != "$applications_component" ]; then
+    log_error "$rendered_applications: only the root Application $applications_component must carry $root_application_label=true, not: ${labelled_applications//$'\n'/, }"
+    exit 1
+  fi
+done
+subscription_selector="$(yq '.data.subscriptions' "$notifications_cm" | yq '.[0].selector')"
+if [ "$subscription_selector" != "$root_application_label!=true" ]; then
+  log_error "The default subscription of argocd-notifications-cm selects '$subscription_selector', not $root_application_label!=true"
+  exit 1
+fi
+log_info "In every fixture cluster, only the root Application carries $root_application_label=true, and the default subscription selects $subscription_selector"
+
+argocd_notifications_offline template notify deployed-success "$notifications_fixtures/succeeded-and-healthy.yaml" \
+  --recipient console:test > "$rendered_notifications/deployed-success.yaml"
+argocd_notifications_offline template notify deployed-failure "$notifications_fixtures/failed-and-healthy.yaml" \
+  --recipient console:test > "$rendered_notifications/deployed-failure.yaml"
+
 if [ "${usage_update:-false}" = "true" ]; then
-  rm -rf "$expected"
+  rm -rf "$expected" "$expected_notifications"
   cp -R "$rendered" "$expected"
-  log_info "$expected replaced with the render of the fixture"
+  cp -R "$rendered_notifications" "$expected_notifications"
+  log_info "$expected and $expected_notifications replaced with the render of the fixtures"
   exit 0
 fi
 
@@ -71,6 +197,12 @@ if ! diff -r "$expected" "$rendered"; then
   exit 1
 fi
 log_info "The render of the fixture matches $expected"
+
+if ! diff -r "$expected_notifications" "$rendered_notifications"; then
+  log_error "argocd-notifications-cm or its triggers differ from $expected_notifications (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
+  exit 1
+fi
+log_info "argocd-notifications-cm, its trigger results and its templates match $expected_notifications"
 
 component=hello
 sibling_left_alone="$rendered/clusters/$cluster/another-component/kept.yaml"

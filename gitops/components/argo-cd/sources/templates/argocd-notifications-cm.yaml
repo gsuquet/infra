@@ -1,0 +1,48 @@
+{{- $githubApp := .Values.githubApp | default dict }}
+{{- $platformComponent := "app.spec.project == 'platform'" }}
+{{- $finishedAndReconciledSince := "app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: {{ .Release.Namespace }}
+data:
+  context: |
+    cluster: {{ .Values.gitops.cluster.name }}
+  service.github: |
+    appID: {{ required "githubApp.appID: the numeric App ID of gsuquet-cluster-<cluster>, not the client ID, set in the cluster file" $githubApp.appID | int64 }}
+    installationID: {{ required "githubApp.installationID: the numeric ID of its installation on gsuquet/gitops-platform, set in the cluster file" $githubApp.installationID | int64 }}
+    privateKey: $github-privateKey
+  subscriptions: |
+    - recipients:
+        - github
+      triggers:
+        - on-deployed-or-failed
+      selector: infra.gsuquet.com/root-application!=true
+  trigger.on-deployed-or-failed: |
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt + '/' + app.status.health.lastTransitionTime
+      send:
+        - deployed-success
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
+      send:
+        - deployed-failure
+    - when: {{ $platformComponent }} and {{ $finishedAndReconciledSince }} and app.status.operationState.phase in ['Failed', 'Error']
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
+      send:
+        - deployed-failure
+{{- `
+  template.deployed-success: |
+    message: '{{.app.metadata.name}} is Healthy on {{.context.cluster}}'
+    github:
+      status:
+        state: success
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+  template.deployed-failure: |
+    message: '{{.app.metadata.name}} on {{.context.cluster}}: sync {{.app.status.operationState.phase}}, {{.app.status.health.status}}'
+    github:
+      status:
+        state: failure
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+` }}
