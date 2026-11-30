@@ -6,6 +6,7 @@ ignore: |
   /testdata/charts/*/templates/
   /rendered/
   /testdata/expected/
+  /testdata/expected-notifications/
   /.mise/locks/
 rules:
   comments:

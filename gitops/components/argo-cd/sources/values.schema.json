@@ -12,7 +12,14 @@
           "type": "integer"
         }
       },
-      "type": "object"
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "rootApplication": {
+      "minLength": 1,
+      "type": "string"
     }
   },
   "type": "object"

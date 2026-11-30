@@ -18,9 +18,16 @@ k3s cluster until a Talos cluster from this repository replaces it.
   `argocd-notifications-secret` from it, outside Argo CD, which never prunes it; without the key, Argo CD syncs
   but posts no commit status.
 * **Deployed statuses**: Argo CD notifications post the commit status `deployed/<cluster>/<component>` on the
-  gitops-platform commit a platform Application synced: `success` when it becomes Healthy, `failure` when it
-  becomes Degraded, once per revision and health change. A failed send is not retried until the next health
-  change or revision. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
+  gitops-platform commit (`syncResult.revision`) of each Application of the `platform` project, once its sync has
+  finished and Argo CD has reconciled it since, so a status can come up to one reconcile late:
+  * `success` when the sync Succeeded and the Application is Healthy, once per revision and health change;
+  * `failure` when the sync Succeeded and the Application is Degraded, once per revision and health change;
+  * `failure` when the sync Failed or Errored, once per sync.
+
+  Progressing, Missing, Unknown and Suspended post nothing. The root Application (`rootApplication` of the argo-cd
+  values) posts nothing: it mirrors its children's health on a long-lived revision, and GitHub refuses more than
+  1000 statuses per commit and context. A send that fails, a refused one included, is not retried until the next
+  health change or sync. Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, installed only on
   gitops-platform with `commit statuses: write` and the mandatory `metadata: read`; its numeric App ID and
   installation ID go in `githubApp` of the cluster's argo-cd values.
 * **GitOps**: one vanilla, self-managed Argo CD per cluster, applying rendered manifests with sync waves. `infra`
@@ -79,9 +86,11 @@ kubeconform. `--out`, `--cluster` and `--source` change the folder, the cluster 
 be a clean git checkout, since `source` names its commit; an extracted tree, such as `git archive` of a commit,
 needs `--commit <sha>`. `manifests:test` renders `testdata/gitops` with the catalog's argo-cd-apps, checks the
 CRD Prune/Delete override warnings, validates the render without the Applications, then compares it with
-`testdata/expected/`. It also renders the argo-cd `argocd-notifications-cm` alone, compares it with
-`testdata/expected/argocd-notifications-cm.yaml` and checks that a client ID, or a missing App or installation
-ID, fails (`--update` rewrites the expected files).
+`testdata/expected/`. It also renders the argo-cd `argocd-notifications-cm` alone, checks that a client
+ID, an App ID of 0, a missing App or installation ID, or `githubApp: null` fails, then runs `argocd admin
+notifications trigger run` offline on each Application of `testdata/notifications/` and `template notify` on two
+of them, and compares the ConfigMap and the results with `testdata/expected-notifications/`. `trigger run` does
+not evaluate `oncePer`, so how often a status is posted is not tested. `--update` rewrites both expected folders.
 
 The `gateway-api` component vendors the standard channel of the Gateway API release that mise pins as
 `github:kubernetes-sigs/gateway-api`: `mise run vendor:gateway-api` replaces the chart's `crds/` and `templates/`,

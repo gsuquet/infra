@@ -1,3 +1,6 @@
+{{- $githubApp := .Values.githubApp | default dict }}
+{{- $synced := printf "app.spec.project == 'platform' and app.metadata.name != '%s' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" .Values.rootApplication }}
+{{- $perRevisionAndHealthChange := "app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -7,28 +10,38 @@ data:
   context: |
     cluster: {{ .Values.gitops.cluster.name }}
   service.github: |
-    appID: {{ required "githubApp.appID: the numeric App ID of gsuquet-cluster-<cluster>, not the client ID, set in the cluster file" .Values.githubApp.appID | int64 }}
-    installationID: {{ required "githubApp.installationID: the numeric ID of its installation on gsuquet/gitops-platform, set in the cluster file" .Values.githubApp.installationID | int64 }}
+    appID: {{ required "githubApp.appID: the numeric App ID of gsuquet-cluster-<cluster>, not the client ID, set in the cluster file" $githubApp.appID | int64 }}
+    installationID: {{ required "githubApp.installationID: the numeric ID of its installation on gsuquet/gitops-platform, set in the cluster file" $githubApp.installationID | int64 }}
     privateKey: $github-privateKey
   subscriptions: |
     - recipients:
         - github
       triggers:
-        - on-healthy-or-degraded
+        - on-deployed-or-failed
+  trigger.on-deployed-or-failed: |
+    - when: {{ $synced }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+      oncePer: {{ $perRevisionAndHealthChange }}
+      send:
+        - deployed-success
+    - when: {{ $synced }} and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+      oncePer: {{ $perRevisionAndHealthChange }}
+      send:
+        - deployed-failure
+    - when: {{ $synced }} and app.status.operationState.phase in ['Failed', 'Error']
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
+      send:
+        - deployed-failure
 {{- `
-  trigger.on-healthy-or-degraded: |
-    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
-      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
-      send:
-        - deployed-status
-    - when: app.spec.project == 'platform' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.health.status == 'Degraded'
-      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
-      send:
-        - deployed-status
-  template.deployed-status: |
-    message: '{{.app.metadata.name}} is {{.app.status.health.status}} on {{.context.cluster}}'
+  template.deployed-success: |
+    message: '{{.app.metadata.name}} is Healthy on {{.context.cluster}}'
     github:
       status:
-        state: '{{if eq .app.status.health.status "Healthy"}}success{{else}}failure{{end}}'
+        state: success
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+  template.deployed-failure: |
+    message: '{{.app.metadata.name}} on {{.context.cluster}}: sync {{.app.status.operationState.phase}}, {{.app.status.health.status}}'
+    github:
+      status:
+        state: failure
         label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
 ` }}

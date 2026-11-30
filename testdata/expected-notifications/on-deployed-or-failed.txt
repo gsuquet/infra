@@ -1,0 +1,7 @@
+degraded-while-syncing: false false false
+failed-and-healthy: false false true
+outside-the-platform-project: false false false
+root-application: false false false
+succeeded-and-healthy: true false false
+succeeded-before-the-last-reconcile: false false false
+succeeded-then-degraded: false true false

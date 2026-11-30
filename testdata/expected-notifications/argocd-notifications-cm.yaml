@@ -1,0 +1,44 @@
+---
+# Source: argo-cd/templates/argocd-notifications-cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+data:
+  context: |
+    cluster: kind-fixture
+  service.github: |
+    appID: 1234567
+    installationID: 76543210
+    privateKey: $github-privateKey
+  subscriptions: |
+    - recipients:
+        - github
+      triggers:
+        - on-deployed-or-failed
+  trigger.on-deployed-or-failed: |
+    - when: app.spec.project == 'platform' and app.metadata.name != 'argo-cd-apps' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
+      send:
+        - deployed-success
+    - when: app.spec.project == 'platform' and app.metadata.name != 'argo-cd-apps' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Degraded'
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.health.lastTransitionTime
+      send:
+        - deployed-failure
+    - when: app.spec.project == 'platform' and app.metadata.name != 'argo-cd-apps' and app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt and app.status.operationState.phase in ['Failed', 'Error']
+      oncePer: app.status.operationState.syncResult.revision + '/' + app.status.operationState.finishedAt
+      send:
+        - deployed-failure
+  template.deployed-success: |
+    message: '{{.app.metadata.name}} is Healthy on {{.context.cluster}}'
+    github:
+      status:
+        state: success
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
+  template.deployed-failure: |
+    message: '{{.app.metadata.name}} on {{.context.cluster}}: sync {{.app.status.operationState.phase}}, {{.app.status.health.status}}'
+    github:
+      status:
+        state: failure
+        label: 'deployed/{{.context.cluster}}/{{.app.metadata.name}}'
