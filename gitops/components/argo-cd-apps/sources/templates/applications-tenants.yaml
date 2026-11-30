@@ -20,7 +20,8 @@ spec:
     repoURL: {{ $.Values.tenantsRepoURL }}
     targetRevision: {{ $.Values.tenantsTargetRevision }}
     path: {{ printf "clusters/%s/%s/%s" $cluster.name $tenant $project.name }}
-    directory: {}
+    directory:
+      include: "*.yaml"
   destination:
     name: in-cluster
     namespace: {{ printf "%s-%s" $tenant $project.name }}

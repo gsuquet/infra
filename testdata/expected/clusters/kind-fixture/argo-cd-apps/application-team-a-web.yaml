@@ -13,7 +13,8 @@ spec:
     repoURL: https://github.com/gsuquet/gitops-tenants.git
     targetRevision: main
     path: clusters/kind-fixture/team-a/web
-    directory: {}
+    directory:
+      include: "*.yaml"
   destination:
     name: in-cluster
     namespace: team-a-web

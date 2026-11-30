@@ -42,7 +42,8 @@ k3s cluster until a Talos cluster from this repository replaces it.
   namespace of a catalog component, or the namespace of another tenant's project. `argo-cd-apps` renders one
   AppProject per tenant, limited to gitops-tenants and the tenant's project namespaces, without cluster-scoped
   resources, ResourceQuotas, LimitRanges, Roles or RoleBindings, and one Application per project syncing the plain
-  manifests of `clusters/<cluster>/<tenant>/<project>/` from gitops-tenants `main`. Removing a project or a tenant
+  `*.yaml` manifests of `clusters/<cluster>/<tenant>/<project>/` from gitops-tenants `main` (Argo CD drops an
+  empty `directory`, so the `include` pattern keeps the source a plain directory). Removing a project or a tenant
   deletes its Application, which leaves the synced objects in place (`cascadeDelete` is false), and keeps its
   namespace, ResourceQuota and LimitRange (`Prune=false,Delete=false`): delete the namespace by hand.
 * **Secrets**: no secret store yet. External Secrets Operator with a store named `secrets` in every project
