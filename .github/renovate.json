@@ -18,7 +18,7 @@
       "packageNameTemplate": "https://github.com/yannh/kubernetes-json-schema"
     }
   ],
-  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: no CI is a required status check yet.",
+  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: a person merges each PR once the required checks pass.",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver",
