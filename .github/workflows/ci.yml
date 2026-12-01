@@ -31,6 +31,7 @@ jobs:
     outputs:
       gitops: ${{ steps.detect.outputs.gitops }}
       json_toml: ${{ steps.detect.outputs.json_toml }}
+      lock: ${{ steps.detect.outputs.lock }}
       renovate: ${{ steps.detect.outputs.renovate }}
       shell: ${{ steps.detect.outputs.shell }}
       terraform: ${{ steps.detect.outputs.terraform }}
@@ -312,6 +313,31 @@ jobs:
 
       - name: Check the JSON and TOML files
         run: mise run lint:json-toml
+
+  lock:
+    name: lock
+    needs: changes
+    if: needs.changes.outputs.lock == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise without tools
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install: false
+
+      - name: Check that mise lock leaves .mise/mise.lock and .mise/locks/ unchanged
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise run lint:lock
 
   renovate:
     name: renovate

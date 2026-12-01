@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+#MISE description="Check that .mise/mise.lock and its sidecars in .mise/locks/ are up to date with .mise/config.toml: run mise lock for the platforms already locked and fail if it changes them"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require git mise
+
+lock_files=(.mise/mise.lock .mise/locks)
+
+changes_to_the_lock_files() {
+  git status --porcelain --untracked-files=all -- "${lock_files[@]}"
+}
+
+locked_platforms() {
+  sed -nE 's/^\[tools\..*\."platforms\.([a-z0-9-]+)"\]$/\1/p' .mise/mise.lock | LC_ALL=C sort -u | paste -sd, -
+}
+
+if [ -n "$(changes_to_the_lock_files)" ]; then
+  log_error "${lock_files[*]} have uncommitted changes: commit or stash them first"
+  exit 1
+fi
+
+platforms="$(locked_platforms)"
+if [ -z "$platforms" ]; then
+  log_error ".mise/mise.lock locks no platform"
+  exit 1
+fi
+
+log_info "Running mise lock for $platforms"
+mise lock --quiet --platform "$platforms"
+
+changes="$(changes_to_the_lock_files)"
+if [ -n "$changes" ]; then
+  git --no-pager diff -- "${lock_files[@]}" >&2
+  printf '%s\n' "$changes" >&2
+  log_error "mise lock changed the files above: .mise/mise.lock is out of date with .mise/config.toml. Commit what mise lock wrote."
+  exit 1
+fi
+log_info ".mise/mise.lock is up to date with .mise/config.toml"

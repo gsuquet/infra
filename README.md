@@ -170,6 +170,7 @@ mise run manifests:test
 mise run promote:test
 mise run cluster:test
 mise run vendor:test
+mise run lint:lock
 ```
 
 `mise run manifests:test --update` rewrites the expected render in `testdata/` after an intended change.
