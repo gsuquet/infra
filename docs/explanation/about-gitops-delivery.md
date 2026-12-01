@@ -1,0 +1,72 @@
+# About GitOps delivery
+
+A change to the catalog of infra reaches a cluster only through gitops-platform: infra holds the source, and
+gitops-platform holds what each cluster's Argo CD applies. Knowing the path explains why a merge to infra deploys
+nothing, and why the bootstrap is the only time infra writes to a cluster.
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant Op as Operator
+    participant Infra as infra
+    participant Platform as gitops-platform
+    participant Argo as Argo CD
+    Op->>Infra: merge a catalog change
+    Op->>Platform: mise run promote opens a PR
+    Platform->>Platform: bot renders the source commit
+    Op->>Platform: squash merge once provenance passes
+    Argo->>Platform: sync clusters/<cluster>/<component>/
+    Argo->>Platform: post deployed status
+```
+
+A merge to infra changes no cluster until a promotion moves a `source` file in gitops-platform.
+
+**Catalog.** A component is a Helm chart in `gitops/components/<component>/sources/`, with its default values in
+`sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A cluster enables components in
+`gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets `gitops.cluster`,
+`gitops.tenants` and `gitops.pipelines` last, so a cluster file cannot change them, and fails when two components of
+a cluster render the same Namespace. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs and
+runs Dataplane V2.
+
+**Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
+names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
+
+**Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
+`cilium`, `cert-manager` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
+tenant Applications and the root Application take the wave after the highest component wave.
+
+**Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
+gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium,
+and Argo CD once CoreDNS is ready, then the AppProjects and the root Application. It also creates
+`argocd-notifications-secret` from the cluster's GitHub App key, outside Argo CD. Argo CD adopts the rest from
+gitops-platform and installs every other component. For a kind cluster, `cluster:up` passes `--allow-unmerged`, which
+renders this checkout instead of reading `main`.
+
+## Why it works this way
+
+**Rendered manifests.** Storing the render in gitops-platform makes the reviewed diff the exact set of objects
+applied, and lets a cluster pin each component to its own infra commit. infra stores no rendered output, so it
+never drifts from its own source; the `provenance` check of gitops-platform proves that each folder is the render
+of its `source` commit.
+
+**Bootstrap as Argo CD's field manager.** Argo CD adopts the bootstrapped objects without a diff, and a field later
+removed from Git leaves the cluster too. Helm hooks, such as the `argocd-redis` secret Job, run once as plain
+objects at bootstrap, then as PreSync hooks under Argo CD.
+
+**CRDs are never deleted.** Deleting a CRD deletes every custom resource of its kind, so deleting an Application
+must not take its CRDs with it. The cost: a CRD removed upstream stays on the cluster and keeps its Application
+OutOfSync until someone deletes it by hand.
+
+**The root takes the last wave.** The root Application mirrors the health of its children. In an earlier wave, its
+own health would gate the waves after it.
+
+**The notifications Secret stays outside Argo CD.** The private key is never written to Git, and Argo CD never prunes
+an object it does not own.
+
+## Related
+
+* [About deployed statuses](about-deployed-statuses.md): what Argo CD reports after a sync.
+* [About promotion](about-promotion.md): which commit a `source` file may hold.
+* [gitops-platform README](https://github.com/gsuquet/gitops-platform#run-gitops-platform): the render workflow and
+  the `provenance` check.
