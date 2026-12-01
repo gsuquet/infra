@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, and that schemas:check rejects each case of testdata/invalid-gitops/ with its expected error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects each case of testdata/invalid-gitops/ with its expected error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -233,6 +233,53 @@ check_pipelines() {
   done < <(cluster_files "$root")
 }
 
+terraform_cluster_roots_of() {
+  case "$1" in
+    gitops) printf 'clusters\n' ;;
+    *) printf '%s/terraform/clusters\n' "$1" ;;
+  esac
+}
+
+cluster_kind_node_images_of() {
+  local file="$1" parser=hcl
+  case "$file" in
+    *.tf.json) parser=json ;;
+  esac
+  yq -p "$parser" -o yaml '.module // {} | to_entries | .[]
+    | select((.value.source // "") | test("(^|/)modules/cluster-kind$"))
+    | "node_image=" + ((.value.node_image // "") | tostring)' "$file"
+}
+
+check_the_kind_node_images() {
+  local root="$1" cluster_root cluster_file file output line image kubernetes_version
+  local kind_node_image='^kindest/node:v([0-9]+\.[0-9]+\.[0-9]+)(@sha256:[0-9a-f]{64})?$'
+  for cluster_root in "$(terraform_cluster_roots_of "$root")"/*/; do
+    [ -d "$cluster_root" ] || continue
+    cluster_file="$root/clusters/$(basename "$cluster_root")/cluster.yaml"
+    for file in "$cluster_root"*.tf "$cluster_root"*.tf.json; do
+      [ -f "$file" ] || continue
+      if ! output="$(cluster_kind_node_images_of "$file" 2>&1)"; then
+        printf '%s\n' "$output" >&2
+        fail "$file: yq cannot read it to find the node_image of a cluster-kind module"
+        continue
+      fi
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        image="${line#node_image=}"
+        if ! [[ "$image" =~ $kind_node_image ]]; then
+          fail "$file: the cluster-kind node_image '$image' is not a kindest/node:v<x.y.z> literal, so it cannot be checked against $cluster_file"
+        elif [ ! -f "$cluster_file" ]; then
+          fail "$file: the cluster-kind root has no $cluster_file"
+        else
+          kubernetes_version="$(yq '.kubernetesVersion' "$cluster_file")"
+          [ "${BASH_REMATCH[1]}" = "$kubernetes_version" ] \
+            || fail "$file: node_image $image runs Kubernetes ${BASH_REMATCH[1]}, but $cluster_file has kubernetesVersion: $kubernetes_version"
+        fi
+      done <<< "$output"
+    done
+  done
+}
+
 check_gitops_root() {
   local root="$1"
   log_info "Checking $root"
@@ -242,6 +289,7 @@ check_gitops_root() {
     check_cluster "$root" "$file"
   done < <(cluster_files "$root")
   check_pipelines "$root"
+  check_the_kind_node_images "$root"
 }
 
 check_that_each_invalid_gitops_root_is_rejected() {

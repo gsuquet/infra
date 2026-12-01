@@ -87,7 +87,8 @@ mise run manifests:render --cluster loc-kind-01
    and its private key in `~/.config/infra/clusters/<cluster>/github-app.pem`. Without the key, Argo CD syncs but
    posts no deployed status.
 
-3. Check the files against their schemas:
+3. Check the files against their schemas, and the `kindest/node` image of each kind cluster root against the
+   `kubernetesVersion` of its `cluster.yaml`:
 
     ```sh
     mise run schemas:check

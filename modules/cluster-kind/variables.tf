@@ -16,7 +16,7 @@ variable "kubeconfig_path" {
 }
 
 variable "node_image" {
-  description = "kindest/node image; null keeps the default of the provider's kind version. Must match kubernetesVersion of cluster.yaml"
+  description = "kindest/node:v<x.y.z> image; null keeps the default of the provider's kind version. A cluster root sets it to v + kubernetesVersion of its cluster.yaml, which schemas:check enforces"
   type        = string
   default     = null
 }
