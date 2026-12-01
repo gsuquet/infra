@@ -2,6 +2,7 @@
 
 ROOT_APPLICATION="argo-cd-apps"
 ARGOCD_NAMESPACE="argocd"
+terraform_command="${TERRAFORM:-terraform}"
 
 cluster_root() {
   local dir="clusters/$1"
@@ -24,7 +25,7 @@ cluster_file() {
 cluster_kubeconfig() {
   local root path
   root="$(cluster_root "$1")"
-  path="$(terraform -chdir="$root" output -raw kubeconfig_path 2> /dev/null)" || {
+  path="$("$terraform_command" -chdir="$root" output -raw kubeconfig_path 2> /dev/null)" || {
     log_error "$root has no kubeconfig_path output: create the cluster first (mise run cluster:up $1)"
     exit 1
   }

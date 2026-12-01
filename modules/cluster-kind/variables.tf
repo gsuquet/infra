@@ -10,7 +10,7 @@ variable "name" {
 }
 
 variable "kubeconfig_path" {
-  description = "File the kubeconfig of the cluster is written to, kept out of ~/.kube/config"
+  description = "File the kubeconfig of the cluster is written to; Terraform never writes ~/.kube/config, cluster:kubeconfig merges this file into it"
   type        = string
   nullable    = false
 }

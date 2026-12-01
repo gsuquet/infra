@@ -1,0 +1,55 @@
+---
+apiVersion: v1
+kind: Config
+current-context: other
+clusters:
+  - name: other
+    cluster:
+      server: https://other.example.com
+      certificate-authority: certs/other-ca.crt
+  - name: kind-alive
+    cluster:
+      server: https://127.0.0.1:42000
+      certificate-authority-data: YWxpdmUtY2x1c3Rlci1hdXRob3JpdHk=
+  - name: kind-gone
+    cluster:
+      server: https://127.0.0.1:41000
+      certificate-authority-data: Z29uZS1jbHVzdGVyLWF1dGhvcml0eQ==
+  - name: kind-remote
+    cluster:
+      server: https://remote.example.com:6443
+contexts:
+  - name: other
+    context:
+      cluster: other
+      user: other
+      namespace: team
+  - name: kind-alive
+    context:
+      cluster: kind-alive
+      user: kind-alive
+  - name: kind-gone
+    context:
+      cluster: kind-gone
+      user: kind-gone
+  - name: kind-remote
+    context:
+      cluster: kind-remote
+      user: kind-remote
+users:
+  - name: other
+    user:
+      exec:
+        apiVersion: client.authentication.k8s.io/v1
+        command: other-credential-helper
+  - name: kind-alive
+    user:
+      client-certificate-data: YWxpdmUtY2xpZW50LWNlcnRpZmljYXRl
+      client-key-data: a2V5Mg==
+  - name: kind-gone
+    user:
+      client-certificate-data: Z29uZS1jbGllbnQtY2VydGlmaWNhdGU=
+      client-key-data: a2V5MQ==
+  - name: kind-remote
+    user:
+      token: remote-token

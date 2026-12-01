@@ -119,6 +119,10 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     mise run cluster:down loc-kind-01
     ```
 
+    `cluster:up` adds the cluster to your kubeconfig (the first file of `KUBECONFIG`, else `~/.kube/config`) as the
+    context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-loc-kind-01`
+    or kubectx. `cluster:down` removes it.
+
 3. Promote a merged commit to a cluster. `promote` opens a gitops-platform pull request that changes one `source`
    file, once the upstream stages have kept the commit deployed for their soak; `--dry-run` pushes nothing.
 
@@ -142,6 +146,8 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 
 | Issue | Solution |
 |---|---|
+| `cluster:kubeconfig` refuses a `kind-<cluster>` entry | It points elsewhere than a local kind endpoint: rename it, or pass `--force`. |
+| The kubeconfig lists deleted kind clusters | `mise run cluster:kubeconfig --prune` removes and prints the `kind-*` entries that `kind get clusters` no longer lists; the previous file stays in `<file>.bak`. |
 | A Gateway API bump from Renovate fails CI | Run `mise run vendor:gateway-api` on its branch and push: the Renovate runner runs no post-upgrade command. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `github-app.pem` existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |
@@ -162,6 +168,7 @@ mise run schemas:check
 mise run schemas:test
 mise run manifests:test
 mise run promote:test
+mise run cluster:test
 mise run vendor:test
 ```
 
