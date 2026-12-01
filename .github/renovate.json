@@ -18,7 +18,7 @@
       "packageNameTemplate": "https://github.com/yannh/kubernetes-json-schema"
     }
   ],
-  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Nothing merges itself: a person merges each PR once the required checks pass.",
+  "description": "Renovate config for the infra repo. Every dependency is pinned exactly (mise tools with their lock files, GitHub Actions by commit SHA with a version comment). Only patch and minor dev tools updates merge themselves once the required checks pass; a person merges every other PR.",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver",
@@ -60,7 +60,7 @@
       ]
     },
     {
-      "description": "Dev tools (mise tools, GitHub Actions): one weekly PR. TODO: automerge once CI is a required status check",
+      "description": "Dev tools (mise tools, GitHub Actions): one weekly PR. Patch and minor updates squash-merge themselves once the required checks pass",
       "groupName": "dev tools",
       "groupSlug": "dev-tools",
       "matchManagers": [
@@ -69,6 +69,25 @@
         "github-actions"
       ],
       "semanticCommitScope": "tools"
+    },
+    {
+      "automerge": true,
+      "automergeStrategy": "squash",
+      "description": "Dev tools automerge: patch and minor only, without the Gateway API and Terraform CLI that have their own rules. A grouped PR automerges only if every update in it does, and majors get their own PR",
+      "matchManagers": [
+        "mise",
+        "pre-commit",
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "!kubernetes-sigs/gateway-api",
+        "!terraform",
+        "!hashicorp/terraform"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "minor"
+      ]
     },
     {
       "dependencyDashboardApproval": true,
