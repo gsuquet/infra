@@ -10,6 +10,25 @@ log_info() { printf '%s[INFO]%s %s\n' "$_green" "$_reset" "$*" >&2; }
 log_warn() { printf '%s[WARN]%s %s\n' "$_yellow" "$_reset" "$*" >&2; }
 log_error() { printf '%s[ERROR]%s %s\n' "$_red" "$_reset" "$*" >&2; }
 
+download_attempts=3
+download_first_backoff_seconds=5
+
+retry_download() {
+  local attempt=1 backoff="$download_first_backoff_seconds" output
+  until output="$("$@" 2>&1)"; do
+    if [ "$attempt" -ge "$download_attempts" ]; then
+      printf '%s\n' "$output" >&2
+      log_error "$1 failed $download_attempts times, the last error is above"
+      return 1
+    fi
+    log_warn "$1 failed (attempt $attempt of $download_attempts), retrying in ${backoff}s: $(tail -n 1 <<< "$output")"
+    sleep "$backoff"
+    attempt=$((attempt + 1))
+    backoff=$((backoff * 2))
+  done
+  printf '%s\n' "$output"
+}
+
 default_gitops_source() { printf '%s\n' "$PWD/gitops"; }
 default_render_out() { printf '%s\n' "$PWD/rendered"; }
 

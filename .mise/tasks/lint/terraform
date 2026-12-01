@@ -84,7 +84,7 @@ for dir in "${dirs[@]}"; do
   if [ "$fix" != "true" ] && has_committed_lock_file "$dir"; then
     init_args+=(-lockfile=readonly)
   fi
-  if ! output="$(terraform -chdir="$dir" init "${init_args[@]}" 2>&1)"; then
+  if ! output="$(retry_download terraform -chdir="$dir" init "${init_args[@]}" 2>&1)"; then
     printf '%s\n' "$output" >&2
     fail "$dir: terraform init failed"
     continue
@@ -92,7 +92,7 @@ for dir in "${dirs[@]}"; do
 
   if [ "$fix" = "true" ] && has_committed_lock_file "$dir" && lock_file_misses_platforms "$dir/.terraform.lock.hcl"; then
     log_info "$dir: hashing the providers for ${lock_platforms[*]}"
-    terraform -chdir="$dir" providers lock "${lock_platforms[@]/#/-platform=}" > /dev/null \
+    retry_download terraform -chdir="$dir" providers lock "${lock_platforms[@]/#/-platform=}" > /dev/null \
       || fail "$dir: terraform providers lock failed"
   fi
 
