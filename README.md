@@ -166,6 +166,8 @@ mise run vendor:test
 ```
 
 `mise run manifests:test --update` rewrites the expected render in `testdata/` after an intended change.
+Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
+manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.
 Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).
