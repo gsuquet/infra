@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component"
+#MISE dir="{{config_root}}"
+#USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side, for example origin/main"
+#USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side (committed content only)"
+#USAGE flag "--max-chars <n>" help="Leave out the diff of the components past this many characters of Markdown (default: no limit)"
+# shellcheck disable=SC2016
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require git helm yq
+
+base_rev="${usage_base:?--base is required}"
+head_rev="${usage_head:-HEAD}"
+max_chars="${usage_max_chars:-0}"
+noise_labels='^ *(helm\.sh/chart|app\.kubernetes\.io/version): '
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+render_revision() {
+  local rev="$1" side="$2" commit
+  commit="$(git rev-parse --verify "$rev^{commit}")"
+  mkdir -p "$work/source-$side"
+  git archive "$commit" gitops | tar -x -C "$work/source-$side"
+  mise run manifests:render --source "$work/source-$side/gitops" --commit "$commit" --out "$work/$side" >&2
+  find "$work/$side/clusters" -type f -name source -delete
+  printf '%s\n' "${commit:0:7}"
+}
+
+cluster_and_component_dirs() {
+  (cd "$work" && find base/clusters head/clusters -mindepth 2 -maxdepth 2 -type d | cut -d/ -f3- | LC_ALL=C sort -u)
+}
+
+diff_of() {
+  local component="$1"
+  shift
+  (cd "$work" && git diff --no-index --no-color --src-prefix= --dst-prefix= -I"$noise_labels" "$@" "base/clusters/$component" "head/clusters/$component") || [ "$?" -eq 1 ]
+}
+
+without_crds_and_index_lines() {
+  awk '/^diff --git / { crd = ($0 ~ /\/customresourcedefinition-[^ ]*$/) } !crd && !/^index /'
+}
+
+crd_summary() {
+  awk -F'\t' '$3 ~ /customresourcedefinition-/ { sub(/.*\//, "", $3); sub(/[}]$/, "", $3); printf "%s`%s` +%s −%s", sep, $3, $1, $2; sep = ", " }'
+}
+
+files_with_status() {
+  diff_of "$1" --name-status | cut -c1 | grep -c "^$2$" || true
+}
+
+base_short="$(render_revision "$base_rev" base)"
+head_short="$(render_revision "$head_rev" head)"
+
+summary=""
+sections=""
+left_out=0
+while IFS= read -r component; do
+  [ -n "$component" ] || continue
+  mkdir -p "$work/base/clusters/$component" "$work/head/clusters/$component"
+  numstat="$(diff_of "$component" --numstat)"
+  [ -n "$numstat" ] || continue
+  added_lines="$(awk -F'\t' '{ s += $1 } END { print s + 0 }' <<< "$numstat")"
+  removed_lines="$(awk -F'\t' '{ s += $2 } END { print s + 0 }' <<< "$numstat")"
+  summary+="| \`${component%%/*}\` | \`${component#*/}\` | $(files_with_status "$component" A) | $(files_with_status "$component" M) | $(files_with_status "$component" D) | +$added_lines −$removed_lines |"$'\n'
+
+  crds="$(crd_summary <<< "$numstat")"
+  body="$(diff_of "$component" | without_crds_and_index_lines)"
+  section="<details><summary><code>$component</code></summary>"$'\n\n'
+  [ -z "$crds" ] || section+="CRDs, diff left out: $crds"$'\n\n'
+  [ -z "$body" ] || section+='```diff'$'\n'"$body"$'\n''```'$'\n\n'
+  section+="</details>"$'\n\n'
+
+  if [ "$max_chars" -gt 0 ] && [ $((${#summary} + ${#sections} + ${#section})) -gt "$max_chars" ]; then
+    section="<details><summary><code>$component</code>: diff left out, too large</summary></details>"$'\n\n'
+    left_out=$((left_out + 1))
+  fi
+  sections+="$section"
+done < <(cluster_and_component_dirs)
+
+printf '### Rendered manifests: `%s` → `%s`\n\n' "$base_short" "$head_short"
+if [ -z "$summary" ]; then
+  printf 'No rendered manifest changes.\n'
+  exit 0
+fi
+printf 'Changes to the `helm.sh/chart` and `app.kubernetes.io/version` labels alone are left out.\n\n'
+printf '| Cluster | Component | Added files | Changed files | Removed files | Lines |\n|---|---|---|---|---|---|\n%s\n' "$summary"
+printf '%s' "$sections"
+if [ "$left_out" -gt 0 ]; then
+  printf '%s component diff(s) left out for size: run `mise run manifests:diff --base %s --head %s` for every diff.\n' "$left_out" "$base_short" "$head_short"
+fi

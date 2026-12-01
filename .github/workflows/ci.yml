@@ -220,6 +220,50 @@ jobs:
       - name: Render the testdata fixture and compare it with testdata/expected/
         run: mise run manifests:test
 
+  manifests-diff:
+    name: manifests-diff
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.gitops == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the merge commit and its base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Install aqua:cli/cli helm yq
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          minimum_release_age: 3d
+          install_args: aqua:cli/cli helm yq
+
+      - name: Cache the Helm dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/helm
+          key: helm-${{ runner.os }}-${{ hashFiles('**/Chart.yaml', '**/Chart.lock') }}
+          restore-keys: |
+            helm-${{ runner.os }}-
+
+      - name: Diff the rendered manifests of the merge commit against its base into the job summary
+        run: |
+          mise run manifests:diff --base HEAD^1 --max-chars 60000 \
+            | tee "$RUNNER_TEMP/manifests-diff.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post the diff as the pull request comment, edited in place on each push
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" \
+            --body-file "$RUNNER_TEMP/manifests-diff.md" --edit-last --create-if-none
+
   yaml:
     name: yaml
     needs: changes
