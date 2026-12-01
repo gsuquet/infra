@@ -28,6 +28,18 @@
     ":semanticCommits",
     ":semanticCommitScope(deps)"
   ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
+  ],
   "internalChecksFilter": "strict",
   "labels": [
     "renovate"
