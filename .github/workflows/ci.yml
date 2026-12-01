@@ -328,13 +328,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise without tools
+      - name: Install jq
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           minimum_release_age: 3d
-          install: false
+          install_args: jq
 
-      - name: Check that mise lock leaves .mise/mise.lock and .mise/locks/ unchanged
+      - name: Check that .mise/mise.lock locks the tool versions of .mise/config.toml
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: mise run lint:lock
