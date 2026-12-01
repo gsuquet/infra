@@ -56,6 +56,7 @@ changed_terraform_paths_or_none_for_all() {
 
 needs_check gitops '^(gitops/|testdata/|schemas/|clusters/|modules/cluster-kind/|\.mise/tasks/(cluster|manifests|promote|schemas|vendor|_lib)/)'
 needs_check json_toml '\.(json|toml)$'
+needs_check lock '^\.mise/tasks/lint/lock$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$'
 needs_check shell '^(\.mise/tasks/|\.editorconfig$)'
 needs_check terraform "$terraform_files|$terraform_tooling"
