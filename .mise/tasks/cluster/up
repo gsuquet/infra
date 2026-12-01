@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Create or update a cluster with Terraform, then bootstrap it once (cluster:bootstrap)"
+#MISE description="Create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
@@ -20,6 +20,7 @@ apply=(apply -input=false)
 [ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
 terraform -chdir="$root" init -input=false > /dev/null
 terraform -chdir="$root" "${apply[@]}"
+mise run cluster:kubeconfig "$cluster"
 
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG

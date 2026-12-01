@@ -1,0 +1,19 @@
+---
+apiVersion: v1
+kind: Config
+current-context: kind-loc-test-01
+clusters:
+  - name: kind-loc-test-01
+    cluster:
+      server: https://127.0.0.1:50002
+      certificate-authority-data: cmVjcmVhdGVkLWNsdXN0ZXItYXV0aG9yaXR5
+contexts:
+  - name: kind-loc-test-01
+    context:
+      cluster: kind-loc-test-01
+      user: kind-loc-test-01
+users:
+  - name: kind-loc-test-01
+    user:
+      client-certificate-data: cmVjcmVhdGVkLWNsaWVudC1jZXJ0aWZpY2F0ZQ==
+      client-key-data: a2V5NA==

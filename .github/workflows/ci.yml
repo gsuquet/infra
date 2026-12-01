@@ -205,6 +205,9 @@ jobs:
       - name: Check that promote waits for the deployed statuses of the upstream stages, with a gh stub
         run: mise run promote:test
 
+      - name: Check that cluster:kubeconfig and cluster:down change only kind entries, with terraform and kind stubs
+        run: mise run cluster:test
+
       - name: Compare the vendored Gateway API files with the pinned release
         run: mise run vendor:gateway-api --check
 

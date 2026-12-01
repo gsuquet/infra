@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from testdata/kubeconfig, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require kubectl mise yq
+
+fixtures="$PWD/testdata/kubeconfig"
+cluster=loc-test-01
+entry="kind-$cluster"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+infra="$work/infra"
+stubs="$work/bin"
+mise_data_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+failures=0
+
+create_the_infra_checkout() {
+  mkdir -p "$infra/clusters/$cluster"
+  ln -s "$PWD/.mise" "$infra/.mise"
+  : > "$infra/clusters/$cluster/main.tf"
+}
+
+write_the_stubs() {
+  mkdir -p "$stubs"
+  cat > "$stubs/terraform" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+root="${1#-chdir=}"
+case "$2" in
+  output) [ -f "$root/kubeconfig" ] && printf './kubeconfig' ;;
+  destroy) exit "${CLUSTER_TEST_DESTROY_STATUS:-0}" ;;
+  *) exit 1 ;;
+esac
+STUB
+  cat > "$stubs/kind" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$*" = "get clusters" ] || exit 2
+[ -z "${CLUSTER_TEST_KIND_FAILS:-}" ] || {
+  printf 'Cannot connect to the Docker daemon\n' >&2
+  exit 1
+}
+printf '%s' "${CLUSTER_TEST_KIND_CLUSTERS:-}"
+STUB
+  chmod +x "$stubs/terraform" "$stubs/kind"
+}
+
+local_kubeconfig_of_the_cluster() {
+  cp "$fixtures/cluster-$1.yaml" "$infra/clusters/$cluster/kubeconfig"
+}
+
+new_home() {
+  home="$work/$1/home"
+  mkdir -p "$home"
+  global="$home/.kube/config"
+  kubeconfig=""
+}
+
+global_from() {
+  mkdir -p "$(dirname "$global")"
+  cp "$1" "$global"
+  chmod 644 "$global"
+}
+
+run_task() {
+  local log="$1"
+  shift
+  HOME="$home" KUBECONFIG="$kubeconfig" MISE_DATA_DIR="$mise_data_dir" \
+    MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
+    TERRAFORM="$stubs/terraform" KIND="$stubs/kind" \
+    mise -C "$infra" run "$@" > "$log" 2>&1
+}
+
+field() { yq "$2" "$1"; }
+
+entries_named() {
+  yq "[.clusters[], .contexts[], .users[]] | map(select(.name == \"$2\")) | length" "$1"
+}
+
+without_the_entries_of() {
+  # shellcheck disable=SC2016
+  ENTRIES="$2" yq -o json -I0 '
+    (strenv(ENTRIES) | split(" ")) as $names
+    | {"clusters": ((.clusters // []) | map(select(.name as $n | $names | any_c(. == $n) | not)) | sort_by(.name)),
+       "contexts": ((.contexts // []) | map(select(.name as $n | $names | any_c(. == $n) | not)) | sort_by(.name)),
+       "users": ((.users // []) | map(select(.name as $n | $names | any_c(. == $n) | not)) | sort_by(.name))}' "$1"
+}
+
+normalized() {
+  kubectl --kubeconfig "$1" config view --raw
+}
+
+mode_of() {
+  if [ -n "$(find "$1" -maxdepth 0 -perm "$2")" ]; then echo "$2"; else echo "not $2"; fi
+}
+
+failed() {
+  [ ! -f "${3:-}" ] || cat "$3" >&2
+  log_error "$1: $2"
+  failures=$((failures + 1))
+}
+
+expect_equal() {
+  local label="$1" what="$2" actual="$3" expected="$4" log="${5:-}"
+  if [ "$actual" = "$expected" ]; then
+    return 0
+  fi
+  failed "$label" "$what is '$actual', expected '$expected'" "$log"
+  return 1
+}
+
+expect_untouched_except() {
+  local label="$1" before="$2" names="$3" log="$4"
+  expect_equal "$label" "the other entries" \
+    "$(without_the_entries_of "$global" "$names")" \
+    "$(without_the_entries_of <(normalized "$before") "$names")" "$log"
+}
+
+check_merges_into_a_missing_global_kubeconfig() {
+  local label="a merge into a missing ~/.kube/config" log="$work/missing.log"
+  new_home missing
+  local_kubeconfig_of_the_cluster created
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the server" "$(field "$global" ".clusters[] | select(.name == \"$entry\") | .cluster.server")" https://127.0.0.1:50001 "$log" \
+    && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" "" "$log" \
+    && expect_equal "$label" "the mode" "$(mode_of "$global" 600)" 600 "$log" \
+    && expect_equal "$label" "the mode of HOME/.kube" "$(mode_of "$home/.kube" 700)" 700 "$log" \
+    && expect_equal "$label" "a backup" "$([ -e "$global.bak" ] && echo written || echo none)" none "$log" \
+    && log_info "$label: created 0600 with $entry, no current context set"
+}
+
+check_merges_then_merges_the_recreated_cluster() {
+  local label="a merge into ~/.kube/config" log="$work/merge.log" first_merge="$work/merge/first"
+  new_home merge
+  global_from "$fixtures/global.yaml"
+  local_kubeconfig_of_the_cluster created
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the server" "$(field "$global" ".clusters[] | select(.name == \"$entry\") | .cluster.server")" https://127.0.0.1:50001 "$log" \
+    && expect_equal "$label" "the context" "$(field "$global" ".contexts[] | select(.name == \"$entry\") | .context.cluster + \" \" + .context.user")" "$entry $entry" "$log" \
+    && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" other "$log" \
+    && expect_untouched_except "$label" "$fixtures/global.yaml" "$entry" "$log" \
+    && expect_equal "$label" "the certificate file of other" "$(field "$global" '.clusters[] | select(.name == "other") | .cluster.certificate-authority')" certs/other-ca.crt "$log" \
+    && expect_equal "$label" "the mode" "$(mode_of "$global" 600)" 600 "$log" \
+    && expect_equal "$label" "the backup mode" "$(mode_of "$global.bak" 600)" 600 "$log" \
+    && expect_equal "$label" "the backup" "$(cmp -s "$global.bak" "$fixtures/global.yaml" && echo the-original || echo different)" the-original "$log" \
+    && log_info "$label: added $entry, current context other, other entries and certificate path kept, 0600, backup of the original"
+  cp "$global" "$first_merge"
+
+  label="a merge of the recreated cluster"
+  log="$work/remerge.log"
+  local_kubeconfig_of_the_cluster recreated
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the server" "$(field "$global" ".clusters[] | select(.name == \"$entry\") | .cluster.server")" https://127.0.0.1:50002 "$log" \
+    && expect_equal "$label" "the certificate authority" "$(field "$global" ".clusters[] | select(.name == \"$entry\") | .cluster.certificate-authority-data")" "$(field "$fixtures/cluster-recreated.yaml" '.clusters[0].cluster.certificate-authority-data')" "$log" \
+    && expect_equal "$label" "the client key" "$(field "$global" ".users[] | select(.name == \"$entry\") | .user.client-key-data")" "$(field "$fixtures/cluster-recreated.yaml" '.users[0].user.client-key-data')" "$log" \
+    && expect_equal "$label" "the entries named $entry" "$(entries_named "$global" "$entry")" 3 "$log" \
+    && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" other "$log" \
+    && expect_untouched_except "$label" "$fixtures/global.yaml" "$entry" "$log" \
+    && expect_equal "$label" "the backup" "$(cmp -s "$global.bak" "$first_merge" && echo the-first-merge || echo different)" the-first-merge "$log" \
+    && log_info "$label: $entry replaced (new port and certificates), one of each entry, backup of the first merge"
+
+  label="a merge while $entry is the current context"
+  log="$work/current.log"
+  yq -i ".current-context = \"$entry\"" "$global"
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the current context" "$(field "$global" '.current-context')" "$entry" "$log" \
+    && log_info "$label: current context kept"
+}
+
+check_refuses() {
+  local label="$1" case="$2" expected_error="$3" before log="$work/$2.log"
+  shift 3
+  new_home "$case"
+  global_from "$fixtures/global.yaml"
+  yq -i "$1" "$global"
+  before="$work/$case/before"
+  cp "$global" "$before"
+  local_kubeconfig_of_the_cluster created
+  if run_task "$log" cluster:kubeconfig "$cluster"; then
+    failed "$label" "merged, expected refused" "$log"
+  elif ! grep -qF -- "$expected_error" "$log"; then
+    failed "$label" "refused without '$expected_error'" "$log"
+  elif ! cmp -s "$global" "$before" || [ -e "$global.bak" ]; then
+    failed "$label" "refused but changed the global kubeconfig" "$log"
+  else
+    log_info "$label: refused, $expected_error, file unchanged"
+  fi
+}
+
+check_force_replaces_a_remote_entry() {
+  local label="--force over a remote $entry" log="$work/force.log"
+  new_home force
+  global_from "$fixtures/global.yaml"
+  yq -i ".clusters += [{\"name\": \"$entry\", \"cluster\": {\"server\": \"https://remote.example.com:6443\"}}]" "$global"
+  local_kubeconfig_of_the_cluster created
+  run_task "$log" cluster:kubeconfig --force "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the server" "$(field "$global" ".clusters[] | select(.name == \"$entry\") | .cluster.server")" https://127.0.0.1:50001 "$log" \
+    && log_info "$label: replaced"
+}
+
+check_writes_only_the_first_path_of_kubeconfig() {
+  local label="KUBECONFIG with two files" log="$work/list.log" second
+  new_home list
+  global="$work/list/first"
+  second="$work/list/second"
+  cp "$fixtures/global.yaml" "$global"
+  cp "$fixtures/global.yaml" "$second"
+  kubeconfig=":$global:$second"
+  local_kubeconfig_of_the_cluster created
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the entries in the first file" "$(entries_named "$global" "$entry")" 3 "$log" \
+    && expect_equal "$label" "the second file" "$(cmp -s "$second" "$fixtures/global.yaml" && echo unchanged || echo changed)" unchanged "$log" \
+    && expect_equal "$label" "HOME/.kube/config" "$([ -e "$home/.kube/config" ] && echo written || echo none)" none "$log" \
+    && log_info "$label: merged into the first file only"
+}
+
+check_follows_a_symlinked_global_kubeconfig() {
+  local label="a symlinked ~/.kube/config" log="$work/symlink.log" target
+  new_home symlink
+  target="$work/symlink/managed-config"
+  cp "$fixtures/global.yaml" "$target"
+  mkdir -p "$home/.kube"
+  ln -s "$target" "$global"
+  local_kubeconfig_of_the_cluster created
+  run_task "$log" cluster:kubeconfig "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "HOME/.kube/config" "$([ -L "$global" ] && echo a-symlink || echo replaced)" a-symlink "$log" \
+    && expect_equal "$label" "the entries in the target" "$(entries_named "$target" "$entry")" 3 "$log" \
+    && log_info "$label: target updated, symlink kept"
+}
+
+merged_global() {
+  new_home "$1"
+  global_from "$fixtures/global.yaml"
+  local_kubeconfig_of_the_cluster created
+  run_task "$work/$1.merge.log" cluster:kubeconfig "$cluster" || failed "$1" "setup merge refused" "$work/$1.merge.log"
+}
+
+check_down_removes_the_entries() {
+  local label="$1" case="$2" destroy_status="$3" log="$work/$2.log" down_status=0 expected_status expected_kubeconfig
+  merged_global "$case"
+  CLUSTER_TEST_DESTROY_STATUS="$destroy_status" run_task "$log" cluster:down "$cluster" || down_status=1
+  if [ "$destroy_status" -eq 0 ]; then
+    expected_status=0 expected_kubeconfig=deleted
+  else
+    expected_status=1 expected_kubeconfig=kept
+  fi
+  expect_equal "$label" "the exit status" "$down_status" "$expected_status" "$log" \
+    && expect_equal "$label" "the entries named $entry" "$(entries_named "$global" "$entry")" 0 "$log" \
+    && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" other "$log" \
+    && expect_untouched_except "$label" "$fixtures/global.yaml" "$entry" "$log" \
+    && expect_equal "$label" "the mode" "$(mode_of "$global" 600)" 600 "$log" \
+    && expect_equal "$label" "clusters/$cluster/kubeconfig" "$([ -e "$infra/clusters/$cluster/kubeconfig" ] && echo kept || echo deleted)" "$expected_kubeconfig" "$log" \
+    && log_info "$label: $entry removed, other entries kept, local kubeconfig $expected_kubeconfig, exit $down_status"
+}
+
+check_remove_unsets_the_removed_current_context() {
+  local label="--remove of the current context" log="$work/remove-current.log"
+  merged_global remove-current
+  yq -i ".current-context = \"$entry\"" "$global"
+  run_task "$log" cluster:kubeconfig --remove "$cluster" || {
+    failed "$label" "refused" "$log"
+    return
+  }
+  expect_equal "$label" "the current context" "$(field "$global" '.current-context')" "" "$log" \
+    && expect_equal "$label" "the warning" "$(grep -c 'current context' "$log")" 1 "$log" \
+    && log_info "$label: current context unset with a warning"
+}
+
+check_prunes_the_stale_kind_entries() {
+  local label="--prune" log="$work/prune.log"
+  merged_global prune
+  cp "$global" "$work/prune/before"
+  CLUSTER_TEST_KIND_CLUSTERS=$'alive\nloc-other\n' run_task "$log" cluster:kubeconfig --prune || {
+    failed "$label" "failed" "$log"
+    return
+  }
+  expect_equal "$label" "the entries named kind-gone" "$(entries_named "$global" kind-gone)" 0 "$log" \
+    && expect_equal "$label" "the entries named $entry" "$(entries_named "$global" "$entry")" 0 "$log" \
+    && expect_equal "$label" "the entries named kind-alive" "$(entries_named "$global" kind-alive)" 3 "$log" \
+    && expect_equal "$label" "the entries named kind-remote" "$(entries_named "$global" kind-remote)" 3 "$log" \
+    && expect_untouched_except "$label" "$work/prune/before" "kind-gone $entry" "$log" \
+    && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" other "$log" \
+    && expect_equal "$label" "the printed removals" "$(grep -c 'removed kind-' "$log")" 2 "$log" \
+    && expect_equal "$label" "the kept remote entry" "$(grep -c 'kept kind-remote' "$log")" 1 "$log" \
+    && log_info "$label: removed kind-gone and $entry, kept kind-alive, kind-remote (remote server) and other"
+
+  label="--prune with nothing stale"
+  log="$work/prune-nothing.log"
+  cp "$global" "$work/prune/pruned"
+  rm -f "$global.bak"
+  CLUSTER_TEST_KIND_CLUSTERS=$'alive\n' run_task "$log" cluster:kubeconfig --prune || {
+    failed "$label" "failed" "$log"
+    return
+  }
+  expect_equal "$label" "the file" "$(cmp -s "$global" "$work/prune/pruned" && [ ! -e "$global.bak" ] && echo unchanged || echo rewritten)" unchanged "$log" \
+    && log_info "$label: file not rewritten"
+
+  label="--prune when kind fails"
+  log="$work/prune-kind-fails.log"
+  if CLUSTER_TEST_KIND_FAILS=true run_task "$log" cluster:kubeconfig --prune; then
+    failed "$label" "pruned, expected a failure" "$log"
+  elif ! cmp -s "$global" "$work/prune/pruned" || ! grep -qF 'Nothing pruned' "$log"; then
+    failed "$label" "failed but changed the file" "$log"
+  else
+    log_info "$label: failed, nothing pruned"
+  fi
+}
+
+create_the_infra_checkout
+write_the_stubs
+
+check_merges_into_a_missing_global_kubeconfig
+check_merges_then_merges_the_recreated_cluster
+check_refuses "a $entry cluster on a remote server" remote-cluster \
+  "cluster $entry points at https://remote.example.com:6443, not a local kind endpoint" \
+  ".clusters += [{\"name\": \"$entry\", \"cluster\": {\"server\": \"https://remote.example.com:6443\"}}]"
+check_refuses "a $entry context on another cluster" other-context \
+  "context $entry uses cluster and user other other" \
+  ".contexts += [{\"name\": \"$entry\", \"context\": {\"cluster\": \"other\", \"user\": \"other\"}}]"
+check_force_replaces_a_remote_entry
+check_writes_only_the_first_path_of_kubeconfig
+check_follows_a_symlinked_global_kubeconfig
+check_down_removes_the_entries "cluster:down" down 0
+check_down_removes_the_entries "cluster:down after a failed destroy" down-failed 1
+check_remove_unsets_the_removed_current_context
+check_prunes_the_stale_kind_entries
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures check(s) failed"
+  exit 1
+fi
+log_info "cluster:kubeconfig and cluster:down checks passed"
