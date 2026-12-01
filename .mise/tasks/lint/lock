@@ -18,11 +18,6 @@ locked_platforms() {
   sed -nE 's/^\[tools\..*\."platforms\.([a-z0-9-]+)"\]$/\1/p' .mise/mise.lock | LC_ALL=C sort -u | paste -sd, -
 }
 
-if [ -n "$(changes_to_the_lock_files)" ]; then
-  log_error "${lock_files[*]} have uncommitted changes: commit or stash them first"
-  exit 1
-fi
-
 platforms="$(locked_platforms)"
 if [ -z "$platforms" ]; then
   log_error ".mise/mise.lock locks no platform"
