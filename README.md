@@ -9,8 +9,8 @@ the clusters (kind on a developer machine today, Talos and GKE planned) and the 
 A catalog of Helm charts in `gitops/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
-Unlike `gsuquet/homelab`, which stays frozen on the k3s cluster it runs, infra stores no rendered output: the
-render runs in gitops-platform, and a promotion pipeline decides which commit reaches which cluster.
+Unlike a repository that commits its rendered manifests, infra stores no rendered output: the render runs in
+gitops-platform, and a promotion pipeline decides which commit reaches which cluster.
 
 ```mermaid
 flowchart LR
