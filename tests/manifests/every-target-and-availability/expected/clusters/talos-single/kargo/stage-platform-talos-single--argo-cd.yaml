@@ -1,0 +1,33 @@
+---
+# Source: kargo/templates/stages.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: talos-single--argo-cd
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: argo-cd
+      sources:
+        direct: true
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            kind: ClusterPromotionTask
+            name: promote-platform-component
+          vars:
+            - name: cluster
+              value: talos-single
+            - name: component
+              value: argo-cd
+            - name: merge
+              value: manual
+            - name: deployedStatusContext
+              value: deployed/talos-single/argo-cd
+            - name: deployedStatusCreator
+              value: "gsuquet-clusters[bot]"

@@ -43,32 +43,34 @@ gitops.*                              set by manifests:render
 ```
 
 `availability` in `cluster.yaml` is `single-node` or `highly-available`, and `highly-available` when omitted, so a
-cluster that forgets it gets no relaxation and fails loud on a single node. Availability is capacity, not an
-environment: a production cluster may run on one node. The single-node layer relaxes capacity only and keeps every
-security setting, which never depends on availability; a cluster that needs a different security setting sets it in its
-own `cluster.yaml`. Capacity in a target layer would also shrink a highly available cluster of that target, such as a
-multi-node kind cluster, so the target layer holds platform specifics only and the availability layer capacity only.
-`schemas:check` rejects a `values-highly-available.yaml`, since the defaults are the highly available configuration, any
-other `values-*` file that is not `values-<target or availability>.yaml`, since no render would read it, and a cluster
-file that still sets the former `profile`. Helm replaces a list whole and deletes a key set to `null`, so a later layer
-that extends a list repeats it. Templates read the availability as `gitops.cluster.availability`.
+cluster that forgets it gets no relaxation: on a single node, some of its pods may stay Pending, such as replicas with a
+required anti-affinity, and `cluster:check` reports them. Availability is capacity, not an environment: a production
+cluster may run on one node. The single-node layer relaxes capacity only and keeps every security setting, which never
+depends on availability; a cluster that needs a different security setting sets it in its own `cluster.yaml`. Capacity
+in a target layer would also shrink a highly available cluster of that target, such as a multi-node kind cluster, so the
+target layer holds platform specifics only and the availability layer capacity only. `schemas:check` rejects a
+`values-highly-available.yaml`, since the defaults are the highly available configuration, any other `values-*` file
+that is not `values-<target or availability>.yaml`, since no render would read it, and a cluster file that still sets
+the former `profile`. Helm replaces a list whole and deletes a key set to `null`, so a later layer that extends a list
+repeats it. Templates read the availability as `gitops.cluster.availability`.
 
-`manifests:test` generates one cluster for each target and availability of the cluster schema, named `<target>-<initials
-of the availability>` (`kind-sn`, `talos-ha`) to fit the cluster name limit, enabling every component that lists the
+`manifests:test` generates one cluster for each target and availability of the cluster schema, named `<target>-single`
+or `<target>-ha` (`kind-single`, `talos-ha`) to fit the cluster name limit, enabling every component that lists the
 target, then renders it, validates it with kubeconform and compares it with
-`tests/manifests/every-target-and-availability/expected/`, so a layer is tested before any cluster uses it. The
-comparison leaves out the files of each component's `charts/` and `crds/`, which change with every upstream release;
-kubeconform still validates them. It compares instead the values of each parent chart after every layer, without the
-defaults of its subcharts, in `expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or
-availability layer shows in the clusters it reaches; a `key: null` under a subchart key removes that subchart default
-and shows as `null`. `expected/hardening/<cluster>.txt` digests the full render: for each Deployment, StatefulSet,
-DaemonSet, Job and CronJob, its replicas, the priority class, host namespaces, service account token, volume types,
-topology spread and security context of its pods, and the requests, limits, host ports and security context of each
-container; then the HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that
-changes one of them fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages
-of the other clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to
-set on every generated cluster (none today), `tenants/` the tenant every generated cluster onboards, and `github-apps/`
-the default GitHub App whose fixture IDs each generated cluster renders.
+`tests/manifests/every-target-and-availability/expected/`, so a layer is tested before any cluster uses it. A new
+availability needs its short name in `manifests:test`, which fails without one. The comparison leaves out the files of
+each component's `charts/` and `crds/`, which change with every upstream release; kubeconform still validates them. It
+compares instead the values of each parent chart after every layer, without the defaults of its subcharts, in
+`expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or availability layer shows in the
+clusters it reaches; a `key: null` under a subchart key removes that subchart default and shows as `null`.
+`expected/hardening/<cluster>.txt` digests the full render: for each Deployment, StatefulSet, DaemonSet, Job and
+CronJob, its replicas, the priority class, host namespaces, service account token, volume types, topology spread and
+security context of its pods, and the requests, limits, host ports and security context of each container; then the
+HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
+fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
+clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to set on every
+generated cluster (none today), `tenants/` the tenant every generated cluster onboards, and `github-apps/` the default
+GitHub App whose fixture IDs each generated cluster renders.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.

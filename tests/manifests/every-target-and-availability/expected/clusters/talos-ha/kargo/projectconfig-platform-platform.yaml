@@ -11,115 +11,115 @@ spec:
   promotionPolicies:
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--argo-cd
+        name: kind-single--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--argo-cd
+        name: talos-single--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
-        name: gke-sn--argo-cd
+        name: gke-single--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
         name: gke-ha--argo-cd
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--argo-cd-apps
+        name: kind-single--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--argo-cd-apps
+        name: talos-single--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
-        name: gke-sn--argo-cd-apps
+        name: gke-single--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
         name: gke-ha--argo-cd-apps
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--cert-manager
+        name: kind-single--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--cert-manager
+        name: talos-single--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
-        name: gke-sn--cert-manager
+        name: gke-single--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
         name: gke-ha--cert-manager
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--cilium
+        name: kind-single--cilium
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--cilium
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--cilium
+        name: talos-single--cilium
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--cilium
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--gateway-api
+        name: kind-single--gateway-api
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--gateway-api
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--gateway-api
+        name: talos-single--gateway-api
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--gateway-api
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--kargo
+        name: kind-single--kargo
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--kargo
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--kargo
+        name: talos-single--kargo
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--kargo
     - autoPromotionEnabled: true
       stageSelector:
-        name: gke-sn--kargo
+        name: gke-single--kargo
     - autoPromotionEnabled: true
       stageSelector:
         name: gke-ha--kargo
     - autoPromotionEnabled: true
       stageSelector:
-        name: kind-sn--tenants
+        name: kind-single--tenants
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-ha--tenants
     - autoPromotionEnabled: true
       stageSelector:
-        name: talos-sn--tenants
+        name: talos-single--tenants
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--tenants
     - autoPromotionEnabled: true
       stageSelector:
-        name: gke-sn--tenants
+        name: gke-single--tenants
     - autoPromotionEnabled: true
       stageSelector:
         name: gke-ha--tenants

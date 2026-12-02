@@ -162,10 +162,9 @@ check_baseline_components_are_enabled() {
 check_cluster() {
   local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app missing
   dir="$(dirname "$file")"
-  availability_of "$file" > /dev/null || {
-    fail "$file: has no valid availability"
-    return 0
-  }
+  if [ "$(yq 'has("profile")' "$file")" = true ]; then
+    fail "$file: profile is replaced by availability: $(yq -r '.properties.availability.enum | join(" ")' "$cluster_schema"), $(yq -r '.properties.availability.default' "$cluster_schema") when omitted"
+  fi
   validate cluster "$file" || return 0
   name="$(yq '.name' "$file")"
   target="$(yq '.target' "$file")"

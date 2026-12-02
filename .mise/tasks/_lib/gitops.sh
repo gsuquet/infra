@@ -65,10 +65,6 @@ availability_of() {
     log_error "$cluster_schema: cannot read the availabilities"
     return 1
   }
-  if [ "$(yq 'has("profile")' "$1")" = true ]; then
-    log_error "$1: profile is replaced by availability: $availabilities, $(yq -r '.properties.availability.default' "$cluster_schema") when omitted"
-    return 1
-  fi
   availability="$(yq '.availability // ""' "$1")" || return 1
   if [ -z "$availability" ]; then
     availability="$(yq -r '.properties.availability.default // ""' "$cluster_schema")" || return 1
