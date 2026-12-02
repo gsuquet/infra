@@ -1,8 +1,16 @@
 ---
 cilium:
+  rollOutCiliumPods: true
   kubeProxyReplacement: true
   ipam:
     mode: kubernetes
+  encryption:
+    enabled: true
+    type: wireguard
+    nodeEncryption: false
+  l7Proxy: true
+  l2announcements:
+    enabled: true
   gatewayAPI:
     enabled: true
     gatewayClass:
@@ -11,3 +19,54 @@ cilium:
     tls:
       auto:
         method: cronJob
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  initResources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  cni:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: null
+        memory: 128Mi
+  envoy:
+    rollOutPods: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+  certgen:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+  operator:
+    rollOutPods: true
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+      maxUnavailable: null
+loadBalancerIPPool:
+  blocks: []
+l2AnnouncementPolicy:
+  interfaces: []

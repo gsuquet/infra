@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Validate with kubeconform, custom resources included, what manifests:render wrote to <out>/clusters/<cluster>/"
+#MISE description="Validate with kubeconform, custom resources included but those whose CRDs the Cilium operator installs at runtime, what manifests:render wrote to <out>/clusters/<cluster>/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Folder that manifests:render wrote (default: rendered/)"
 #USAGE flag "--source <dir>" help="GitOps tree it was rendered from, which gives each cluster's Kubernetes version (default: gitops/)"
@@ -39,6 +39,7 @@ kubernetes_schemas_of_the_pinned_commit='https://raw.githubusercontent.com/yannh
 kubernetes_schemas="${KUBERNETES_SCHEMA_LOCATION:-$kubernetes_schemas_of_the_pinned_commit}"
 crd_schema_file='{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 kinds_missing_from_the_kubernetes_schemas=CustomResourceDefinition
+custom_resources_whose_crds_the_cilium_operator_installs=cilium.io/v2/CiliumLoadBalancerIPPool,cilium.io/v2alpha1/CiliumL2AnnouncementPolicy
 downloaded_schemas_shared_by_the_clusters="$work/kubeconform-cache"
 mkdir -p "$downloaded_schemas_shared_by_the_clusters"
 
@@ -59,7 +60,7 @@ validate_cluster() {
   write_json_schemas_of_rendered_crds "$rendered" "$rendered_crd_schemas"
 
   log_info "Validating $rendered"
-  if ! kubeconform -strict -summary -skip "$kinds_missing_from_the_kubernetes_schemas" \
+  if ! kubeconform -strict -summary -skip "$kinds_missing_from_the_kubernetes_schemas,$custom_resources_whose_crds_the_cilium_operator_installs" \
     -cache "$downloaded_schemas_shared_by_the_clusters" \
     -kubernetes-version "$(yq '.kubernetesVersion' "$cluster_file")" \
     -schema-location "$kubernetes_schemas" \

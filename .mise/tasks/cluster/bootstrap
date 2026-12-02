@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
@@ -102,6 +102,7 @@ apply_as_argocd_or_fail_when_none_selected() {
 }
 
 namespaces_and_crds='.kind == "Namespace" or .kind == "CustomResourceDefinition"'
+left_to_argocd_until_their_crd_exists='(.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | test("(^|,) *SkipDryRunOnMissingResource=true *(,|$)"))'
 
 apply_and_roll_out() {
   local component="$1" files crd workloads workload namespace
@@ -118,7 +119,7 @@ apply_and_roll_out() {
     done
   fi
 
-  apply_as_argocd_or_fail_when_none_selected "($namespaces_and_crds) | not" "${files[@]}" || return 0
+  apply_as_argocd_or_fail_when_none_selected "($namespaces_and_crds or $left_to_argocd_until_their_crd_exists) | not" "${files[@]}" || return 0
 
   workloads="$(yq -N 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet") | (.kind | downcase) + "/" + .metadata.name + " " + (.metadata.namespace // "default")' "${files[@]}")"
   [ -n "$workloads" ] || return 0

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "l2AnnouncementPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "interfaces": {
+          "description": "Regular expressions of the node interfaces that answer ARP for the pool addresses; empty answers on every interface.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "interfaces"
+      ],
+      "type": "object"
+    },
+    "loadBalancerIPPool": {
+      "additionalProperties": false,
+      "description": "Address pool that Cilium LB IPAM assigns to the LoadBalancer Services of the cluster, its Gateways included; on kind, inside the subnet of the kind Docker network.",
+      "properties": {
+        "blocks": {
+          "description": "Blocks of the CiliumLoadBalancerIPPool, each a CIDR or a start and stop address.",
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cidr": {
+                    "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "cidr"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$",
+                    "type": "string"
+                  },
+                  "stop": {
+                    "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "start",
+                  "stop"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "blocks"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "loadBalancerIPPool",
+    "l2AnnouncementPolicy"
+  ],
+  "type": "object"
+}

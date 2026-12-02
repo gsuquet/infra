@@ -4,10 +4,13 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: cilium
 description: >-
-  Cilium as the CNI, with kube-proxy replacement, Hubble and the Gateway API
-  controller with its GatewayClass.
+  Cilium as the CNI, with kube-proxy replacement, WireGuard between pods,
+  Hubble, and the Gateway API controller with its GatewayClass, whose Gateways
+  get addresses from the cluster's LB IPAM pool, announced over L2.
 namespace: kube-system
 baseline: true
+podSecurity:
+  enforce: privileged
 syncWave: 2
 targets:
   - kind
