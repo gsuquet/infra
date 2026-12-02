@@ -160,7 +160,7 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 |---|---|
 | `cluster:kubeconfig` refuses a `kind-<cluster>` entry | It points elsewhere than a local kind endpoint: rename it, or pass `--force`. |
 | The kubeconfig lists deleted kind clusters | `mise run cluster:kubeconfig --prune` removes and prints the `kind-*` entries that `kind get clusters` no longer lists; the previous file stays in `<file>.bak`. |
-| `cilium/gateway-answers-on-a-pool-address` reports an address outside the kind Docker network | Docker gave the `kind` network another subnet on this machine: set `loadBalancerIPPool.blocks` of `cilium` in the cluster file inside the subnet that `docker network inspect kind` prints. |
+| `cilium/gateway-answers-on-a-pool-address` reports an address outside the kind Docker network | The pools of the kind clusters assume that Docker gave the `kind` network 172.18.0.0/16. With no kind cluster running, recreate it: `docker network rm kind && docker network create --subnet 172.18.0.0/16 kind`. Don't change the pool in the cluster file: every machine shares it. [#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network. |
 | A Renovate chart or Gateway API bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API), then `manifests:test --update`: Renovate runs no post-upgrade command. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `~/.config/infra/github-apps/<app>.pem` of the cluster's App existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |

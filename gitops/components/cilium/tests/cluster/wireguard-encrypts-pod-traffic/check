@@ -7,6 +7,7 @@ port=8080
 payload_mebibytes=8
 payload_bytes=$((payload_mebibytes * 1024 * 1024))
 wireguard_device=cilium_wg0
+poll_seconds=2
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
 
 fail() {
@@ -27,6 +28,11 @@ agent_on() {
 
 agent() {
   kubectl exec --namespace "$NAMESPACE" "$1" --container cilium-agent -- "${@:2}"
+}
+
+wait_for_the_agents() {
+  kubectl rollout status --namespace "$NAMESPACE" daemonset/cilium --timeout="$(remaining_seconds)s" >/dev/null ||
+    fail "daemonset/cilium in $NAMESPACE has not rolled out every agent"
 }
 
 check_that_every_agent_runs_wireguard_without_node_encryption() {
@@ -94,6 +100,19 @@ spec:
 EOF
 }
 
+wait_for_the_client_to_succeed() {
+  local client_node="$1" server_node="$2" phase
+  while true; do
+    phase="$(kubectl get pod --namespace "$check_namespace" client --output jsonpath='{.status.phase}')"
+    case "$phase" in
+    Succeeded) return 0 ;;
+    Failed) fail "the client pod on $client_node failed to send $payload_mebibytes MiB to the server pod on $server_node: $(kubectl logs --namespace "$check_namespace" client 2>&1 | tail -n 5)" ;;
+    esac
+    [ "$SECONDS" -lt "$deadline" ] || fail "the client pod on $client_node is still ${phase:-without a phase} at the deadline, sending $payload_mebibytes MiB to the server pod on $server_node"
+    sleep "$poll_seconds"
+  done
+}
+
 wireguard_received_bytes() {
   agent "$1" cat "/sys/class/net/$wireguard_device/statistics/rx_bytes"
 }
@@ -120,8 +139,7 @@ check_that_pod_traffic_between_two_nodes_goes_through_wireguard() {
   before="$(wireguard_received_bytes "$server_agent")"
   pod client "$client_node" "dd if=/dev/zero bs=1048576 count=$payload_mebibytes 2> /dev/null | nc -w 5 $server_ip $port" |
     kubectl apply --filename - >/dev/null
-  kubectl wait --namespace "$check_namespace" --for=jsonpath='{.status.phase}'=Succeeded --timeout="$(remaining_seconds)s" pod/client >/dev/null ||
-    fail "the client pod on $client_node did not send $payload_mebibytes MiB to the server pod on $server_node: $(kubectl logs --namespace "$check_namespace" client 2>&1 | tail -n 5)"
+  wait_for_the_client_to_succeed "$client_node" "$server_node"
   after="$(wireguard_received_bytes "$server_agent")"
   received=$((after - before))
   [ "$received" -ge "$payload_bytes" ] ||
@@ -130,5 +148,6 @@ check_that_pod_traffic_between_two_nodes_goes_through_wireguard() {
     "$server_node" "$received" "$wireguard_device" "$client_node" "$payload_bytes"
 }
 
+wait_for_the_agents
 check_that_every_agent_runs_wireguard_without_node_encryption
 check_that_pod_traffic_between_two_nodes_goes_through_wireguard

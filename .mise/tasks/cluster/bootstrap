@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, but the resources annotated SkipDryRunOnMissingResource=true, whose CRD a controller installs once running and that Argo CD applies later, its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"

@@ -31,14 +31,17 @@ last, so a cluster file cannot change them. It fails when two components of a cl
 when a stage with `merge: auto` waits for an upstream whose App another cluster names. GKE gets neither
 `gateway-api` nor `cilium`: it owns its Gateway API CRDs and runs Dataplane V2.
 
-**Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and
-leaves node-to-node encryption off, since Cilium removes it in its next version. Gateways, and every other
-LoadBalancer Service, get an address from the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values
-of the cluster file sets, which the render requires, and a node announces it over L2 (ARP). On kind, the pool lies in
-the subnet of the `kind` Docker network (`docker network inspect kind`), above the addresses Docker gives the nodes;
-each kind cluster has its own block, though they never run together. `cluster:check` creates a Gateway, checks that
-its address comes from the pool and that it answers from the node network, and checks that pod traffic between two
-nodes goes through `cilium_wg0`.
+**Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and leaves
+node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options
+in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is opportunistic: strict
+mode is off, so Cilium does not drop unencrypted pod traffic; enforcing it is
+[#143](https://github.com/gsuquet/infra/issues/143). Gateways, and every other LoadBalancer Service, get an address from
+the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, which the render
+requires, and a node announces it over L2 (ARP). On kind, the pool lies in the subnet of the `kind` Docker network,
+above the addresses Docker gives the nodes: the pools of the kind clusters assume that Docker gave it 172.18.0.0/16
+([#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network). Each kind cluster has its own
+block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
+and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
@@ -80,8 +83,9 @@ security context of its pods, and the requests, limits, host ports and security 
 HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
 fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
 clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to set on every
-generated cluster (the Gateway address pool of `cilium`, from the documentation range 192.0.2.0/28), `tenants/` the tenant every generated cluster onboards, and `github-apps/` the default
-GitHub App whose fixture IDs each generated cluster renders.
+generated cluster (the Gateway address pool of `cilium`, from the documentation range 192.0.2.0/28), `tenants/` the
+tenant every generated cluster onboards, and `github-apps/` the default GitHub App whose fixture IDs each generated
+cluster renders.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
@@ -91,15 +95,14 @@ names the infra commit. The render moves every CRD to wave -1 and marks it `Prun
 tenant Applications and the root Application take the wave after the highest component wave.
 
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
-gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium,
-and Argo CD once CoreDNS is ready, then the AppProjects and the root Application. It leaves to Argo CD the resources
+gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium, and
+Argo CD once CoreDNS is ready, then the AppProjects and the root Application. It leaves to Argo CD the resources
 annotated `SkipDryRunOnMissingResource=true`, whose CRD a controller of the same render installs once it runs, such as
 the Cilium LB IPAM pool and L2 announcement policy; `manifests:validate` skips them too, since no render holds their
-CRD. It also creates
-`argocd-notifications-secret` from `~/.config/infra/github-apps/<app>.pem`, outside Argo CD, where `<app>` is the
-`infra.gsuquet.com/github-app` annotation of the `argocd-notifications-cm` it applies, so the key always matches the
-IDs that ConfigMap holds. Argo CD adopts the rest from gitops-platform and installs every other component. For a
-kind cluster, `cluster:up` passes `--allow-unmerged`, which renders this checkout instead of reading `main`.
+CRD. It also creates `argocd-notifications-secret` from `~/.config/infra/github-apps/<app>.pem`, outside Argo CD, where
+`<app>` is the `infra.gsuquet.com/github-app` annotation of the `argocd-notifications-cm` it applies, so the key always
+matches the IDs that ConfigMap holds. Argo CD adopts the rest from gitops-platform and installs every other component.
+For a kind cluster, `cluster:up` passes `--allow-unmerged`, which renders this checkout instead of reading `main`.
 
 ## Why it works this way
 

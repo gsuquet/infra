@@ -5,6 +5,8 @@ check_namespace=cilium-check-gateway
 gateway=pool-check
 redirect_hostname="gateway-check.invalid"
 poll_seconds=2
+lease_prefix=cilium-l2announce-
+lease_suffix="cilium-gateway-$gateway"
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
 
 fail() {
@@ -50,6 +52,13 @@ in_a_pool() {
   return 1
 }
 
+l2_announcement_holder() {
+  kubectl get leases --namespace "$NAMESPACE" --output json |
+    jq -r --arg prefix "$lease_prefix" --arg suffix "$lease_suffix" --arg namespace "$check_namespace" '.items[]
+      | select((.metadata.name | startswith($prefix) and endswith($suffix) and contains($namespace)) and (.spec.holderIdentity // "") != "")
+      | "\(.metadata.name) \(.spec.holderIdentity)"' | head -n 1
+}
+
 delete_the_check_namespace() {
   kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
 }
@@ -74,18 +83,19 @@ kind_network_subnets() {
   local node network
   node="$(kind_node_container)"
   network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
-  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | grep -v ':'
+  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | grep -v ':' || true
 }
 
 check_that_the_address_is_on_the_kind_network() {
   local address="$1" subnet subnets
   [ "$TARGET" = kind ] || return 0
   subnets="$(kind_network_subnets)"
+  [ -n "$subnets" ] || fail "the kind Docker network has no IPv4 subnet"
   while IFS= read -r subnet; do
     [ -n "$subnet" ] || continue
     in_cidr "$address" "$subnet" && return 0
   done <<<"$subnets"
-  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): set the cilium loadBalancerIPPool of gitops/clusters/$CLUSTER/cluster.yaml inside it"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters assume 172.18.0.0/16, so with no kind cluster running, recreate it with docker network rm kind && docker network create --subnet 172.18.0.0/16 kind, and keep the pool of the cluster file (https://github.com/gsuquet/infra/issues/142)"
 }
 
 delete_the_check_namespace
@@ -134,12 +144,11 @@ in_a_pool "$address" || fail "Gateway $gateway got $address, outside every Ciliu
 check_that_the_address_is_on_the_kind_network "$address"
 printf 'Gateway %s got %s from the CiliumLoadBalancerIPPool\n' "$gateway" "$address"
 
-lease="cilium-l2announce-$check_namespace.cilium-gateway-$gateway"
-until holder="$(kubectl get lease --namespace "$NAMESPACE" "$lease" --output jsonpath='{.spec.holderIdentity}' 2>/dev/null)" && [ -n "$holder" ]; do
-  [ "$SECONDS" -lt "$deadline" ] || fail "no node holds the L2 announcement lease $lease of $address"
+until announcement="$(l2_announcement_holder)" && [ -n "$announcement" ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "no node holds an L2 announcement lease of $address: none in $NAMESPACE starts with $lease_prefix, contains $check_namespace and ends with $lease_suffix with a holder"
   sleep "$poll_seconds"
 done
-printf '%s announces %s over L2\n' "$holder" "$address"
+printf '%s announces %s over L2 (lease %s)\n' "${announcement#* }" "$address" "${announcement%% *}"
 
 until response="$(http_head_from_the_node_network "http://$address/" 2>&1)" && grep -qiE "^location: http://$redirect_hostname(:80)?/" <<<"$response"; do
   [ "$SECONDS" -lt "$deadline" ] || fail "Gateway $gateway does not answer on $address with its redirect: $response"
