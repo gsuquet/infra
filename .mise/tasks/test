@@ -1,18 +1,44 @@
 #!/usr/bin/env bash
-#MISE description="Run every test of the repository, one after the other: schemas:check with the cases of tests/schemas/, then each *:test task of .mise/tasks/, which run the cases of tests/<task>/, the tests of gitops/components/<component>/tests/ (manifests:test) and terraform test in each Terraform folder with a tests/ folder (terraform:test)"
+#MISE description="Run every test of the repository, one after the other: schemas:check with the cases of tests/schemas/, then each *:test task of .mise/tasks/, which run the cases of tests/<task>/, the tests of gitops/components/<component>/tests/ (manifests:test) and terraform test in each Terraform folder with a tests/ folder (terraform:test). Fail when no *:test task is found, or when a folder of tests/ or a gitops/components/<component>/tests/ is read by no task"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require jq mise
+require git jq mise
+
+tasks_folder="$(pwd -P)/.mise/tasks/"
+
+test_folders() {
+  local folder
+  for folder in tests/*/ gitops/components/*/tests/; do
+    if [ -d "$folder" ]; then printf '%s\n' "${folder%/}"; fi
+  done
+}
+
+folders_read_by_no_task() {
+  local folder
+  while IFS= read -r folder; do
+    git grep --untracked -qE "^[^#].*$folder" -- .mise/tasks ':(exclude).mise/tasks/test' || printf '%s\n' "$folder"
+  done < <(test_folders)
+}
+
+unread_folders="$(folders_read_by_no_task)"
+if [ -n "$unread_folders" ]; then
+  log_error "No task reads these test folders, so their tests would never run: ${unread_folders//$'\n'/, }"
+  exit 1
+fi
 
 test_tasks=(schemas:check)
 while IFS= read -r task; do test_tasks+=("$task"); done < <(
-  mise tasks ls --json | jq -r --arg tasks "$PWD/.mise/tasks/" \
+  mise tasks ls --json | jq -r --arg tasks "$tasks_folder" \
     '.[] | select((.name | endswith(":test")) and (.source | startswith($tasks))) | .name' | LC_ALL=C sort
 )
+if [ "${#test_tasks[@]}" -eq 1 ]; then
+  log_error "No *:test task found in $tasks_folder"
+  exit 1
+fi
 
 failed=()
 for task in "${test_tasks[@]}"; do

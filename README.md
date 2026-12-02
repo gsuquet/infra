@@ -172,9 +172,9 @@ mise run lint:lock
 `mise run test` runs every test, each beside what it tests:
 
 ```text
-tests/<task>/<case>/                     input and expected output of one case of a task test
+tests/<name>/<case>/                     input and expected output of one case of a <name>:* task
 gitops/components/<component>/tests/     cases of one component, never rendered
-<terraform root or module>/tests/        terraform test files, with mocked providers
+<terraform root or module>/tests/        *.tftest.hcl, every provider mocked, run by terraform:test only
 ```
 
 `mise run manifests:test --update` rewrites its `expected/` folders after an intended change.

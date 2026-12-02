@@ -47,15 +47,6 @@ existing_gitops_roots() {
   return 0
 }
 
-terraform_folders_of() {
-  local path folder
-  for path in "$@"; do
-    if [ -d "$path" ]; then folder="${path%/}"; else folder="$(dirname "$path")"; fi
-    folder="${folder%%/tests/*}"
-    printf '%s\n' "${folder%/tests}"
-  done | LC_ALL=C sort -u
-}
-
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort

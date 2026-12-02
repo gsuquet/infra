@@ -26,7 +26,7 @@ fi
 printf 'Changed files:\n%s\n' "$changed" >&2
 
 shared_tooling='^(\.mise/config\.toml|\.mise/mise\.lock|\.mise/locks/.*|\.github/workflows/ci\.yml)$'
-terraform_tooling='^(\.tflint\.hcl|\.mise/tasks/lint/terraform|\.mise/tasks/terraform/test|\.mise/tasks/_lib/gitops\.sh)$'
+terraform_tooling='^(\.tflint\.hcl|\.mise/tasks/lint/terraform|\.mise/tasks/terraform/test|\.mise/tasks/_lib/terraform\.sh)$'
 terraform_files='(\.tf|\.tfvars|\.tftest\.hcl|\.tfmock\.hcl|(^|/)\.terraform\.lock\.hcl)$'
 
 needs_check() {
