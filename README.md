@@ -71,9 +71,8 @@ mise run manifests:render --cluster loc-kind-01
 
 ### Configure infra
 
-1. Enable a component in the cluster file and override its values under `values`. They apply after the component's
-   `sources/values.yaml`, `values-<target>.yaml` and `values-<profile>.yaml`, where `profile` is `local` or
-   `production` (the default): see [values layers](docs/explanation/about-gitops-delivery.md#how-it-works).
+1. Enable a component in the cluster file, and override its values under `values`, applied after its
+   [values layers](docs/explanation/about-gitops-delivery.md#how-it-works):
 
     ```text
     gitops/clusters/<cluster>/cluster.yaml   target, profile, components and tenants of one cluster

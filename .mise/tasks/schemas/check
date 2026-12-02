@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that each sources/values-<layer>.yaml of a component names a profile or one of its targets, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -63,15 +63,23 @@ catalog_field() {
 }
 
 check_the_values_layers() {
-  local file="$1" layer suffix profiles
+  local file="$1" layer suffix profiles default_profile
   profiles="$(yq -r '.properties.profile.enum | join(" ")' "$cluster_schema")"
-  for layer in "$(dirname "$file")"/sources/values-*.yaml; do
+  default_profile="$(yq -r '.properties.profile.default' "$cluster_schema")"
+  for layer in "$(dirname "$file")"/sources/values-*; do
     [ -f "$layer" ] || continue
+    if [ "${layer%.yaml}" = "$layer" ]; then
+      fail "$layer: a values layer is named values-<target or profile>.yaml, so no render reads it"
+      continue
+    fi
     suffix="$(basename "$layer" .yaml)"
     suffix="${suffix#values-}"
-    [[ " $profiles " == *" $suffix "* ]] && continue
-    SUFFIX="$suffix" yq -e '.targets | any_c(. == strenv(SUFFIX))' "$file" > /dev/null 2>&1 \
-      || fail "$layer: '$suffix' is neither a profile ($profiles) nor a target of $file, so no render reads it"
+    if [ "$suffix" = "$default_profile" ]; then
+      fail "$layer: $default_profile is the default profile, whose configuration is sources/values.yaml"
+    elif [[ " $profiles " != *" $suffix "* ]]; then
+      SUFFIX="$suffix" yq -e '.targets | any_c(. == strenv(SUFFIX))' "$file" > /dev/null 2>&1 \
+        || fail "$layer: '$suffix' is neither a profile ($profiles) nor a target of $file, so no render reads it"
+    fi
   done
 }
 

@@ -50,14 +50,28 @@ existing_gitops_roots() {
 cluster_schema=schemas/cluster.schema.json
 
 target_of() {
-  yq '.target' "$1"
+  local target
+  target="$(yq '.target // ""' "$1")" || return 1
+  if [ -z "$target" ]; then
+    log_error "$1: has no target"
+    return 1
+  fi
+  printf '%s\n' "$target"
 }
 
 profile_of() {
-  local profile
-  profile="$(yq '.profile // ""' "$1")"
+  local profile profiles
+  profiles="$(yq -r '.properties.profile.enum // [] | join(" ")' "$cluster_schema")" || {
+    log_error "$cluster_schema: cannot read the profiles"
+    return 1
+  }
+  profile="$(yq '.profile // ""' "$1")" || return 1
   if [ -z "$profile" ]; then
-    profile="$(yq -r '.properties.profile.default' "$cluster_schema")"
+    profile="$(yq -r '.properties.profile.default // ""' "$cluster_schema")" || return 1
+  fi
+  if [ -z "$profile" ] || [[ " $profiles " != *" $profile "* ]]; then
+    log_error "$1: profile '$profile' is not one of the profiles of $cluster_schema ($profiles)"
+    return 1
   fi
   printf '%s\n' "$profile"
 }

@@ -148,7 +148,7 @@ render_component() {
   local catalog="$root/components/$component"
   local chart="$catalog/sources"
   local component_out="$cluster_out/$component"
-  local namespace kube_version cluster_overrides manifest api_versions layer
+  local namespace kube_version cluster_overrides manifest api_versions layer target profile
   local values_in_merge_order=()
 
   if [ ! -f "$catalog/component.yaml" ] || [ ! -f "$chart/Chart.yaml" ]; then
@@ -156,6 +156,8 @@ render_component() {
     return 1
   fi
   namespace="$(yq '.namespace' "$catalog/component.yaml")"
+  target="$(target_of "$cluster_file")" || return 1
+  profile="$(profile_of "$cluster_file")" || return 1
   kube_version="$(yq '.kubernetesVersion' "$cluster_file")"
   api_versions="$(yq '.apiVersions // [] | join(",")' "$cluster_file")"
 
@@ -165,7 +167,7 @@ render_component() {
   manifest="$work/manifest.yaml"
   COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$cluster_file" > "$cluster_overrides"
 
-  for layer in "$chart/values-$(target_of "$cluster_file").yaml" "$chart/values-$(profile_of "$cluster_file").yaml"; do
+  for layer in "$chart/values-$target.yaml" "$chart/values-$profile.yaml"; do
     if [ -f "$layer" ]; then
       values_in_merge_order+=(--values "$layer")
     fi
@@ -223,8 +225,9 @@ write_promotion_pipelines() {
 }
 
 write_gitops_values() {
-  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file
-  CLUSTER="$cluster_file" PROFILE="$(profile_of "$cluster_file")" PIPELINES="$promotion_pipelines" \
+  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file profile
+  profile="$(profile_of "$cluster_file")" || return 1
+  CLUSTER="$cluster_file" PROFILE="$profile" PIPELINES="$promotion_pipelines" \
     yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "profile": strenv(PROFILE), "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue

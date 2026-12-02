@@ -11,6 +11,6 @@ data:
   tenants: ""
   profile: "production"
   defaultsOnly: "defaults"
-  upToCluster: "production"
-  upToProfile: "production"
+  upToCluster: "kind"
+  upToProfile: "kind"
   upToTarget: "kind"
