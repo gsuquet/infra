@@ -23,7 +23,6 @@ promotion:
     repository: gsuquet/infra
     branch: main
     componentFolder: gitops/components/%s
-    componentTestsFolder: gitops/components/%s/tests
     renderInputs:
       - glob:gitops/clusters/*/cluster.yaml
       - glob:gitops/components/*/component.yaml
