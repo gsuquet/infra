@@ -7,4 +7,4 @@ while IFS= read -r name; do crds+=("crd/$name"); done < <(yq -N '.metadata.name'
   printf '%s/sources/crds/ holds no CRD\n' "$COMPONENT_DIR" >&2
   exit 1
 }
-kubectl wait --for=condition=Established --timeout=60s "${crds[@]}"
+kubectl wait --for=condition=Established --timeout="${CHECK_TIMEOUT_SECONDS}s" "${crds[@]}"

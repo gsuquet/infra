@@ -1,0 +1,8 @@
+{
+  "metadata": {
+    "labels": {
+      "kubernetes.io/metadata.name": "alpha"
+    },
+    "name": "alpha"
+  }
+}

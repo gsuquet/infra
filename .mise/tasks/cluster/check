@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, PROFILE, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE and KUBECONFIG set; a non-zero exit fails it. Fails naming each failed check and its component"
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, PROFILE, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; a non-zero exit fails it. The drain evicts the pods of one worker under the PodDisruptionBudgets within the deadline, uncordons it, then waits for the workloads and the Applications; it is skipped when an earlier check failed. Fails naming each failed check and its component"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
 #USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
 #USAGE flag "--list" help="Print the checks that the cluster file selects, one per line, without a cluster"
-#USAGE flag "--timeout <seconds>" default="600" help="How long the Applications have to become Synced and Healthy, and a drain to finish"
+#USAGE flag "--timeout <seconds>" default="600" help="Deadline of the whole run, from its first check: every wait and each component check gets what is left of it"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -50,6 +50,13 @@ component_field() {
   yq "$2" "$catalog/$1/component.yaml"
 }
 
+component_field_or_fail() {
+  component_field "$1" "$3" || {
+    log_error "$catalog/$1/component.yaml: cannot read $2"
+    return 1
+  }
+}
+
 plan() {
   local component namespace levels single_replica_workloads folders folder malformed=0
   for component in $components; do
@@ -61,9 +68,9 @@ plan() {
 
   plan_line run applications - "$(paste -sd ' ' - <<< "$components")"
   for component in $components; do
-    levels="$(component_field "$component" '.podSecurity // {} | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(" ")')" || return 1
+    levels="$(component_field_or_fail "$component" podSecurity '.podSecurity // {} | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(" ")')" || return 1
     if [ -n "$levels" ]; then
-      namespace="$(component_field "$component" '.namespace')" || return 1
+      namespace="$(component_field_or_fail "$component" namespace '.namespace')" || return 1
       plan_line run pod-security "$component" "$namespace $levels"
     else
       plan_line skip pod-security "$component" "declares no podSecurity"
@@ -71,7 +78,7 @@ plan() {
   done
   for component in $components; do
     if [ "$profile" = "$availability_profile" ]; then
-      single_replica_workloads="$(component_field "$component" '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')" || return 1
+      single_replica_workloads="$(component_field_or_fail "$component" singleReplicaWorkloads '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')" || return 1
       plan_line run availability "$component" "profile $profile${single_replica_workloads:+, single replica allowed: $single_replica_workloads}"
     else
       plan_line skip availability "$component" "profile $profile"
@@ -100,6 +107,13 @@ export KUBECONFIG
 passed=()
 skipped=()
 failed=()
+deadline=$((SECONDS + timeout))
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
 
 application_problems() {
   local applications
@@ -111,15 +125,20 @@ application_problems() {
     [.items[] | {name: .metadata.name, sync: (.status.sync.status // "Unknown"), health: (.status.health.status // "Unknown")}] as $applications
     | ($enabled | split("\n") | map(select(. != "")))[] as $component
     | select([$applications[].name] | index($component) | not)
-    | "\($component): no Application"' <<< "$applications"
+    | "\($component): no Application"' <<< "$applications" || return 1
   jq -r '.items[]
     | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
-    | "\(.metadata.name): Application \(.status.sync.status // "Unknown") and \(.status.health.status // "Unknown")"' <<< "$applications"
+    | "\(.metadata.name): Application \(.status.sync.status // "Unknown") and \(.status.health.status // "Unknown")"' <<< "$applications" || return 1
 }
 
 wait_for_the_applications() {
-  local deadline=$((SECONDS + timeout)) problems problem
-  while problems="$(application_problems)" && [ -n "$problems" ]; do
+  local problems problem
+  while true; do
+    problems="$(application_problems)" || {
+      log_error "the Applications cannot be read: kubectl get applications returned no Application list"
+      return 1
+    }
+    [ -n "$problems" ] || return 0
     if [ "$SECONDS" -ge "$deadline" ]; then
       while IFS= read -r problem; do log_error "$problem"; done <<< "$problems"
       return 1
@@ -185,17 +204,21 @@ availability_problem_of() {
 }
 
 single_replica_reason_of() {
-  KIND="$2" NAME="$3" component_field "$1" '.singleReplicaWorkloads // [] | .[]
-    | select((.kind | downcase) == strenv(KIND) and .name == strenv(NAME)) | .reason'
+  local namespace
+  namespace="$(component_field "$1" '.namespace')" || return 1
+  [ "$3" = "$namespace" ] || return 0
+  WORKLOAD_KIND="$2" WORKLOAD_NAME="$4" component_field "$1" '.singleReplicaWorkloads // [] | .[]
+    | select((.kind | downcase) == strenv(WORKLOAD_KIND) and .name == strenv(WORKLOAD_NAME)) | .reason'
 }
 
 warn_about_the_untracked_single_replica_workloads() {
-  local component="$1" workloads="$2" tracked declared
-  tracked="$(awk '{print $1 "/" $3}' <<< "$workloads")"
+  local component="$1" workloads="$2" namespace tracked declared
+  namespace="$(component_field "$component" '.namespace')" || return 1
+  tracked="$(awk -v namespace="$namespace" '$2 == namespace {print $1 "/" $3}' <<< "$workloads")"
   while read -r declared; do
     [ -n "$declared" ] || continue
     grep -qxF -- "$declared" <<< "$tracked" \
-      || log_warn "$component: singleReplicaWorkloads names $declared, which its Application does not track"
+      || log_warn "$component: singleReplicaWorkloads names $declared, which its Application does not track in $namespace"
   done < <(component_field "$component" '.singleReplicaWorkloads // [] | .[] | (.kind | downcase) + "/" + .name')
 }
 
@@ -205,10 +228,10 @@ check_availability() {
     log_error "$component: its Application cannot be read"
     return 1
   }
-  warn_about_the_untracked_single_replica_workloads "$component" "$workloads"
+  warn_about_the_untracked_single_replica_workloads "$component" "$workloads" || return 1
   while read -r kind namespace name; do
     [ -n "$kind" ] || continue
-    reason="$(single_replica_reason_of "$component" "$kind" "$name")" || return 1
+    reason="$(single_replica_reason_of "$component" "$kind" "$namespace" "$name")" || return 1
     if [ -n "$reason" ]; then
       log_warn "$component: $kind/$name in $namespace skipped, it runs a single replica: $reason"
       continue
@@ -226,7 +249,7 @@ run_component_check() {
   local component="$1" check="$2" namespace
   namespace="$(component_field "$component" '.namespace')" || return 1
   CLUSTER="$cluster" PROFILE="$profile" TARGET="$target" COMPONENT="$component" \
-    COMPONENT_DIR="$catalog/$component" NAMESPACE="$namespace" \
+    COMPONENT_DIR="$catalog/$component" NAMESPACE="$namespace" CHECK_TIMEOUT_SECONDS="$(remaining_seconds)" \
     "$catalog/$component/tests/cluster/$check/check" < /dev/null
 }
 
@@ -241,6 +264,38 @@ uncordon_the_drained_node() {
 }
 trap uncordon_the_drained_node EXIT
 
+ready_replicas_shortfall_of() {
+  "$kubectl_command" get "$1" --namespace "$2" "$3" --output json \
+    | jq -r 'select((.status.readyReplicas // 0) < (.spec.replicas // 1)) | "\(.status.readyReplicas // 0) of \(.spec.replicas // 1)"'
+}
+
+wait_for_the_ready_replicas_of() {
+  local kind="$1" namespace="$2" name="$3" shortfall
+  while true; do
+    shortfall="$(ready_replicas_shortfall_of "$kind" "$namespace" "$name")" || return 1
+    [ -n "$shortfall" ] || return 0
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      log_error "$kind/$name in $namespace has $shortfall replicas ready"
+      return 1
+    fi
+    sleep "$poll_seconds"
+  done
+}
+
+update_strategy_of() {
+  "$kubectl_command" get "$1" --namespace "$2" "$3" --output json | jq -r '.spec.updateStrategy.type // .spec.strategy.type // ""'
+}
+
+wait_for_the_workload() {
+  local kind="$1" namespace="$2" name="$3" strategy
+  strategy="$(update_strategy_of "$kind" "$namespace" "$name")" || return 1
+  if [ "$strategy" = OnDelete ]; then
+    wait_for_the_ready_replicas_of "$kind" "$namespace" "$name"
+  else
+    "$kubectl_command" rollout status --namespace "$namespace" --timeout="$(remaining_seconds)s" "$kind/$name"
+  fi
+}
+
 wait_for_the_workloads_of_the_enabled_components() {
   local component workloads kind namespace name
   for component in $components; do
@@ -250,8 +305,8 @@ wait_for_the_workloads_of_the_enabled_components() {
     }
     while read -r kind namespace name; do
       [ -n "$kind" ] || continue
-      "$kubectl_command" rollout status --namespace "$namespace" --timeout="${timeout}s" "$kind/$name" || {
-        log_error "$component: $kind/$name in $namespace did not roll out after the drain"
+      wait_for_the_workload "$kind" "$namespace" "$name" || {
+        log_error "$component: $kind/$name in $namespace is not ready after the drain"
         return 1
       }
     done <<< "$workloads"
@@ -268,11 +323,11 @@ check_drain() {
   fi
   drained_node="$(head -n 1 <<< "$nodes")"
   log_info "drain: draining $drained_node"
-  "$kubectl_command" drain "$drained_node" --ignore-daemonsets --delete-emptydir-data --timeout="${timeout}s" || return 1
-  wait_for_the_workloads_of_the_enabled_components || return 1
-  wait_for_the_applications || return 1
+  "$kubectl_command" drain "$drained_node" --ignore-daemonsets --delete-emptydir-data --timeout="$(remaining_seconds)s" || return 1
   "$kubectl_command" uncordon "$drained_node" || return 1
   drained_node=""
+  wait_for_the_workloads_of_the_enabled_components || return 1
+  wait_for_the_applications
 }
 
 record() {
@@ -300,6 +355,11 @@ while read -r status check subject detail; do
   fi
   if [ "$status" = skip ]; then
     log_warn "$name: skipped, $detail"
+    record 2 "$name"
+    continue
+  fi
+  if [ "$check" = drain ] && [ "${#failed[@]}" -gt 0 ]; then
+    log_warn "drain: skipped, earlier checks failed"
     record 2 "$name"
     continue
   fi

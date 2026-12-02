@@ -12,6 +12,12 @@
         "namespace": "alpha"
       },
       {
+        "group": "apps",
+        "kind": "StatefulSet",
+        "name": "alpha-store",
+        "namespace": "alpha"
+      },
+      {
         "kind": "Service",
         "name": "alpha",
         "namespace": "alpha"
