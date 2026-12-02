@@ -27,3 +27,15 @@ variable "disable_default_cni" {
   default     = false
   nullable    = false
 }
+
+variable "workers" {
+  description = "Number of worker nodes beside the control plane; 0 schedules every pod on the control plane, at least 2 let cluster:check drain one"
+  type        = number
+  default     = 0
+  nullable    = false
+
+  validation {
+    condition     = var.workers >= 0 && floor(var.workers) == var.workers
+    error_message = "workers is a whole number of at least 0."
+  }
+}

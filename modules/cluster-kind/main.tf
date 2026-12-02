@@ -12,6 +12,14 @@ resource "kind_cluster" "this" {
       role = "control-plane"
     }
 
+    dynamic "node" {
+      for_each = range(var.workers)
+
+      content {
+        role = "worker"
+      }
+    }
+
     networking {
       disable_default_cni = var.disable_default_cni
       kube_proxy_mode     = var.disable_default_cni ? "none" : "iptables"
