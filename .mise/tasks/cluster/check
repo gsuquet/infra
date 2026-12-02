@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas and PodDisruptionBudgets of each component's workloads but its singleReplicaWorkloads, the executable check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. Fails naming each failed check and its component"
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, PROFILE, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE and KUBECONFIG set; a non-zero exit fails it. Fails naming each failed check and its component"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
 #USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
@@ -24,21 +24,23 @@ control_plane_label=node-role.kubernetes.io/control-plane
 pod_security_label_prefix=pod-security.kubernetes.io/
 minimum_workers_to_drain=2
 minimum_production_replicas=2
+availability_profile=production
+kubectl_command="${KUBECTL:-kubectl}"
 
 [ -f "$cluster_file" ] || {
   log_error "$cluster_file is missing"
   exit 1
 }
 case "$timeout" in
-  '' | *[!0-9]*)
-    log_error "--timeout takes a number of seconds, not '$timeout'"
+  '' | *[!0-9]* | 0*)
+    log_error "--timeout takes a number of seconds of at least 1, not '$timeout'"
     exit 1
     ;;
 esac
 
 profile="$(profile_of "$cluster_file")"
 target="$(target_of "$cluster_file")"
-components="$(yq '.components[].name' "$cluster_file")"
+components="$(yq '.components // [] | .[].name' "$cluster_file")"
 
 plan_line() {
   printf '%s %s %s%s\n' "$1" "$2" "$3" "${4:+ $4}"
@@ -49,7 +51,7 @@ component_field() {
 }
 
 plan() {
-  local component levels single_replica_workloads folders folder malformed=0
+  local component namespace levels single_replica_workloads folders folder malformed=0
   for component in $components; do
     [ -f "$catalog/$component/component.yaml" ] || {
       log_error "$cluster_file enables $component, which has no $catalog/$component/component.yaml"
@@ -59,16 +61,17 @@ plan() {
 
   plan_line run applications - "$(paste -sd ' ' - <<< "$components")"
   for component in $components; do
-    levels="$(component_field "$component" '.podSecurity // {} | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(" ")')"
+    levels="$(component_field "$component" '.podSecurity // {} | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(" ")')" || return 1
     if [ -n "$levels" ]; then
-      plan_line run pod-security "$component" "$(component_field "$component" '.namespace') $levels"
+      namespace="$(component_field "$component" '.namespace')" || return 1
+      plan_line run pod-security "$component" "$namespace $levels"
     else
       plan_line skip pod-security "$component" "declares no podSecurity"
     fi
   done
   for component in $components; do
-    if [ "$profile" = production ]; then
-      single_replica_workloads="$(component_field "$component" '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')"
+    if [ "$profile" = "$availability_profile" ]; then
+      single_replica_workloads="$(component_field "$component" '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')" || return 1
       plan_line run availability "$component" "profile $profile${single_replica_workloads:+, single replica allowed: $single_replica_workloads}"
     else
       plan_line skip availability "$component" "profile $profile"
@@ -84,13 +87,13 @@ plan() {
   return "$malformed"
 }
 
-checks="$(plan)"
+checks="$(plan)" || exit 1
 if [ "${usage_list:-false}" = "true" ]; then
   printf '%s\n' "$checks"
   exit 0
 fi
 
-require kubectl
+require "$kubectl_command"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG
 
@@ -100,7 +103,7 @@ failed=()
 
 application_problems() {
   local applications
-  applications="$(kubectl get applications --all-namespaces --output json)" || {
+  applications="$("$kubectl_command" get applications --all-namespaces --output json)" || {
     echo "kubectl could not list the Applications"
     return 0
   }
@@ -128,14 +131,14 @@ wait_for_the_applications() {
 check_pod_security() {
   local component="$1" namespace="$2" level mode expected actual labels problems=0
   shift 2
-  labels="$(kubectl get namespace "$namespace" --output json | jq '.metadata.labels // {}')" || {
+  labels="$("$kubectl_command" get namespace "$namespace" --output json | jq '.metadata.labels // {}')" || {
     log_error "$component: namespace $namespace is missing"
     return 1
   }
   for level in "$@"; do
     mode="${level%%=*}"
     expected="${level#*=}"
-    actual="$(jq -r --arg label "$pod_security_label_prefix$mode" '.[$label] // "unset"' <<< "$labels")"
+    actual="$(jq -r --arg label "$pod_security_label_prefix$mode" '.[$label] // "unset"' <<< "$labels")" || return 1
     if [ "$actual" != "$expected" ]; then
       log_error "$component: namespace $namespace has $pod_security_label_prefix$mode=$actual, expected $expected"
       problems=1
@@ -145,7 +148,7 @@ check_pod_security() {
 }
 
 workloads_of() {
-  kubectl get application --namespace "$ARGOCD_NAMESPACE" "$1" --output json \
+  "$kubectl_command" get application --namespace "$ARGOCD_NAMESPACE" "$1" --output json \
     | jq -r '.status.resources // [] | .[]
       | select(.group == "apps" and (.kind == "Deployment" or .kind == "StatefulSet"))
       | "\(.kind | ascii_downcase) \(.namespace) \(.name)"'
@@ -153,11 +156,11 @@ workloads_of() {
 
 availability_problem_of() {
   local kind="$1" namespace="$2" name="$3" workload pdbs
-  workload="$(kubectl get "$kind" --namespace "$namespace" "$name" --output json)" || {
+  workload="$("$kubectl_command" get "$kind" --namespace "$namespace" "$name" --output json)" || {
     echo "$kind/$name in $namespace is missing"
     return 0
   }
-  pdbs="$(kubectl get poddisruptionbudgets --namespace "$namespace" --output json)" || {
+  pdbs="$("$kubectl_command" get poddisruptionbudgets --namespace "$namespace" --output json)" || {
     echo "the PodDisruptionBudgets of $namespace cannot be listed"
     return 0
   }
@@ -186,20 +189,31 @@ single_replica_reason_of() {
     | select((.kind | downcase) == strenv(KIND) and .name == strenv(NAME)) | .reason'
 }
 
+warn_about_the_untracked_single_replica_workloads() {
+  local component="$1" workloads="$2" tracked declared
+  tracked="$(awk '{print $1 "/" $3}' <<< "$workloads")"
+  while read -r declared; do
+    [ -n "$declared" ] || continue
+    grep -qxF -- "$declared" <<< "$tracked" \
+      || log_warn "$component: singleReplicaWorkloads names $declared, which its Application does not track"
+  done < <(component_field "$component" '.singleReplicaWorkloads // [] | .[] | (.kind | downcase) + "/" + .name')
+}
+
 check_availability() {
   local component="$1" workloads kind namespace name reason problem problems=0
   workloads="$(workloads_of "$component")" || {
     log_error "$component: its Application cannot be read"
     return 1
   }
+  warn_about_the_untracked_single_replica_workloads "$component" "$workloads"
   while read -r kind namespace name; do
     [ -n "$kind" ] || continue
-    reason="$(single_replica_reason_of "$component" "$kind" "$name")"
+    reason="$(single_replica_reason_of "$component" "$kind" "$name")" || return 1
     if [ -n "$reason" ]; then
       log_warn "$component: $kind/$name in $namespace skipped, it runs a single replica: $reason"
       continue
     fi
-    problem="$(availability_problem_of "$kind" "$namespace" "$name")"
+    problem="$(availability_problem_of "$kind" "$namespace" "$name")" || return 1
     if [ -n "$problem" ]; then
       log_error "$component: $problem"
       problems=1
@@ -209,22 +223,40 @@ check_availability() {
 }
 
 run_component_check() {
-  local component="$1" check="$2"
+  local component="$1" check="$2" namespace
+  namespace="$(component_field "$component" '.namespace')" || return 1
   CLUSTER="$cluster" PROFILE="$profile" TARGET="$target" COMPONENT="$component" \
-    COMPONENT_DIR="$catalog/$component" NAMESPACE="$(component_field "$component" '.namespace')" \
+    COMPONENT_DIR="$catalog/$component" NAMESPACE="$namespace" \
     "$catalog/$component/tests/cluster/$check/check" < /dev/null
 }
 
 workers() {
-  kubectl get nodes --output json \
+  "$kubectl_command" get nodes --output json \
     | jq -r --arg label "$control_plane_label" '.items[] | select(.metadata.labels | has($label) | not) | .metadata.name'
 }
 
 drained_node=""
 uncordon_the_drained_node() {
-  [ -z "$drained_node" ] || kubectl uncordon "$drained_node" || log_error "kubectl uncordon $drained_node failed: run it by hand"
+  [ -z "$drained_node" ] || "$kubectl_command" uncordon "$drained_node" || log_error "kubectl uncordon $drained_node failed: run it by hand"
 }
 trap uncordon_the_drained_node EXIT
+
+wait_for_the_workloads_of_the_enabled_components() {
+  local component workloads kind namespace name
+  for component in $components; do
+    workloads="$(workloads_of "$component")" || {
+      log_error "$component: its Application cannot be read"
+      return 1
+    }
+    while read -r kind namespace name; do
+      [ -n "$kind" ] || continue
+      "$kubectl_command" rollout status --namespace "$namespace" --timeout="${timeout}s" "$kind/$name" || {
+        log_error "$component: $kind/$name in $namespace did not roll out after the drain"
+        return 1
+      }
+    done <<< "$workloads"
+  done
+}
 
 check_drain() {
   local nodes count
@@ -236,9 +268,10 @@ check_drain() {
   fi
   drained_node="$(head -n 1 <<< "$nodes")"
   log_info "drain: draining $drained_node"
-  kubectl drain "$drained_node" --ignore-daemonsets --delete-emptydir-data --timeout="${timeout}s" || return 1
+  "$kubectl_command" drain "$drained_node" --ignore-daemonsets --delete-emptydir-data --timeout="${timeout}s" || return 1
+  wait_for_the_workloads_of_the_enabled_components || return 1
   wait_for_the_applications || return 1
-  kubectl uncordon "$drained_node"
+  "$kubectl_command" uncordon "$drained_node" || return 1
   drained_node=""
 }
 

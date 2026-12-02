@@ -1,0 +1,10 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: loc-plan-05
+target: kind
+kubernetesVersion: 1.37.0
+profile: production
+components:
+  - name: garbled
+tenants: []

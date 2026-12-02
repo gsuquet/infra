@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/. A case with a gitops/ folder checks that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error. Any other case runs cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and down and --prune remove only stale kind entries. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-drain runs cluster:check on its cluster file with terraform and kubectl stubs: availability warns about a singleReplicaWorkloads entry its Application does not track, the drain is skipped below 2 workers, uncordons after a drain, a failed rollout or a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and down and --prune remove only stale kind entries. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -23,10 +23,18 @@ component_checks_of_the_catalog() {
 }
 
 check_the_plans_of() {
-  local case="$1" file name expected output errors status message plan_failures=0
+  local case="$1" file folder name expected output errors status message plan_failures=0 clusters=0
+  for folder in "$case"/expected/*/; do
+    [ -d "$folder" ] || continue
+    [ -f "$case/gitops/clusters/$(basename "$folder")/cluster.yaml" ] || {
+      log_error "${folder%/}: no cluster file $case/gitops/clusters/$(basename "$folder")/cluster.yaml"
+      plan_failures=$((plan_failures + 1))
+    }
+  done
   errors="$(mktemp)"
   for file in "$case"/gitops/clusters/*/cluster.yaml; do
     [ -f "$file" ] || continue
+    clusters=$((clusters + 1))
     name="$(basename "$(dirname "$file")")"
     expected="$case/expected/$name"
     status=0
@@ -53,7 +61,74 @@ check_the_plans_of() {
     fi
   done
   rm -f "$errors"
+  if [ "$clusters" -eq 0 ]; then
+    log_error "$case: has no gitops/clusters/<cluster>/cluster.yaml"
+    plan_failures=$((plan_failures + 1))
+  fi
   [ "$plan_failures" -eq 0 ]
+}
+
+check_the_drain_of() {
+  local case="$1" work infra stubs drain_failures=0
+  local cluster=loc-test-01 node=loc-test-01-worker
+  work="$(mktemp -d)"
+  infra="$work/infra"
+  stubs="$work/bin"
+  mkdir -p "$infra/clusters/$cluster" "$stubs"
+  ln -s "$PWD/.mise" "$infra/.mise"
+  ln -s "$PWD/schemas" "$infra/schemas"
+  : > "$infra/clusters/$cluster/main.tf"
+  : > "$infra/clusters/$cluster/kubeconfig"
+  cat > "$stubs/terraform" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$2 $3" = "output -raw" ] || exit 1
+printf './kubeconfig'
+STUB
+  cat > "$stubs/kubectl" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$CLUSTER_CHECK_CALLS"
+case "$*" in
+  "get applications "*) cat "$CLUSTER_CHECK_FIXTURES/applications.json" ;;
+  "get application "*) cat "$CLUSTER_CHECK_FIXTURES/application-alpha.json" ;;
+  "get nodes "*) cat "$CLUSTER_CHECK_FIXTURES/nodes/$CLUSTER_CHECK_NODES.json" ;;
+  "rollout status "*) exit "${CLUSTER_CHECK_ROLLOUT_STATUS:-0}" ;;
+  "drain "*) exit "${CLUSTER_CHECK_DRAIN_STATUS:-0}" ;;
+  "uncordon "*) exit "${CLUSTER_CHECK_UNCORDON_STATUS:-0}" ;;
+  *) exit 2 ;;
+esac
+STUB
+  chmod +x "$stubs/terraform" "$stubs/kubectl"
+
+  run_the_drain() {
+    local label="$1" nodes="$2" expected_status="$3" expected_uncordons="$4" expected_log="$5" log calls status=0 uncordons
+    shift 5
+    log="$work/$label.log"
+    calls="$work/$label.calls"
+    : > "$calls"
+    env "$@" CLUSTER_CHECK_CALLS="$calls" CLUSTER_CHECK_FIXTURES="$case" CLUSTER_CHECK_NODES="$nodes" \
+      TERRAFORM="$stubs/terraform" KUBECTL="$stubs/kubectl" \
+      MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
+      mise -C "$infra" run cluster:check --gitops "$case/gitops" --timeout 5 "$cluster" > "$log" 2>&1 < /dev/null || status=$?
+    uncordons="$(grep -c "^uncordon $node\$" "$calls" || true)"
+    if [ "$status" -ne "$expected_status" ] || [ "$uncordons" -ne "$expected_uncordons" ] || ! grep -qF -- "$expected_log" "$log"; then
+      cat "$log" >&2
+      log_error "$label: exit $status, $uncordons uncordon(s), expected exit $expected_status, $expected_uncordons uncordon(s) and '$expected_log'"
+      drain_failures=$((drain_failures + 1))
+    else
+      log_info "$label: exit $status, $uncordons uncordon(s), $expected_log"
+    fi
+  }
+
+  run_the_drain "one worker" one-worker 0 0 "drain: skipped, $cluster has 1 worker(s), the drain needs at least 2"
+  run_the_drain "two workers" two-workers 0 1 "passed: drain"
+  run_the_drain "a single-replica workload its Application does not track" one-worker 0 0 "alpha: singleReplicaWorkloads names deployment/ghost, which its Application does not track"
+  run_the_drain "a failed drain" two-workers 1 1 "failed: drain" CLUSTER_CHECK_DRAIN_STATUS=1
+  run_the_drain "a failed rollout after the drain" two-workers 1 1 "alpha: deployment/alpha in alpha did not roll out after the drain" CLUSTER_CHECK_ROLLOUT_STATUS=1
+  run_the_drain "a failed uncordon" two-workers 1 2 "kubectl uncordon $node failed: run it by hand" CLUSTER_CHECK_UNCORDON_STATUS=1
+  rm -rf "$work"
+  [ "$drain_failures" -eq 0 ]
 }
 
 if [ -z "${usage_case:-}" ]; then
@@ -64,10 +139,21 @@ if [ -z "${usage_case:-}" ]; then
   exit
 fi
 fixtures="$(existing_case_folder "$usage_case")"
-if [ -d "$fixtures/gitops" ]; then
-  check_the_plans_of "$fixtures"
-  exit
-fi
+case "$(basename "$fixtures")" in
+  check-plan | check-plan-refused)
+    check_the_plans_of "$fixtures"
+    exit
+    ;;
+  check-drain)
+    check_the_drain_of "$fixtures"
+    exit
+    ;;
+  kubeconfig) ;;
+  *)
+    log_error "$fixtures: cluster:test runs the cases check-plan, check-plan-refused, check-drain and kubeconfig only"
+    exit 1
+    ;;
+esac
 cluster=loc-test-01
 entry="kind-$cluster"
 

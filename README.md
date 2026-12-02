@@ -9,8 +9,8 @@ the clusters (kind on a developer machine today, Talos and GKE planned) and the 
 A catalog of Helm charts in `gitops/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
-infra stores no rendered output: gitops-platform renders it, and promotion decides which commit reaches which
-cluster.
+Unlike a repository that commits its rendered manifests, infra stores no rendered output: the render runs in
+gitops-platform, and a promotion pipeline decides which commit reaches which cluster.
 
 ```mermaid
 flowchart LR
@@ -32,8 +32,8 @@ re-applies the bootstrap.
 
 ## Who this project is for
 
-This project is for platform operators who add a cluster or a component, change its values, and promote it from
-one cluster to the next.
+This project is intended for platform operators who want to add a cluster or a component, change its values, and
+promote it from one cluster to the next.
 
 ## Project dependencies
 
@@ -177,13 +177,13 @@ Tests live beside what they test:
 tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
 gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
 gitops/components/<c>/tests/cluster/<check>/check
-                                         executable that cluster:check runs on a cluster that enables <c>
+                                         executable that cluster:check runs on a cluster that enables <c>, from
+                                         the repository root, stdin /dev/null, with CLUSTER, PROFILE, TARGET,
+                                         COMPONENT, COMPONENT_DIR, NAMESPACE and KUBECONFIG set; non-zero fails
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 
 `mise run test` fails on a test folder no task runs.
-`cluster:check` replaces the ad-hoc kind acceptance scripts and names no component; `--list` prints the checks a
-cluster file selects.
 `mise run manifests:test --update` rewrites its `expected/` folders.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.

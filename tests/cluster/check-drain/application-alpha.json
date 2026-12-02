@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "alpha",
+    "namespace": "argocd"
+  },
+  "status": {
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "alpha",
+        "namespace": "alpha"
+      },
+      {
+        "kind": "Service",
+        "name": "alpha",
+        "namespace": "alpha"
+      }
+    ]
+  }
+}

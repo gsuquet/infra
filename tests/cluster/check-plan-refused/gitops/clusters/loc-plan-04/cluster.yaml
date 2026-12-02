@@ -6,6 +6,5 @@ target: kind
 kubernetesVersion: 1.37.0
 profile: production
 components:
-  - name: alpha
   - name: delta
 tenants: []

@@ -1,0 +1,16 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: alpha
+description: Runs one Deployment, which the drain evicts, and lists it and an untracked one as single-replica workloads.
+namespace: alpha
+baseline: false
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: alpha
+    reason: It is a fixture.
+  - kind: Deployment
+    name: ghost
+    reason: Its Application does not track it.
+targets:
+  - kind
