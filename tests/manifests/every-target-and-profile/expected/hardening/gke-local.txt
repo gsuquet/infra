@@ -1,0 +1,36 @@
+Deployment argocd/argocd-applicationset-controller container applicationset-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-applicationset-controller: replicas=0 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-notifications-controller container notifications-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-notifications-controller: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-redis container redis: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment argocd/argocd-redis: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"runAsNonRoot":true,"runAsUser":999,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-repo-server container repo-server: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-repo-server initContainer copyutil: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-repo-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-server container server: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment argocd/argocd-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager container cert-manager-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-cainjector container cert-manager-cainjector: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-cainjector: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager-webhook container cert-manager-webhook: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-webhook: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment kargo/kargo-api container api: requests={} limits={} securityContext={}
+Deployment kargo/kargo-api: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Deployment kargo/kargo-controller container controller: requests={} limits={} securityContext={}
+Deployment kargo/kargo-controller: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Deployment kargo/kargo-external-webhooks-server container webhooks-server: requests={} limits={} securityContext={}
+Deployment kargo/kargo-external-webhooks-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Deployment kargo/kargo-management-controller container management-controller: requests={} limits={} securityContext={}
+Deployment kargo/kargo-management-controller: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Deployment kargo/kargo-webhooks-server container webhooks-server: requests={} limits={} securityContext={}
+Deployment kargo/kargo-webhooks-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Namespace argocd: no pod-security label
+Namespace cert-manager: no pod-security label
+Namespace fixture-app: pod-security.kubernetes.io/enforce=restricted
+Namespace kargo-shared-resources: no pod-security label
+Namespace kargo-system-resources: no pod-security label
+Namespace kargo: no pod-security label
+Namespace platform: no pod-security label
+StatefulSet argocd/argocd-application-controller container application-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+StatefulSet argocd/argocd-application-controller: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}

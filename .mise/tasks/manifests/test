@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare them without the files of charts/ and crds/ of each component, and the values each component's chart receives after every layer, with its expected/; then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (workload replicas, priority classes, resources and security contexts, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -143,7 +143,7 @@ printf '%s\n' "$kargo_settings" >&2
 merge_flipped_fixture="$work/merge-flipped/gitops"
 merge_flipped_render="$work/merge-flipped/rendered"
 merge_flipped_pipeline="$merge_flipped_fixture/promotion/hello.yaml"
-merge_flipped_stage=stage-platform-kind-host--hello.yaml
+merge_flipped_stage="stage-platform-kind-host--hello.yaml"
 mkdir -p "$work/merge-flipped"
 cp -R "$fixture" "$merge_flipped_fixture"
 CLUSTER="$host_cluster" yq -i '(.stages[] | select(.cluster == strenv(CLUSTER))).merge = "manual"' "$merge_flipped_pipeline"
@@ -180,12 +180,13 @@ values_of_every_generated_cluster="$test_cases/$generated_case/cluster-values.ya
 tenants_of_every_generated_cluster="$test_cases/$generated_case/tenants"
 
 components_of_the_catalog_for_target() {
-  local component_file
+  local component_file supports_the_target
   for component_file in "$catalog"/*/component.yaml; do
-    TARGET="$1" yq -e '.targets | any_c(. == strenv(TARGET))' "$component_file" > /dev/null 2>&1 \
-      && basename "$(dirname "$component_file")"
+    supports_the_target="$(TARGET="$1" yq '.targets | any_c(. == strenv(TARGET))' "$component_file")" || return 1
+    if [ "$supports_the_target" = "true" ]; then
+      basename "$(dirname "$component_file")"
+    fi
   done
-  return 0
 }
 
 newest_kubernetes_version_of_the_real_clusters() {
@@ -211,7 +212,8 @@ check_that_the_cluster_values_name_catalog_components() {
 }
 
 write_the_generated_cluster() {
-  local target="$1" profile="$2" kubernetes_version="$3" tenants="$4" cluster="$1-$2" cluster_file component
+  local target="$1" profile="$2" kubernetes_version="$3" tenants="$4" cluster="$1-$2" cluster_file component components
+  components="$(components_of_the_catalog_for_target "$target")"
   cluster_file="$generated_root/clusters/$cluster/cluster.yaml"
   mkdir -p "$(dirname "$cluster_file")"
   CLUSTER="$cluster" TARGET="$target" PROFILE="$profile" VERSION="$kubernetes_version" TENANTS="$tenants" \
@@ -222,7 +224,7 @@ write_the_generated_cluster() {
     [ -n "$component" ] || continue
     COMPONENT="$component" VALUES="$values_of_every_generated_cluster" \
       yq -i '.components += [{"name": strenv(COMPONENT), "values": (load(strenv(VALUES)) | .[strenv(COMPONENT)] // {})}]' "$cluster_file"
-  done < <(components_of_the_catalog_for_target "$target")
+  done <<< "$components"
   CLUSTER="$cluster" yq -i '.stages += [{"cluster": strenv(CLUSTER), "promote": true}]' "$generated_root/promotion/default.yaml"
 }
 
@@ -246,12 +248,67 @@ generate_a_cluster_for_each_target_and_profile() {
   log_info "Generated one cluster for each target and profile of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
 }
 
+# shellcheck disable=SC2016
+hardening_digest_of_the_cluster() {
+  local root="$1" rendered_cluster="$2" component_folder expression
+  local workload='select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet")
+    | (.kind + " " + (.metadata.namespace // strenv(NAMESPACE)) + "/" + .metadata.name) as $workload'
+  local pod_settings="$workload"' | .spec.template.spec as $pod
+    | $workload + ": replicas=" + ((.spec.replicas // "-") | tostring)
+      + " priorityClassName=" + ($pod.priorityClassName // "-")
+      + " hostNetwork=" + (($pod.hostNetwork // false) | tostring)
+      + " hostPID=" + (($pod.hostPID // false) | tostring)
+      + " hostIPC=" + (($pod.hostIPC // false) | tostring)
+      + " securityContext=" + (($pod.securityContext // {}) | to_json(0))'
+  local container_settings="$workload"' | ((.spec.template.spec.initContainers // []) | map({"type": "initContainer", "container": .}))
+      + ((.spec.template.spec.containers // []) | map({"type": "container", "container": .}))
+    | .[] | $workload + " " + .type + " " + .container.name
+      + ": requests=" + ((.container.resources.requests // {}) | to_json(0))
+      + " limits=" + ((.container.resources.limits // {}) | to_json(0))
+      + " securityContext=" + ((.container.securityContext // {}) | to_json(0))'
+  local disruption_budgets='select(.kind == "PodDisruptionBudget")
+    | "PodDisruptionBudget " + (.metadata.namespace // strenv(NAMESPACE)) + "/" + .metadata.name
+      + ": selector=" + ((.spec.selector // {}) | to_json(0))
+      + " minAvailable=" + ((.spec.minAvailable // "-") | tostring)
+      + " maxUnavailable=" + ((.spec.maxUnavailable // "-") | tostring)'
+  local pod_security_labels='select(.kind == "Namespace")
+    | "Namespace " + .metadata.name + ": "
+      + ((.metadata.labels // {}) | to_entries | map(select(.key | test("^pod-security\\.kubernetes\\.io/")) | .key + "=" + .value)
+        | (select(length > 0) | join(" ")) // "no pod-security label")'
+  for component_folder in "$rendered_cluster"/*/; do
+    for expression in "$pod_settings" "$container_settings" "$disruption_budgets" "$pod_security_labels"; do
+      NAMESPACE="$(yq '.namespace' "$root/components/$(basename "$component_folder")/component.yaml")" \
+        yq -N "$expression" "$component_folder"*.yaml
+    done
+  done | LC_ALL=C sort
+}
+
+drop_the_stages_of_the_other_clusters() {
+  local cluster_folder cluster stage
+  for cluster_folder in "$@"; do
+    cluster="$(basename "$cluster_folder")"
+    for stage in "$cluster_folder"/kargo/stage-platform-*--*.yaml; do
+      [ -f "$stage" ] || continue
+      case "$(basename "$stage")" in
+        "stage-platform-$cluster--"*) ;;
+        *) rm -- "$stage" ;;
+      esac
+    done
+  done
+}
+
 generate_a_cluster_for_each_target_and_profile
 mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered" \
   --values-out "$generated_rendered_without_the_upstream_charts/values"
 mise run manifests:validate --source "$generated_root" --out "$generated_rendered"
 cp -R "$generated_rendered/clusters" "$generated_rendered_without_the_upstream_charts/clusters"
 drop_the_files_of_the_upstream_charts_and_crds "$generated_rendered_without_the_upstream_charts"/clusters/*/*/
+drop_the_stages_of_the_other_clusters "$generated_rendered_without_the_upstream_charts"/clusters/*
+mkdir -p "$generated_rendered_without_the_upstream_charts/hardening"
+for generated_cluster in "$generated_rendered"/clusters/*; do
+  hardening_digest_of_the_cluster "$generated_root" "$generated_cluster" \
+    > "$generated_rendered_without_the_upstream_charts/hardening/$(basename "$generated_cluster").txt"
+done
 
 notifications_fixtures="$notifications_tests/applications"
 expected_notifications="$notifications_tests/expected"

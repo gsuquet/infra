@@ -5,7 +5,7 @@
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
 #USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
 #USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/ and promotion/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
-#USAGE flag "--values-out <dir>" help="Also write the values each component's chart receives, its sources/values.yaml merged with every layer and without gitops.*, to <dir>/clusters/<cluster>/<component>.yaml (default: not written)"
+#USAGE flag "--values-out <dir>" help="Also write the values of each component's parent chart after every layer, without gitops.* and without the defaults of its subcharts, to <dir>/clusters/<cluster>/<component>.yaml, replaced like the render (default: not written). A key: null under a subchart key removes that subchart default, so it shows as null here"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
 
@@ -305,8 +305,9 @@ check_that_no_two_components_render_the_same_namespace() {
 }
 
 render_cluster() {
-  local root="$1" cluster_file="$2" cluster_out gitops_values component components
+  local root="$1" cluster_file="$2" cluster_out cluster_values_out gitops_values component components
   cluster_out="$out/clusters/$(basename "$(dirname "$cluster_file")")"
+  cluster_values_out="${values_out:+$values_out/clusters/$(basename "$cluster_out")}"
   if ! components="$(components_to_render "$cluster_file")"; then
     errors=$((errors + 1))
     return 0
@@ -314,9 +315,11 @@ render_cluster() {
   if [ -n "$only_component" ]; then
     log_info "Rendering $only_component of $cluster_file to $cluster_out/$only_component"
     rm -rf "${cluster_out:?}/$only_component"
+    [ -z "$cluster_values_out" ] || rm -f "$cluster_values_out/$only_component.yaml"
   else
     log_info "Rendering $cluster_file to $cluster_out"
     rm -rf "$cluster_out"
+    [ -z "$cluster_values_out" ] || rm -rf "$cluster_values_out"
   fi
 
   gitops_values="$work/gitops.yaml"

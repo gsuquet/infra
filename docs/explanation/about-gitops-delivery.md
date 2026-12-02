@@ -52,9 +52,12 @@ profile as `gitops.cluster.profile`.
 that lists the target, then renders it, validates it with kubeconform and compares it with
 `tests/manifests/every-target-and-profile/expected/`, so a layer is tested before any cluster uses it. The comparison
 leaves out the files of each component's `charts/` and `crds/`, which change with every upstream release; kubeconform
-still validates them. It compares instead the values each chart receives after every layer, in
-`expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or profile layer shows in the clusters
-it reaches. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the Argo CD
+still validates them. It compares instead the values of each parent chart after every layer, without the defaults of
+its subcharts, in `expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or profile layer shows
+in the clusters it reaches; a `key: null` under a subchart key removes that subchart default and shows as `null`.
+`expected/hardening/<cluster>.txt` digests the full render: replicas, priority class, requests, limits and security
+contexts of each workload, the PodDisruptionBudgets and the Pod Security labels. Each cluster's Kargo render is compared
+without the Stages of the other clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the Argo CD
 GitHub App IDs, and `tenants/` the tenant every generated cluster onboards.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
