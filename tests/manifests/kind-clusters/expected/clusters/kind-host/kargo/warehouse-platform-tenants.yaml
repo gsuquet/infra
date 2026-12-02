@@ -22,3 +22,5 @@ spec:
           - ".mise/tasks/manifests/render"
           - ".mise/tasks/_lib/gitops.sh"
           - ".mise/mise.lock"
+        excludePaths:
+          - "gitops/components/tenants/tests"
