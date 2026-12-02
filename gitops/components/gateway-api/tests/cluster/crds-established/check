@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+crds=()
+while IFS= read -r name; do crds+=("crd/$name"); done < <(yq -N '.metadata.name' "$COMPONENT_DIR"/sources/crds/*.yaml)
+[ "${#crds[@]}" -gt 0 ] || {
+  printf '%s/sources/crds/ holds no CRD\n' "$COMPONENT_DIR" >&2
+  exit 1
+}
+kubectl wait --for=condition=Established --timeout=60s "${crds[@]}"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+health="$(kubectl get --raw "/api/v1/namespaces/$NAMESPACE/services/https:argocd-server:https/proxy/healthz")"
+[ "$health" = ok ] || {
+  printf 'argocd-server answered %s to /healthz, expected ok\n' "$health" >&2
+  exit 1
+}

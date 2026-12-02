@@ -1,4 +1,14 @@
 {
+  "$defs": {
+    "podSecurityLevel": {
+      "description": "A Pod Security Standards level.",
+      "enum": [
+        "privileged",
+        "baseline",
+        "restricted"
+      ]
+    }
+  },
   "$id": "https://github.com/gsuquet/infra/schemas/component.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -31,6 +41,26 @@
       "maxLength": 63,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
+    },
+    "podSecurity": {
+      "additionalProperties": false,
+      "description": "Pod Security Standards levels that the component's namespace carries as pod-security.kubernetes.io/<mode> labels. cluster:check asserts each declared mode on every cluster that enables the component, and asserts nothing for a component that declares none.",
+      "minProperties": 1,
+      "properties": {
+        "audit": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/audit label."
+        },
+        "enforce": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/enforce label."
+        },
+        "warn": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/warn label."
+        }
+      },
+      "type": "object"
     },
     "syncWave": {
       "default": 1,

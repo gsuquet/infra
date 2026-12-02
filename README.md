@@ -9,8 +9,8 @@ the clusters (kind on a developer machine today, Talos and GKE planned) and the 
 A catalog of Helm charts in `gitops/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
-Unlike a repository that commits its rendered manifests, infra stores no rendered output: the render runs in
-gitops-platform, and a promotion pipeline decides which commit reaches which cluster.
+infra stores no rendered output: gitops-platform renders it, and promotion decides which commit reaches which
+cluster.
 
 ```mermaid
 flowchart LR
@@ -32,8 +32,8 @@ re-applies the bootstrap.
 
 ## Who this project is for
 
-This project is intended for platform operators who want to add a cluster or a component, change its values, and
-promote it from one cluster to the next.
+This project is for platform operators who add a cluster or a component, change its values, and promote it from
+one cluster to the next.
 
 ## Project dependencies
 
@@ -76,7 +76,7 @@ mise run manifests:render --cluster loc-kind-01
 
     ```text
     gitops/clusters/<cluster>/cluster.yaml   components and tenants of one cluster
-    gitops/components/<component>/           component.yaml (namespace, syncWave) and sources/ (Helm chart)
+    gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity) and sources/ (Helm chart)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
     gitops/tenants/<tenant>.yaml             projects of one tenant
     clusters/<cluster>/                      Terraform root that creates the cluster
@@ -113,10 +113,11 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     ```
 
 2. Create a throwaway kind cluster from this checkout. `cluster:up` runs Terraform, then hands the cluster to Argo
-   CD once; delete the cluster when done (untested here: it needs Docker).
+   CD once; `cluster:check` verifies it. Delete it when done.
 
     ```sh
     mise run cluster:up loc-kind-01
+    mise run cluster:check loc-kind-01
     mise run cluster:down loc-kind-01
     ```
 
@@ -174,10 +175,14 @@ Tests live beside what they test:
 ```text
 tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
 gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
+gitops/components/<c>/tests/cluster/<check>/check
+                                         executable that cluster:check runs on a cluster that enables <c>
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 
 `mise run test` fails on a test folder no task runs.
+`cluster:check` replaces the ad-hoc kind acceptance scripts and names no component; its `--list` prints the checks a
+cluster file selects.
 `mise run manifests:test --update` rewrites its `expected/` folders.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.

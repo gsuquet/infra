@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Lint and check the format of the shell scripts of the mise tasks (shellcheck, shfmt)"
+#MISE description="Lint and check the format of the shell scripts of the mise tasks and of the cluster checks of the components and of tests/ (shellcheck, shfmt)"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -17,7 +17,7 @@ while IFS= read -r file; do
   if has_a_shell_shebang_or_a_shellcheck_shell_directive "$file"; then
     files+=("$file")
   fi
-done < <(git ls-files --cached --others --exclude-standard -- .mise/tasks | LC_ALL=C sort)
+done < <(git ls-files --cached --others --exclude-standard -- .mise/tasks 'gitops/components/*/tests/cluster/*/check' 'tests/cluster/*/check' | LC_ALL=C sort)
 
 log_info "Checking ${#files[@]} script(s)"
 shellcheck --external-sources "${files[@]}"

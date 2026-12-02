@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas and PodDisruptionBudgets of each component's workloads, the executable check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. Fails naming each failed check and its component"
+#MISE dir="{{config_root}}"
+#USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
+#USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
+#USAGE flag "--list" help="Print the checks that the cluster file selects, one per line, without a cluster"
+#USAGE flag "--timeout <seconds>" default="600" help="How long the Applications have to become Synced and Healthy, and a drain to finish"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/_lib.sh
+source .mise/tasks/cluster/_lib.sh
+
+require jq yq
+
+cluster="${usage_cluster:?}"
+gitops="$(path_from_the_caller_directory "${usage_gitops:-$(default_gitops_source)}")"
+catalog="$gitops/components"
+cluster_file="$gitops/clusters/$cluster/cluster.yaml"
+timeout="${usage_timeout:-600}"
+poll_seconds=5
+control_plane_label=node-role.kubernetes.io/control-plane
+pod_security_label_prefix=pod-security.kubernetes.io/
+minimum_workers_to_drain=2
+minimum_production_replicas=2
+
+[ -f "$cluster_file" ] || {
+  log_error "$cluster_file is missing"
+  exit 1
+}
+case "$timeout" in
+  '' | *[!0-9]*)
+    log_error "--timeout takes a number of seconds, not '$timeout'"
+    exit 1
+    ;;
+esac
+
+profile="$(yq '.profile // "production"' "$cluster_file")"
+target="$(yq '.target' "$cluster_file")"
+components="$(yq '.components[].name' "$cluster_file")"
+
+plan_line() {
+  printf '%s %s %s%s\n' "$1" "$2" "$3" "${4:+ $4}"
+}
+
+component_field() {
+  yq "$2" "$catalog/$1/component.yaml"
+}
+
+plan() {
+  local component levels folders folder malformed=0
+  for component in $components; do
+    [ -f "$catalog/$component/component.yaml" ] || {
+      log_error "$cluster_file enables $component, which has no $catalog/$component/component.yaml"
+      return 1
+    }
+  done
+
+  plan_line run applications - "$(paste -sd ' ' - <<< "$components")"
+  for component in $components; do
+    levels="$(component_field "$component" '.podSecurity // {} | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(" ")')"
+    if [ -n "$levels" ]; then
+      plan_line run pod-security "$component" "$(component_field "$component" '.namespace') $levels"
+    else
+      plan_line skip pod-security "$component" "declares no podSecurity"
+    fi
+  done
+  for component in $components; do
+    if [ "$profile" = production ]; then
+      plan_line run availability "$component" "profile $profile"
+    else
+      plan_line skip availability "$component" "profile $profile"
+    fi
+  done
+  for component in $components; do
+    folders="$(component_check_folders "$catalog" "$component")" || malformed=1
+    while IFS= read -r folder; do
+      [ -z "$folder" ] || plan_line run check "$component" "$(basename "$folder")"
+    done <<< "$folders"
+  done
+  plan_line run drain - "when the cluster has at least $minimum_workers_to_drain workers"
+  return "$malformed"
+}
+
+checks="$(plan)"
+if [ "${usage_list:-false}" = "true" ]; then
+  printf '%s\n' "$checks"
+  exit 0
+fi
+
+require kubectl
+KUBECONFIG="$(cluster_kubeconfig "$cluster")"
+export KUBECONFIG
+
+passed=()
+skipped=()
+failed=()
+
+application_problems() {
+  local applications
+  applications="$(kubectl get applications --all-namespaces --output json)" || {
+    echo "kubectl could not list the Applications"
+    return 0
+  }
+  jq -r --arg enabled "$components" '
+    [.items[] | {name: .metadata.name, sync: (.status.sync.status // "Unknown"), health: (.status.health.status // "Unknown")}] as $applications
+    | ($enabled | split("\n") | map(select(. != "")))[] as $component
+    | select([$applications[].name] | index($component) | not)
+    | "\($component): no Application"' <<< "$applications"
+  jq -r '.items[]
+    | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
+    | "\(.metadata.name): Application \(.status.sync.status // "Unknown") and \(.status.health.status // "Unknown")"' <<< "$applications"
+}
+
+wait_for_the_applications() {
+  local deadline=$((SECONDS + timeout)) problems problem
+  while problems="$(application_problems)" && [ -n "$problems" ]; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      while IFS= read -r problem; do log_error "$problem"; done <<< "$problems"
+      return 1
+    fi
+    sleep "$poll_seconds"
+  done
+}
+
+check_pod_security() {
+  local component="$1" namespace="$2" level mode expected actual labels problems=0
+  shift 2
+  labels="$(kubectl get namespace "$namespace" --output json | jq '.metadata.labels // {}')" || {
+    log_error "$component: namespace $namespace is missing"
+    return 1
+  }
+  for level in "$@"; do
+    mode="${level%%=*}"
+    expected="${level#*=}"
+    actual="$(jq -r --arg label "$pod_security_label_prefix$mode" '.[$label] // "unset"' <<< "$labels")"
+    if [ "$actual" != "$expected" ]; then
+      log_error "$component: namespace $namespace has $pod_security_label_prefix$mode=$actual, expected $expected"
+      problems=1
+    fi
+  done
+  return "$problems"
+}
+
+workloads_of() {
+  kubectl get application --namespace "$ARGOCD_NAMESPACE" "$1" --output json \
+    | jq -r '.status.resources // [] | .[]
+      | select(.group == "apps" and (.kind == "Deployment" or .kind == "StatefulSet"))
+      | "\(.kind | ascii_downcase) \(.namespace) \(.name)"'
+}
+
+availability_problem_of() {
+  local kind="$1" namespace="$2" name="$3" workload pdbs
+  workload="$(kubectl get "$kind" --namespace "$namespace" "$name" --output json)" || {
+    echo "$kind/$name in $namespace is missing"
+    return 0
+  }
+  pdbs="$(kubectl get poddisruptionbudgets --namespace "$namespace" --output json)" || {
+    echo "the PodDisruptionBudgets of $namespace cannot be listed"
+    return 0
+  }
+  jq -r --argjson pdbs "$pdbs" --argjson minimum "$minimum_production_replicas" --arg workload "$kind/$name in $namespace" '
+    def selects($labels):
+      (.matchLabels // {} | to_entries | all(.value == $labels[.key]))
+      and (.matchExpressions // [] | all(
+        . as $expression | $labels[$expression.key] as $value
+        | if $expression.operator == "In" then $value != null and any($expression.values[]; . == $value)
+          elif $expression.operator == "NotIn" then $value == null or (any($expression.values[]; . == $value) | not)
+          elif $expression.operator == "Exists" then $labels | has($expression.key)
+          elif $expression.operator == "DoesNotExist" then $labels | has($expression.key) | not
+          else false end));
+    (.spec.replicas // 1) as $replicas
+    | (.spec.template.metadata.labels // {}) as $labels
+    | select($replicas > 0)
+    | if $replicas < $minimum then "\($workload) runs \($replicas) replica(s), expected at least \($minimum)"
+      elif (.status.readyReplicas // 0) < $replicas then "\($workload) has \(.status.readyReplicas // 0) of \($replicas) replicas ready"
+      elif ([$pdbs.items[] | select(.spec.selector != null) | .spec.selector | selects($labels)] | any | not)
+        then "\($workload) has no PodDisruptionBudget"
+      else empty end' <<< "$workload"
+}
+
+check_availability() {
+  local component="$1" workloads kind namespace name problem problems=0
+  workloads="$(workloads_of "$component")" || {
+    log_error "$component: its Application cannot be read"
+    return 1
+  }
+  while read -r kind namespace name; do
+    [ -n "$kind" ] || continue
+    problem="$(availability_problem_of "$kind" "$namespace" "$name")"
+    if [ -n "$problem" ]; then
+      log_error "$component: $problem"
+      problems=1
+    fi
+  done <<< "$workloads"
+  return "$problems"
+}
+
+run_component_check() {
+  local component="$1" check="$2"
+  CLUSTER="$cluster" PROFILE="$profile" TARGET="$target" COMPONENT="$component" \
+    COMPONENT_DIR="$catalog/$component" NAMESPACE="$(component_field "$component" '.namespace')" \
+    "$catalog/$component/tests/cluster/$check/check" < /dev/null
+}
+
+workers() {
+  kubectl get nodes --output json \
+    | jq -r --arg label "$control_plane_label" '.items[] | select(.metadata.labels | has($label) | not) | .metadata.name'
+}
+
+drained_node=""
+uncordon_the_drained_node() {
+  [ -z "$drained_node" ] || kubectl uncordon "$drained_node" || log_error "kubectl uncordon $drained_node failed: run it by hand"
+}
+trap uncordon_the_drained_node EXIT
+
+check_drain() {
+  local nodes count
+  nodes="$(workers)" || return 1
+  count="$(grep -c . <<< "$nodes" || true)"
+  if [ "$count" -lt "$minimum_workers_to_drain" ]; then
+    log_warn "drain: skipped, $cluster has $count worker(s), the drain needs at least $minimum_workers_to_drain"
+    return 2
+  fi
+  drained_node="$(head -n 1 <<< "$nodes")"
+  log_info "drain: draining $drained_node"
+  kubectl drain "$drained_node" --ignore-daemonsets --delete-emptydir-data --timeout="${timeout}s" || return 1
+  wait_for_the_applications || return 1
+  kubectl uncordon "$drained_node"
+  drained_node=""
+}
+
+record() {
+  local status="$1" name="$2"
+  case "$status" in
+    0)
+      passed+=("$name")
+      log_info "passed: $name"
+      ;;
+    2) skipped+=("$name") ;;
+    *)
+      failed+=("$name")
+      log_error "failed: $name"
+      ;;
+  esac
+}
+
+while read -r status check subject detail; do
+  if [ "$subject" = - ]; then
+    name="$check"
+  elif [ "$check" = check ]; then
+    name="$subject/$detail"
+  else
+    name="$check $subject"
+  fi
+  if [ "$status" = skip ]; then
+    log_warn "$name: skipped, $detail"
+    record 2 "$name"
+    continue
+  fi
+  log_info "$name"
+  result=0
+  case "$check" in
+    applications) wait_for_the_applications || result=$? ;;
+    pod-security)
+      read -r -a levels <<< "${detail#* }"
+      check_pod_security "$subject" "${detail%% *}" "${levels[@]}" || result=$?
+      ;;
+    availability) check_availability "$subject" || result=$? ;;
+    check) run_component_check "$subject" "$detail" || result=1 ;;
+    drain) check_drain || result=$? ;;
+  esac
+  [ "$result" -le 2 ] || result=1
+  record "$result" "$name"
+done <<< "$checks"
+
+log_info "${#passed[@]} passed, ${#skipped[@]} skipped, ${#failed[@]} failed"
+if [ "${#failed[@]}" -gt 0 ]; then
+  log_error "cluster:check failed on $cluster: $(printf '%s, ' "${failed[@]}" | sed 's/, $//')"
+  exit 1
+fi

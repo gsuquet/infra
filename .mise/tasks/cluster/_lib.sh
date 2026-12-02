@@ -43,3 +43,18 @@ cluster_kubeconfig() {
 bootstrapped() {
   kubectl get application --namespace "$ARGOCD_NAMESPACE" "$ROOT_APPLICATION" > /dev/null 2>&1
 }
+
+component_check_folders() {
+  local catalog="$1" component="$2" folder malformed=0
+  for folder in "$catalog/$component/tests/cluster"/*/; do
+    [ -d "$folder" ] || continue
+    folder="${folder%/}"
+    if [ -f "$folder/check" ] && [ -x "$folder/check" ]; then
+      printf '%s\n' "$folder"
+    else
+      log_error "$folder: a cluster check of $component needs an executable check file"
+      malformed=1
+    fi
+  done
+  return "$malformed"
+}

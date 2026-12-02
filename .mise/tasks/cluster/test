@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from each case of tests/cluster/, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
+#MISE description="Run each case of tests/cluster/. A case with a gitops/ folder checks that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error. Any other case runs cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and down and --prune remove only stale kind entries. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -8,15 +8,66 @@ set -euo pipefail
 source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
 source .mise/tasks/_lib/test-cases.sh
+# shellcheck source=SCRIPTDIR/_lib.sh
+source .mise/tasks/cluster/_lib.sh
 
 require kubectl mise yq
 
+component_checks_of_the_catalog() {
+  local component malformed=0
+  for component in gitops/components/*/; do
+    [ -d "$component" ] || continue
+    component_check_folders gitops/components "$(basename "$component")" || malformed=1
+  done
+  return "$malformed"
+}
+
+check_the_plans_of() {
+  local case="$1" file name expected output errors status message plan_failures=0
+  errors="$(mktemp)"
+  for file in "$case"/gitops/clusters/*/cluster.yaml; do
+    [ -f "$file" ] || continue
+    name="$(basename "$(dirname "$file")")"
+    expected="$case/expected/$name"
+    status=0
+    output="$(mise run cluster:check --list --gitops "$case/gitops" "$name" 2> "$errors" < /dev/null)" || status=$?
+    if [ -f "$expected/plan" ]; then
+      if [ "$status" -ne 0 ] || [ "$output" != "$(cat "$expected/plan")" ]; then
+        cat "$errors" >&2
+        diff <(printf '%s\n' "$output") "$expected/plan" >&2 || true
+        log_error "$name: cluster:check --list does not print $expected/plan"
+        plan_failures=$((plan_failures + 1))
+      else
+        log_info "$name: plan as expected"
+      fi
+    elif message="$(expected_error_of "$expected")"; then
+      if [ "$status" -eq 0 ] || ! grep -qF -- "$message" "$errors"; then
+        cat "$errors" >&2
+        log_error "$name: cluster:check --list did not fail with '$message'"
+        plan_failures=$((plan_failures + 1))
+      else
+        log_info "$name: refused with $message"
+      fi
+    else
+      plan_failures=$((plan_failures + 1))
+    fi
+  done
+  rm -f "$errors"
+  [ "$plan_failures" -eq 0 ]
+}
+
 if [ -z "${usage_case:-}" ]; then
-  refuse_the_case_folders_not_run_by cluster:test cluster tests/cluster/*/
+  component_checks=()
+  while IFS= read -r folder; do component_checks+=("$folder"); done < <(component_checks_of_the_catalog || true)
+  refuse_the_case_folders_not_run_by "cluster:test or cluster:check" cluster tests/cluster/*/ ${component_checks[@]+"${component_checks[@]}"}
   run_the_task_on_each_case_of tests/cluster cluster:test
   exit
 fi
 fixtures="$(existing_case_folder "$usage_case")"
+if [ -d "$fixtures/gitops" ]; then
+  check_the_plans_of "$fixtures"
+  exit
+fi
 cluster=loc-test-01
 entry="kind-$cluster"
 
