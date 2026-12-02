@@ -103,7 +103,7 @@ EOF
 wait_for_the_client_to_succeed() {
   local client_node="$1" server_node="$2" phase
   while true; do
-    phase="$(kubectl get pod --namespace "$check_namespace" client --output jsonpath='{.status.phase}')"
+    phase="$(kubectl get pod --namespace "$check_namespace" client --output jsonpath='{.status.phase}' 2>/dev/null)" || phase=""
     case "$phase" in
     Succeeded) return 0 ;;
     Failed) fail "the client pod on $client_node failed to send $payload_mebibytes MiB to the server pod on $server_node: $(kubectl logs --namespace "$check_namespace" client 2>&1 | tail -n 5)" ;;

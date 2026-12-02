@@ -82,8 +82,10 @@ http_head_from_the_node_network() {
 kind_network_subnets() {
   local node network
   node="$(kind_node_container)"
-  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
-  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | grep -v ':' || true
+  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)" ||
+    fail "cannot find the Docker network of $node"
+  [ -n "$network" ] || fail "cannot find the Docker network of $node"
+  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | { grep -v ':' || true; }
 }
 
 check_that_the_address_is_on_the_kind_network() {
@@ -95,7 +97,7 @@ check_that_the_address_is_on_the_kind_network() {
     [ -n "$subnet" ] || continue
     in_cidr "$address" "$subnet" && return 0
   done <<<"$subnets"
-  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters assume 172.18.0.0/16, so with no kind cluster running, recreate it with docker network rm kind && docker network create --subnet 172.18.0.0/16 kind, and keep the pool of the cluster file (https://github.com/gsuquet/infra/issues/142)"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters assume 172.18.0.0/16, so with no kind cluster running, recreate it with docker network rm kind && docker network create --subnet 172.18.0.0/16 kind, and keep the pool of the cluster file; if Docker reports that the pool overlaps, remove or move the network that holds 172.18.0.0/16 (docker network ls, docker network inspect) (https://github.com/gsuquet/infra/issues/142)"
 }
 
 delete_the_check_namespace
