@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Refuse while kind runs another cluster that has a clusters/<name>/ root, then create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
+#MISE description="For a kind cluster, refuse while kind runs another cluster that has a clusters/<name>/ root, then create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
@@ -11,11 +11,12 @@ source .mise/tasks/_lib/gitops.sh
 source .mise/tasks/cluster/_lib.sh
 
 kind_command="${KIND:-kind}"
-require "$terraform_command" "$kind_command" kubectl yq
+require "$terraform_command" kubectl yq
 
 cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"
 cluster_file="$(cluster_file "$cluster")"
+target="$(target_of "$cluster_file")"
 
 refuse_while_another_kind_cluster_of_this_repository_runs() {
   local running other
@@ -30,7 +31,10 @@ refuse_while_another_kind_cluster_of_this_repository_runs() {
   done <<< "$running"
 }
 
-refuse_while_another_kind_cluster_of_this_repository_runs
+if [ "$target" = kind ]; then
+  require "$kind_command"
+  refuse_while_another_kind_cluster_of_this_repository_runs
+fi
 
 apply=(apply -input=false)
 [ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
@@ -46,5 +50,5 @@ if bootstrapped; then
 fi
 
 bootstrap=(cluster:bootstrap)
-[ "$(yq '.target' "$cluster_file")" = "kind" ] && bootstrap+=(--allow-unmerged)
+[ "$target" = kind ] && bootstrap+=(--allow-unmerged)
 mise run "${bootstrap[@]}" "$cluster"
