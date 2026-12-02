@@ -6,3 +6,6 @@ stages:
   - cluster: loc-kind-01
     promote: true
     merge: manual
+  - cluster: loc-kind-02
+    promote: true
+    merge: manual

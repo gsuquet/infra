@@ -130,6 +130,10 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-loc-kind-01`
     or kubectx. `cluster:down` removes it.
 
+    `loc-kind-01` runs the local profile on one node. `loc-kind-02` runs the production profile on one control
+    plane and two workers, so its `cluster:check` also drains a worker. The Docker VM holds one of them at a time:
+    delete one before you create the other.
+
 3. Promote a merged commit to a cluster. `promote` opens a gitops-platform pull request that changes one `source`
    file, once the upstream stages have kept the commit deployed for their soak; `--dry-run` pushes nothing.
 
