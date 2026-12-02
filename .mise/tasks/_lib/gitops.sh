@@ -41,7 +41,7 @@ path_from_the_caller_directory() {
 
 existing_gitops_roots() {
   local root
-  for root in ${GITOPS_ROOTS:-gitops testdata/gitops}; do
+  for root in ${GITOPS_ROOTS:-gitops tests/manifests/kind-clusters/gitops}; do
     [ -d "$root" ] && printf '%s\n' "$root"
   done
   return 0

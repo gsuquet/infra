@@ -3,10 +3,10 @@ extends: default
 ignore: |
   /gitops/components/*/sources/crds/
   **/sources/templates/
-  /testdata/charts/*/templates/
+  /tests/*/*/charts/*/templates/
   /rendered/
-  /testdata/expected/
-  /testdata/expected-notifications/
+  /tests/*/*/expected/
+  /gitops/components/*/tests/*/*/expected/
   /.mise/locks/
 rules:
   comments:

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#MISE description="Run every test of the repository, one after the other: schemas:check, then each *:test task of .mise/tasks/. First fail when a folder tests/<name>/ or gitops/components/<component>/tests/<name>/ has no <name>:test nor <name>:check task, or when no *:test task is found. Each of those tasks runs the case folders of its <name> it knows and fails on the others"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require jq mise
+
+repository_tasks="$(mise tasks ls --json | jq -r --arg tasks "$(pwd -P)/.mise/tasks/" \
+  '.[] | select(.source | startswith($tasks)) | .name' | LC_ALL=C sort)"
+
+test_folders_without_a_task() {
+  local folder name
+  for folder in tests/*/ gitops/components/*/tests/*/; do
+    [ -d "$folder" ] || continue
+    name="$(basename "$folder")"
+    grep -qxF -e "$name:test" -e "$name:check" <<< "$repository_tasks" || printf '%s\n' "${folder%/}"
+  done
+}
+
+folders_without_a_task="$(test_folders_without_a_task)"
+if [ -n "$folders_without_a_task" ]; then
+  log_error "No <name>:test nor <name>:check task runs these test folders: ${folders_without_a_task//$'\n'/, }"
+  exit 1
+fi
+
+test_tasks=(schemas:check)
+while IFS= read -r task; do test_tasks+=("$task"); done < <(grep -E ':test$' <<< "$repository_tasks" || true)
+if [ "${#test_tasks[@]}" -eq 1 ]; then
+  log_error "No *:test task found in $(pwd -P)/.mise/tasks/"
+  exit 1
+fi
+
+failed=()
+for task in "${test_tasks[@]}"; do
+  log_info "Running $task"
+  mise run "$task" < /dev/null || failed+=("$task")
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  log_error "${#failed[@]} of ${#test_tasks[@]} test task(s) failed: ${failed[*]}"
+  exit 1
+fi
+log_info "${#test_tasks[@]} test task(s) passed: ${test_tasks[*]}"

@@ -197,32 +197,17 @@ jobs:
           restore-keys: |
             helm-${{ runner.os }}-
 
-      - name: Check the schemas and GitOps files
-        run: mise run schemas:check
-
-      - name: Check that schemas:check rejects promotion pipelines naming an unknown cluster, upstream or component
-        run: mise run schemas:test
-
-      - name: Check that promote waits for the deployed statuses of the upstream stages, with a gh stub
-        run: mise run promote:test
-
-      - name: Check that cluster:kubeconfig and cluster:down change only kind entries, with terraform and kind stubs
-        run: mise run cluster:test
+      - name: Run schemas:check and every test task on every test folder, after checking each folder has a task
+        run: mise run test
 
       - name: Compare the vendored Gateway API files with the pinned release
         run: mise run vendor:gateway-api --check
-
-      - name: Check that the Gateway API comparison rejects deleted, edited and added files
-        run: mise run vendor:test
 
       - name: Render every cluster to rendered/
         run: mise run manifests:render
 
       - name: Validate rendered/ with kubeconform
         run: mise run manifests:validate
-
-      - name: Render the testdata fixture and compare it with testdata/expected/
-        run: mise run manifests:test
 
   manifests-diff:
     name: manifests-diff

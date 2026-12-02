@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that schemas:check accepts the promotion pipelines of testdata/promotion/gitops and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
+#MISE description="Check that schemas:check accepts the promotion pipelines of tests/promote/three-stages/gitops, the case of promote:test that it reads as a shared fixture, and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,7 +8,7 @@ source .mise/tasks/_lib/gitops.sh
 
 require mise yq
 
-fixture=testdata/promotion/gitops
+fixture=tests/promote/three-stages/gitops
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

@@ -63,8 +63,9 @@ prove nothing about a component.
   [#94](https://github.com/gsuquet/infra/issues/94).
 
 `mise run manifests:test` checks each condition offline, with `argocd admin notifications trigger run` on the
-Applications of `testdata/notifications/`. That command neither deduplicates nor evaluates the subscription
-selector, so how often a status is posted is not tested, and the root exclusion is checked on the render instead.
+Applications of `gitops/components/argo-cd/tests/manifests/notifications/applications/`. That command neither
+deduplicates nor evaluates the subscription selector, so how often a status is posted is not tested, and the root
+exclusion is checked on the render instead.
 
 ## Related
 

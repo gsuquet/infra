@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../../../../schemas/cluster.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: kind-no-tenants
+target: kind
+kubernetesVersion: 1.35.0
+components:
+  - name: hello
+tenants: []
