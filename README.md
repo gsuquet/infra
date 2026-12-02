@@ -76,7 +76,8 @@ mise run manifests:render --cluster loc-kind-01
 
     ```text
     gitops/clusters/<cluster>/cluster.yaml   target, profile, components and tenants of one cluster
-    gitops/components/<component>/           component.yaml (namespace, syncWave) and sources/ (Helm chart, values)
+    gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads)
+                                             and sources/ (Helm chart, values)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
     gitops/tenants/<tenant>.yaml             projects of one tenant
     gitops/github-apps/<app>.yaml            App ID and installation ID of one GitHub App
@@ -116,10 +117,11 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     ```
 
 2. Create a throwaway kind cluster from this checkout. `cluster:up` runs Terraform, then hands the cluster to Argo
-   CD once; delete the cluster when done (untested here: it needs Docker).
+   CD once; `cluster:check` verifies it. Delete it when done.
 
     ```sh
     mise run cluster:up loc-kind-01
+    mise run cluster:check loc-kind-01
     mise run cluster:down loc-kind-01
     ```
 
@@ -179,6 +181,11 @@ Tests live beside what they test:
 ```text
 tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
 gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
+gitops/components/<c>/tests/cluster/<check>/check
+                                         executable that cluster:check runs on a cluster that enables <c>, from
+                                         the repository root, stdin /dev/null, with CLUSTER, PROFILE, TARGET,
+                                         COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS
+                                         (what is left of --timeout) set; non-zero fails
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 

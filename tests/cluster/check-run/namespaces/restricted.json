@@ -1,0 +1,9 @@
+{
+  "metadata": {
+    "labels": {
+      "kubernetes.io/metadata.name": "alpha",
+      "pod-security.kubernetes.io/enforce": "restricted"
+    },
+    "name": "alpha"
+  }
+}

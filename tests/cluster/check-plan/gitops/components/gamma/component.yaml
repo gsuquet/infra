@@ -1,0 +1,11 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: gamma
+description: Declares an enforce level and owns no check.
+namespace: gamma
+baseline: false
+podSecurity:
+  enforce: baseline
+targets:
+  - kind

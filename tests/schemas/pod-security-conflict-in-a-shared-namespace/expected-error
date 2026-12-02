@@ -1,0 +1,1 @@
+the components of namespace 'argocd' declare conflicting podSecurity.enforce levels: argo-cd=restricted, argo-cd-apps=baseline

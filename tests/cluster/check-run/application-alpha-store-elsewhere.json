@@ -1,0 +1,33 @@
+{
+  "metadata": {
+    "name": "alpha",
+    "namespace": "argocd"
+  },
+  "status": {
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "alpha",
+        "namespace": "alpha"
+      },
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "alpha-idle",
+        "namespace": "alpha"
+      },
+      {
+        "group": "apps",
+        "kind": "StatefulSet",
+        "name": "alpha-store",
+        "namespace": "other"
+      },
+      {
+        "kind": "Service",
+        "name": "alpha",
+        "namespace": "alpha"
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: beta
+description: Declares no Pod Security level and owns one check.
+namespace: kube-system
+baseline: false
+targets:
+  - kind

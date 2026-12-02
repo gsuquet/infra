@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: broken
+description: Owns a check folder without an executable check.
+namespace: broken
+baseline: false
+targets:
+  - kind

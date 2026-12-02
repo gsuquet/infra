@@ -1,4 +1,14 @@
 {
+  "$defs": {
+    "podSecurityLevel": {
+      "description": "A Pod Security Standards level.",
+      "enum": [
+        "privileged",
+        "baseline",
+        "restricted"
+      ]
+    }
+  },
   "$id": "https://github.com/gsuquet/infra/schemas/component.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -31,6 +41,61 @@
       "maxLength": 63,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
+    },
+    "podSecurity": {
+      "additionalProperties": false,
+      "description": "Pod Security Standards levels that the component's namespace carries as pod-security.kubernetes.io/<mode> labels. cluster:check asserts each declared mode on every cluster that enables the component, and asserts nothing for a component that declares none.",
+      "minProperties": 1,
+      "properties": {
+        "audit": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/audit label."
+        },
+        "enforce": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/enforce label."
+        },
+        "warn": {
+          "$ref": "#/$defs/podSecurityLevel",
+          "description": "Level of the pod-security.kubernetes.io/warn label."
+        }
+      },
+      "type": "object"
+    },
+    "singleReplicaWorkloads": {
+      "description": "Workloads of the component, in its namespace, that run one replica on every profile, because they cannot run more. On the production profile, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track in the component's namespace. schemas:check rejects a kind and name declared twice.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "Kind of the workload.",
+            "enum": [
+              "Deployment",
+              "StatefulSet"
+            ]
+          },
+          "name": {
+            "description": "Name of the workload, as rendered.",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the workload cannot run more than one replica.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
     },
     "syncWave": {
       "default": 1,

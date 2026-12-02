@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[ "$COMPONENT" = alpha ] && [ "$NAMESPACE" = alpha ] && [ "$PROFILE" = production ] && [ "$CHECK_TIMEOUT_SECONDS" -ge 1 ] || {
+  printf 'unexpected environment: COMPONENT=%s NAMESPACE=%s PROFILE=%s CHECK_TIMEOUT_SECONDS=%s\n' \
+    "$COMPONENT" "$NAMESPACE" "$PROFILE" "$CHECK_TIMEOUT_SECONDS" >&2
+  exit 3
+}
+exit "${CLUSTER_CHECK_COMPONENT_CHECK_STATUS:-0}"

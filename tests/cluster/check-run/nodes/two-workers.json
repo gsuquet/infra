@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "labels": {
+          "node-role.kubernetes.io/control-plane": ""
+        },
+        "name": "loc-test-01-control-plane"
+      }
+    },
+    {
+      "metadata": {
+        "labels": {},
+        "name": "loc-test-01-worker"
+      }
+    },
+    {
+      "metadata": {
+        "labels": {},
+        "name": "loc-test-01-worker2"
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "name": "alpha-idle",
+    "namespace": "alpha"
+  },
+  "spec": {
+    "replicas": 0,
+    "strategy": {
+      "type": "RollingUpdate"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "alpha-idle"
+        }
+      }
+    }
+  },
+  "status": {
+    "availableReplicas": 0,
+    "readyReplicas": 0
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "name": "alpha",
+    "namespace": "alpha"
+  },
+  "spec": {
+    "replicas": 2,
+    "strategy": {
+      "type": "RollingUpdate"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "alpha"
+        }
+      }
+    }
+  },
+  "status": {
+    "availableReplicas": 1,
+    "readyReplicas": 2
+  }
+}
