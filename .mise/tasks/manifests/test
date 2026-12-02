@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding every tenant of gitops/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare them without the files of charts/ and crds/ of each component with its expected/; then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare them without the files of charts/ and crds/ of each component, and the values each component's chart receives after every layer, with its expected/; then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -170,7 +170,6 @@ log_info "merge: manual for $host_cluster in hello.yaml changes only the merge v
 printf '%s\n' "$changed_lines" >&2
 
 catalog=gitops/components
-tenant_catalog=gitops/tenants
 real_clusters=gitops
 generated_case=every-target-and-profile
 generated_root="$work/$generated_case/gitops"
@@ -178,6 +177,7 @@ generated_rendered="$work/$generated_case/rendered"
 generated_rendered_without_the_upstream_charts="$work/$generated_case/rendered-without-upstream-charts"
 generated_expected="$test_cases/$generated_case/expected"
 values_of_every_generated_cluster="$test_cases/$generated_case/cluster-values.yaml"
+tenants_of_every_generated_cluster="$test_cases/$generated_case/tenants"
 
 components_of_the_catalog_for_target() {
   local component_file
@@ -230,10 +230,10 @@ generate_a_cluster_for_each_target_and_profile() {
   local target profile kubernetes_version tenants
   check_that_the_cluster_values_name_catalog_components
   kubernetes_version="$(newest_kubernetes_version_of_the_real_clusters)"
-  tenants="$(find "$tenant_catalog" -maxdepth 1 -type f -name '*.yaml' -exec basename {} .yaml \; | LC_ALL=C sort | tr '\n' ' ')"
+  tenants="$(find "$tenants_of_every_generated_cluster" -maxdepth 1 -type f -name '*.yaml' -exec basename {} .yaml \; | LC_ALL=C sort | tr '\n' ' ')"
   mkdir -p "$generated_root/promotion"
   cp -R "$catalog" "$generated_root/components"
-  cp -R "$tenant_catalog" "$generated_root/tenants"
+  cp -R "$tenants_of_every_generated_cluster" "$generated_root/tenants"
   yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "PromotionPipeline" | .stages = []' > "$generated_root/promotion/default.yaml"
   for target in $(yq -r '.properties.target.enum[]' "$cluster_schema"); do
     for profile in $(yq -r '.properties.profile.enum[]' "$cluster_schema"); do
@@ -242,13 +242,15 @@ generate_a_cluster_for_each_target_and_profile() {
   done
   jsonschema validate "$cluster_schema" "$generated_root/clusters"
   jsonschema validate schemas/promotion.schema.json "$generated_root/promotion"
+  jsonschema validate schemas/tenant.schema.json "$generated_root/tenants"
   log_info "Generated one cluster for each target and profile of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
 }
 
 generate_a_cluster_for_each_target_and_profile
-mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered"
+mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered" \
+  --values-out "$generated_rendered_without_the_upstream_charts/values"
 mise run manifests:validate --source "$generated_root" --out "$generated_rendered"
-cp -R "$generated_rendered" "$generated_rendered_without_the_upstream_charts"
+cp -R "$generated_rendered/clusters" "$generated_rendered_without_the_upstream_charts/clusters"
 drop_the_files_of_the_upstream_charts_and_crds "$generated_rendered_without_the_upstream_charts"/clusters/*/*/
 
 notifications_fixtures="$notifications_tests/applications"

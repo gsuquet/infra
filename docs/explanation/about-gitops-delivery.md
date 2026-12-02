@@ -52,8 +52,10 @@ profile as `gitops.cluster.profile`.
 that lists the target, then renders it, validates it with kubeconform and compares it with
 `tests/manifests/every-target-and-profile/expected/`, so a layer is tested before any cluster uses it. The comparison
 leaves out the files of each component's `charts/` and `crds/`, which change with every upstream release; kubeconform
-still validates them. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the
-Argo CD GitHub App IDs.
+still validates them. It compares instead the values each chart receives after every layer, in
+`expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or profile layer shows in the clusters
+it reaches. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the Argo CD
+GitHub App IDs, and `tenants/` the tenant every generated cluster onboards.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.

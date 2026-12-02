@@ -5,6 +5,7 @@
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
 #USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
 #USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/ and promotion/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
+#USAGE flag "--values-out <dir>" help="Also write the values each component's chart receives, its sources/values.yaml merged with every layer and without gitops.*, to <dir>/clusters/<cluster>/<component>.yaml (default: not written)"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
 
@@ -18,6 +19,10 @@ out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
 only_cluster="${usage_cluster:-}"
 only_component="${usage_component:-}"
 given_commit="${usage_commit:-}"
+values_out=""
+if [ -n "${usage_values_out:-}" ]; then
+  values_out="$(path_from_the_caller_directory "$usage_values_out")"
+fi
 
 if [ -n "$only_component" ] && [ -z "$only_cluster" ]; then
   log_error "--component $only_component needs --cluster"
@@ -139,6 +144,19 @@ split_into_one_file_per_resource() {
   fi
 }
 
+write_the_merged_values() {
+  local chart="$1" output="$2" values_chart="$work/merged-values-chart" file
+  shift 2
+  rm -rf "$values_chart"
+  mkdir -p "$values_chart/templates" "$(dirname "$output")"
+  yq '{"apiVersion": .apiVersion, "name": .name, "version": .version}' "$chart/Chart.yaml" > "$values_chart/Chart.yaml"
+  for file in values.yaml values.schema.json; do
+    if [ -f "$chart/$file" ]; then cp "$chart/$file" "$values_chart/$file"; fi
+  done
+  printf '%s\n' '{{ toYaml (omit .Values "gitops") }}' > "$values_chart/templates/values.yaml"
+  helm template merged-values "$values_chart" "$@" --show-only templates/values.yaml | sed '1,2d' > "$output"
+}
+
 drop_the_empty_document_after_a_source_comment() {
   awk 'prev ~ /^# Source: / && $0 ~ /^---[[:space:]]*$/ { prev = $0; next } { print; prev = $0 }' "$1"
 }
@@ -183,6 +201,12 @@ render_component() {
     "${values_in_merge_order[@]}" > "$manifest"; then
     log_error "$cluster_file: helm template failed for '$component'"
     return 1
+  fi
+  if [ -n "$values_out" ]; then
+    write_the_merged_values "$chart" "$values_out/clusters/$(basename "$cluster_out")/$component.yaml" "${values_in_merge_order[@]}" || {
+      log_error "$cluster_file: cannot write the merged values of '$component'"
+      return 1
+    }
   fi
   drop_the_empty_document_after_a_source_comment "$manifest" > "$manifest.clean"
   split_into_one_file_per_resource "$manifest.clean" "$component_out" "$namespace" || return 1

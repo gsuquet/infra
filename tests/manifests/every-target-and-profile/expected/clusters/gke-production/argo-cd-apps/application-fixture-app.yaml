@@ -1,0 +1,32 @@
+---
+# Source: argo-cd-apps/templates/applications-tenants.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fixture-app
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: fixture
+  source:
+    repoURL: https://github.com/gsuquet/gitops-tenants.git
+    targetRevision: main
+    path: clusters/gke-production/fixture/app
+    directory:
+      include: "*.yaml"
+  destination:
+    name: in-cluster
+    namespace: fixture-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
