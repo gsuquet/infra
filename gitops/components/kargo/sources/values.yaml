@@ -31,6 +31,7 @@ promotion:
       - gitops/promotion
       - .mise/tasks/manifests/render
       - .mise/tasks/_lib/gitops.sh
+      - schemas/cluster.schema.json
       - .mise/mise.lock
   warehouseInterval: 24h
   gitopsPlatform:

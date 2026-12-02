@@ -1,0 +1,1 @@
+values-production.yaml: production is the default profile, whose configuration is sources/values.yaml

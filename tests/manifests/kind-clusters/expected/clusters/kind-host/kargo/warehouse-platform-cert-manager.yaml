@@ -21,6 +21,7 @@ spec:
           - "gitops/promotion"
           - ".mise/tasks/manifests/render"
           - ".mise/tasks/_lib/gitops.sh"
+          - "schemas/cluster.schema.json"
           - ".mise/mise.lock"
         excludePaths:
           - "gitops/components/cert-manager/tests"

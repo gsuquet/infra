@@ -71,12 +71,12 @@ mise run manifests:render --cluster loc-kind-01
 
 ### Configure infra
 
-1. Enable a component in the cluster file, and override its default values (the component's `sources/values.yaml`)
-   under `values`:
+1. Enable a component in the cluster file, and override its values under `values`, applied after its
+   [values layers](docs/explanation/about-gitops-delivery.md#how-it-works):
 
     ```text
-    gitops/clusters/<cluster>/cluster.yaml   components and tenants of one cluster
-    gitops/components/<component>/           component.yaml (namespace, syncWave) and sources/ (Helm chart)
+    gitops/clusters/<cluster>/cluster.yaml   target, profile, components and tenants of one cluster
+    gitops/components/<component>/           component.yaml (namespace, syncWave) and sources/ (Helm chart, values)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
     gitops/tenants/<tenant>.yaml             projects of one tenant
     clusters/<cluster>/                      Terraform root that creates the cluster

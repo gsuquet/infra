@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: greeter
+description: Test fixture of a component with a values layer that no render reads.
+namespace: greeter
+baseline: false
+targets:
+  - kind

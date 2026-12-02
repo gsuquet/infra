@@ -1,0 +1,6 @@
+---
+layers:
+  defaultsOnly: talos
+  upToTarget: talos
+  upToProfile: talos
+  upToCluster: talos

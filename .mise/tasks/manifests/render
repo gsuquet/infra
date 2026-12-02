@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit"
+#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, then its sources/values-<target>.yaml and sources/values-<profile>.yaml when present, then the values of the cluster file, then gitops.* (cluster, tenants, pipelines)"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
@@ -148,13 +148,16 @@ render_component() {
   local catalog="$root/components/$component"
   local chart="$catalog/sources"
   local component_out="$cluster_out/$component"
-  local namespace kube_version cluster_overrides manifest api_versions
+  local namespace kube_version cluster_overrides manifest api_versions layer target profile
+  local values_in_merge_order=()
 
   if [ ! -f "$catalog/component.yaml" ] || [ ! -f "$chart/Chart.yaml" ]; then
     log_error "$cluster_file: component '$component' needs $catalog/component.yaml and $chart/Chart.yaml"
     return 1
   fi
   namespace="$(yq '.namespace' "$catalog/component.yaml")"
+  target="$(target_of "$cluster_file")" || return 1
+  profile="$(profile_of "$cluster_file")" || return 1
   kube_version="$(yq '.kubernetesVersion' "$cluster_file")"
   api_versions="$(yq '.apiVersions // [] | join(",")' "$cluster_file")"
 
@@ -164,14 +167,20 @@ render_component() {
   manifest="$work/manifest.yaml"
   COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$cluster_file" > "$cluster_overrides"
 
+  for layer in "$chart/values-$target.yaml" "$chart/values-$profile.yaml"; do
+    if [ -f "$layer" ]; then
+      values_in_merge_order+=(--values "$layer")
+    fi
+  done
+  values_in_merge_order+=(--values "$cluster_overrides" --values "$gitops_values")
+
   if ! helm template "$component" "$chart" \
     --namespace "$namespace" \
     --kube-version "$kube_version" \
     ${api_versions:+--api-versions "$api_versions"} \
     --include-crds \
     --skip-tests \
-    --values "$cluster_overrides" \
-    --values "$gitops_values" > "$manifest"; then
+    "${values_in_merge_order[@]}" > "$manifest"; then
     log_error "$cluster_file: helm template failed for '$component'"
     return 1
   fi
@@ -216,9 +225,10 @@ write_promotion_pipelines() {
 }
 
 write_gitops_values() {
-  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file
-  CLUSTER="$cluster_file" PIPELINES="$promotion_pipelines" \
-    yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
+  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file profile
+  profile="$(profile_of "$cluster_file")" || return 1
+  CLUSTER="$cluster_file" PROFILE="$profile" PIPELINES="$promotion_pipelines" \
+    yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "profile": strenv(PROFILE), "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \

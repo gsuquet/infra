@@ -47,6 +47,35 @@ existing_gitops_roots() {
   return 0
 }
 
+cluster_schema=schemas/cluster.schema.json
+
+target_of() {
+  local target
+  target="$(yq '.target // ""' "$1")" || return 1
+  if [ -z "$target" ]; then
+    log_error "$1: has no target"
+    return 1
+  fi
+  printf '%s\n' "$target"
+}
+
+profile_of() {
+  local profile profiles
+  profiles="$(yq -r '.properties.profile.enum // [] | join(" ")' "$cluster_schema")" || {
+    log_error "$cluster_schema: cannot read the profiles"
+    return 1
+  }
+  profile="$(yq '.profile // ""' "$1")" || return 1
+  if [ -z "$profile" ]; then
+    profile="$(yq -r '.properties.profile.default // ""' "$cluster_schema")" || return 1
+  fi
+  if [ -z "$profile" ] || [[ " $profiles " != *" $profile "* ]]; then
+    log_error "$1: profile '$profile' is not one of the profiles of $cluster_schema ($profiles)"
+    return 1
+  fi
+  printf '%s\n' "$profile"
+}
+
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort

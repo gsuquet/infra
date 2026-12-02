@@ -4,6 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: kind-fixture
 target: kind
+profile: local
 kubernetesVersion: 1.35.0
 apiVersions:
   - example.com/v1alpha1/Greeting
@@ -12,6 +13,11 @@ components:
     values:
       hello:
         replicas: 2
+      layers:
+        upToCluster: cluster
+      gitops:
+        cluster:
+          profile: production
   - name: goodbye
 tenants:
   - team-a

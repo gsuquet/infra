@@ -9,3 +9,8 @@ data:
   cluster: "kind-fixture"
   target: "kind"
   tenants: "team-a"
+  profile: "local"
+  defaultsOnly: "defaults"
+  upToCluster: "cluster"
+  upToProfile: "local"
+  upToTarget: "kind"
