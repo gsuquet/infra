@@ -63,7 +63,7 @@
       "type": "object"
     },
     "singleReplicaWorkloads": {
-      "description": "Workloads of the component that run one replica on every profile, because they cannot run more. On the production profile, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track.",
+      "description": "Workloads of the component, in its namespace, that run one replica on every profile, because they cannot run more. On the production profile, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track in the component's namespace. schemas:check rejects a kind and name declared twice.",
       "items": {
         "additionalProperties": false,
         "properties": {

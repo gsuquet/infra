@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, the cluster and component files of the cluster:test fixtures tests/cluster/check-plan and check-drain, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -12,7 +12,8 @@ require jq jsonschema yq
 
 kind_local_path_provisioner_namespace=local-path-storage
 test_cases=tests/schemas
-schema_valid_fixture_roots="tests/cluster/check-plan/gitops tests/cluster/check-drain/gitops"
+cluster_test_fixtures=tests/cluster
+deliberately_invalid_cluster_test_fixtures="tests/cluster/check-plan-refused/gitops/components/garbled/component.yaml"
 
 failures=0
 fail() {
@@ -85,7 +86,7 @@ check_the_values_layers() {
 }
 
 check_catalog() {
-  local catalog="$1" file dir name
+  local catalog="$1" file dir name workload
   for file in "$catalog"/*/component.yaml; do
     [ -f "$file" ] || continue
     dir="$(dirname "$file")"
@@ -93,6 +94,9 @@ check_catalog() {
     name="$(yq '.name' "$file")"
     [ "$name" = "$(basename "$dir")" ] || fail "$file: name '$name' must be the folder name '$(basename "$dir")'"
     [ -f "$dir/sources/Chart.yaml" ] || fail "$file: the Helm source $dir/sources/Chart.yaml is missing"
+    while IFS= read -r workload; do
+      [ -z "$workload" ] || fail "$file: singleReplicaWorkloads declares $workload more than once"
+    done < <(yq '[.singleReplicaWorkloads // [] | .[] | .kind + "/" + .name] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "$file")
     check_the_values_layers "$file"
   done
   for dir in "$catalog"/*/; do
@@ -357,20 +361,35 @@ check_that_each_test_case_is_rejected() {
   done <<< "$cases"
 }
 
-check_the_schema_valid_fixtures() {
-  local root
-  for root in $schema_valid_fixture_roots; do
-    log_info "Checking the cluster and component files of $root against their schemas"
-    validate component "$root"/components/*/component.yaml || true
-    validate cluster "$root"/clusters/*/cluster.yaml || true
+fixtures_of_kind() {
+  local file
+  for file in "$cluster_test_fixtures"/*/gitops/"$1"/*/"$2"; do
+    [ -f "$file" ] || continue
+    case " $deliberately_invalid_cluster_test_fixtures " in
+      *" $file "*) ;;
+      *) printf '%s\n' "$file" ;;
+    esac
   done
+}
+
+validate_the_fixtures_of_kind() {
+  local schema="$1" files=() file
+  while IFS= read -r file; do files+=("$file"); done < <(fixtures_of_kind "$2" "$3")
+  [ "${#files[@]}" -gt 0 ] || return 0
+  validate "$schema" "${files[@]}" || true
+}
+
+check_the_cluster_test_fixtures() {
+  log_info "Checking the cluster and component files of $cluster_test_fixtures/*/gitops against their schemas, but $deliberately_invalid_cluster_test_fixtures"
+  validate_the_fixtures_of_kind component components component.yaml
+  validate_the_fixtures_of_kind cluster clusters cluster.yaml
 }
 
 refuse_the_case_folders_not_run_by schemas:check schemas "$test_cases"/*/ || fail "$test_cases: a case folder would never run"
 check_the_schemas
 run_the_schema_tests
 for_each_gitops_root check_gitops_root
-check_the_schema_valid_fixtures
+check_the_cluster_test_fixtures
 check_that_each_test_case_is_rejected
 
 if [ "$failures" -gt 0 ]; then

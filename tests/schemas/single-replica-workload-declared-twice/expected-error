@@ -1,0 +1,1 @@
+singleReplicaWorkloads declares Deployment/argocd-notifications-controller more than once
