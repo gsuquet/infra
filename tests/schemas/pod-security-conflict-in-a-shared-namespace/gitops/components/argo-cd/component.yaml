@@ -1,0 +1,12 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: argo-cd
+description: Argo CD.
+namespace: argocd
+baseline: true
+podSecurity:
+  enforce: restricted
+  warn: baseline
+targets:
+  - kind

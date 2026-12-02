@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that components sharing a namespace declare no conflicting podSecurity level, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -282,10 +282,29 @@ check_the_kind_node_images() {
   done
 }
 
+check_the_pod_security_of_shared_namespaces() {
+  local catalog="$1" files=() file namespace mode levels
+  for file in "$catalog"/*/component.yaml; do
+    [ -f "$file" ] && files+=("$file")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  while read -r namespace mode levels; do
+    [ -n "$namespace" ] || continue
+    fail "$catalog: the components of namespace '$namespace' declare conflicting podSecurity.$mode levels: $levels"
+  done < <(yq ea -o json -I0 '[.]' "${files[@]}" | jq -rs '
+    [.[][] | select(.podSecurity) | .namespace as $namespace | .name as $name
+      | .podSecurity | to_entries[] | {namespace: $namespace, mode: .key, level: .value, name: $name}]
+    | group_by([.namespace, .mode])[]
+    | select(map(.level) | unique | length > 1)
+    | sort_by(.name)
+    | "\(.[0].namespace) \(.[0].mode) \(map("\(.name)=\(.level)") | join(", "))"')
+}
+
 check_gitops_root() {
   local root="$1"
   log_info "Checking $root"
   check_catalog "$root/components"
+  check_the_pod_security_of_shared_namespaces "$root/components"
   check_tenants "$root"
   while IFS= read -r file; do
     check_cluster "$root" "$file"
