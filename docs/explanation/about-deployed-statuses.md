@@ -54,7 +54,8 @@ commits, so it does not need them.
 key to create, rotate and keep, whatever the number of clusters. The cost: every cluster holding that key can post the
 statuses of any other. That is harmless while a person merges each promotion, so a cluster needs its own App only
 when it is the upstream of a stage with `merge: auto`, where its statuses alone merge a promotion. `schemas:check`
-refuses such a stage while another cluster names the upstream's App, and refuses two App files with the same App ID.
+and `manifests:render` refuse such a stage while another cluster names the upstream's App, and `schemas:check`
+refuses two App files with the same App ID.
 
 **The root is excluded** because it mirrors its children's health on a long-lived revision: its statuses would
 prove nothing about a component.

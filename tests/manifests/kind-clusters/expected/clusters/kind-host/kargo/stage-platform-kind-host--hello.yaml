@@ -44,7 +44,7 @@ spec:
               - name: per_page
                 value: "100"
             pollInterval: 2m
-            successExpression: "response.status == 200 && (len(response.body) < 100 || find(response.body, .context == 'deployed/kind-no-tenants/hello' && .creator?.login == 'gsuquet-cluster-kind-no-tenants[bot]') != nil) && find(response.body, .context == 'deployed/kind-no-tenants/hello' && .creator?.login == 'gsuquet-cluster-kind-no-tenants[bot]')?.state != 'failure'"
+            successExpression: "response.status == 200 && (len(response.body) < 100 || find(response.body, .context == 'deployed/kind-no-tenants/hello' && .creator?.login == 'kind-statuses-fixture[bot]') != nil) && find(response.body, .context == 'deployed/kind-no-tenants/hello' && .creator?.login == 'kind-statuses-fixture[bot]')?.state != 'failure'"
         - task:
             kind: ClusterPromotionTask
             name: promote-platform-component

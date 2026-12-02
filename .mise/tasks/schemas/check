@@ -160,7 +160,7 @@ check_baseline_components_are_enabled() {
 }
 
 check_cluster() {
-  local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app
+  local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app missing
   dir="$(dirname "$file")"
   validate cluster "$file" || return 0
   name="$(yq '.name' "$file")"
@@ -189,8 +189,8 @@ check_cluster() {
     fail "$file: cannot tell its GitHub App"
     return 0
   }
-  [ -f "$(github_app_file "$root" "$github_app")" ] \
-    || fail "$file: GitHub App '$github_app' has no $(github_app_file "$root" "$github_app")"
+  missing="$(missing_github_app_file "$root" "$github_app")"
+  [ -z "$missing" ] || fail "$file: $missing"
 
   while IFS= read -r tenant; do
     [ -n "$tenant" ] || continue
@@ -273,17 +273,10 @@ check_the_stages_of_the_enabled_components() {
 }
 
 check_that_auto_merges_trust_an_app_of_their_upstream_alone() {
-  local root="$1" file="$2" github_apps stage upstream github_app others
-  github_apps="$(cluster_and_github_app_of_each_cluster "$root" 2> /dev/null)" || return 0
-  # shellcheck disable=SC2016
-  while read -r stage upstream; do
-    [ -n "$upstream" ] || continue
-    github_app="$(UPSTREAM="$upstream" awk '$1 == ENVIRON["UPSTREAM"] { print $2 }' <<< "$github_apps")"
-    [ -n "$github_app" ] || continue
-    others="$(UPSTREAM="$upstream" APP="$github_app" awk '$1 != ENVIRON["UPSTREAM"] && $2 == ENVIRON["APP"] { print $1 }' <<< "$github_apps")"
-    [ -z "$others" ] \
-      || fail "$file: stage '$stage' merges automatically after '$upstream', whose GitHub App '$github_app' is also the App of ${others//$'\n'/, }: give '$upstream' its own App, or set merge: manual"
-  done < <(yq '.stages[] | select(.merge == "auto") | .cluster as $stage | (.after // [])[] | $stage + " " + .' "$file")
+  local root="$1" file="$2" refusal
+  while IFS= read -r refusal; do
+    [ -n "$refusal" ] && fail "$refusal"
+  done < <(auto_merges_after_an_upstream_on_a_shared_github_app "$root" "$file" 2> /dev/null)
 }
 
 check_pipelines() {

@@ -2,6 +2,6 @@
 ---
 apiVersion: infra.gsuquet.com/v1alpha1
 kind: GitHubApp
-name: gsuquet-cluster-kind-no-tenants
+name: kind-statuses-fixture
 appID: 3456789
 installationID: 98765432

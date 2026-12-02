@@ -58,7 +58,8 @@ apart from `verified: false`.
 
 **`merge: auto` needs an upstream with its own App.** A shared App proves that some cluster holding its key posted
 the status, not which one. A person who merges can read the evidence, so a manual stage accepts it; an automatic
-merge has only the status, so `schemas:check` requires that no other cluster can post as the upstream.
+merge has only the status, so `schemas:check` requires that no other cluster can post as the upstream, and
+`manifests:render` refuses the same state on `main`, should two pull requests that each pass the check reach it.
 
 ## Related
 

@@ -10,6 +10,8 @@ kind: ConfigMap
 metadata:
   name: argocd-notifications-cm
   namespace: {{ .Release.Namespace }}
+  annotations:
+    infra.gsuquet.com/github-app: {{ required "gitops.cluster.githubApp.name: the GitHub App of the cluster, whose key cluster:bootstrap reads from ~/.config/infra/github-apps/<name>.pem, set by manifests:render" $githubApp.name | quote }}
 data:
   context: |
     cluster: {{ .Values.gitops.cluster.name }}

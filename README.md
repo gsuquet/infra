@@ -86,10 +86,11 @@ mise run manifests:render --cluster loc-kind-01
 
 2. Every cluster posts its deployed statuses as the GitHub App that `githubApp` of its `cluster.yaml` names, and
    as the shared App `gsuquet-clusters` when it names none. Put the private key of each App you use in
-   `~/.config/infra/github-apps/<app>.pem`; without it, Argo CD syncs but posts no deployed status. A cluster
-   that is the upstream of a stage with `merge: auto` needs its own App, `gsuquet-cluster-<cluster>` by
-   convention: create it installed only on gitops-platform with `commit statuses: write`, add its App ID and
-   installation ID in `gitops/github-apps/<app>.yaml`, and set `githubApp: <app>` in the cluster file.
+   `~/.config/infra/github-apps/<app>.pem`; without it, Argo CD syncs but posts no deployed status. Every App,
+   shared or own, is installed only on gitops-platform with `commit statuses: write`, and its App ID and
+   installation ID live in `gitops/github-apps/<app>.yaml`. A cluster that is the upstream of a stage with
+   `merge: auto` needs its own App, `gsuquet-cluster-<cluster>` by convention: create it, add its file, and set
+   `githubApp: <app>` in the cluster file.
 
 3. Check the files against their schemas, and the `kindest/node` image of each kind cluster root against the
    `kubernetesVersion` of its `cluster.yaml`:
@@ -157,7 +158,8 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 | A Renovate chart or Gateway API bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API), then `manifests:test --update`: Renovate runs no post-upgrade command. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `~/.config/infra/github-apps/<app>.pem` of the cluster's App existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |
-| `schemas:check` refuses a stage with `merge: auto` after an upstream whose App another cluster names | Give the upstream its own App (Configure step 2), or set `merge: manual`: any cluster holding a shared key could post the upstream's statuses. |
+| `schemas:check` or `manifests:render` refuses a stage with `merge: auto` after an upstream whose App another cluster names | Give the upstream its own App (Configure step 2), or set `merge: manual`: any cluster holding a shared key could post the upstream's statuses. |
+| A cluster's new `githubApp` posts no status | Only `cluster:bootstrap` writes the key Secret: merge the change, promote `argo-cd` to the cluster, then run `mise run cluster:bootstrap --force --only argo-cd <cluster>`, which reads the App from the rendered `argocd-notifications-cm`. |
 | `promote` reports an upstream's statuses as by other creators | Only `<app>[bot]` of the App the upstream names on infra `origin/main` counts: merge the cluster's `githubApp` change first, or wait for statuses by its new App. |
 | An Application stays OutOfSync on a CRD removed upstream | Argo CD never deletes a CRD: delete it by hand once no resource of its kind remains. |
 | A removed tenant project keeps its namespace | Delete the namespace by hand: Argo CD never deletes it, and `tenants` stays OutOfSync until then. |

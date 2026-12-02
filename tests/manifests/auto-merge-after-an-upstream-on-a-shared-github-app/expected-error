@@ -1,0 +1,1 @@
+stage 'kind-downstream' merges automatically after 'kind-upstream', whose GitHub App 'gsuquet-clusters' is also the App of kind-downstream
