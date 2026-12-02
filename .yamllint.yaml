@@ -6,7 +6,7 @@ ignore: |
   /tests/*/*/charts/*/templates/
   /rendered/
   /tests/*/*/expected/
-  /gitops/components/*/tests/*/expected/
+  /gitops/components/*/tests/*/*/expected/
   /.mise/locks/
 rules:
   comments:

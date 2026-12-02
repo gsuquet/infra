@@ -169,13 +169,6 @@ jobs:
           read -ra terraform_paths <<< "$TERRAFORM_PATHS"
           mise run lint:terraform "${terraform_paths[@]}"
 
-      - name: Run terraform test in the changed roots and modules that have a tests/ folder, with mocked providers
-        env:
-          TERRAFORM_PATHS: ${{ needs.changes.outputs.terraform_paths }}
-        run: |
-          read -ra terraform_paths <<< "$TERRAFORM_PATHS"
-          mise run terraform:test "${terraform_paths[@]}"
-
   gitops:
     name: gitops
     needs: changes

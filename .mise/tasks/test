@@ -1,42 +1,35 @@
 #!/usr/bin/env bash
-#MISE description="Run every test of the repository, one after the other: schemas:check with the cases of tests/schemas/, then each *:test task of .mise/tasks/, which run the cases of tests/<task>/, the tests of gitops/components/<component>/tests/ (manifests:test) and terraform test in each Terraform folder with a tests/ folder (terraform:test). Fail when no *:test task is found, or when a folder of tests/ or a gitops/components/<component>/tests/ is read by no task"
+#MISE description="Run every test of the repository, one after the other: schemas:check with the cases of tests/schemas/, then each *:test task of .mise/tasks/, each running every case of tests/<name>/ and gitops/components/<component>/tests/<name>/ of its <name>: namespace. Fail when no *:test task is found, or when a tests/<name>/ or gitops/components/<component>/tests/<name>/ has no <name>:test nor <name>:check task to run it"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require git jq mise
+require jq mise
 
-tasks_folder="$(pwd -P)/.mise/tasks/"
+repository_tasks="$(mise tasks ls --json | jq -r --arg tasks "$(pwd -P)/.mise/tasks/" \
+  '.[] | select(.source | startswith($tasks)) | .name' | LC_ALL=C sort)"
 
-test_folders() {
-  local folder
-  for folder in tests/*/ gitops/components/*/tests/; do
-    if [ -d "$folder" ]; then printf '%s\n' "${folder%/}"; fi
+test_folders_without_a_task() {
+  local folder name
+  for folder in tests/*/ gitops/components/*/tests/*/; do
+    [ -d "$folder" ] || continue
+    name="$(basename "$folder")"
+    grep -qxE -- "$name:(test|check)" <<< "$repository_tasks" || printf '%s\n' "${folder%/}"
   done
 }
 
-folders_read_by_no_task() {
-  local folder
-  while IFS= read -r folder; do
-    git grep --untracked -qE "^[^#].*$folder" -- .mise/tasks ':(exclude).mise/tasks/test' || printf '%s\n' "$folder"
-  done < <(test_folders)
-}
-
-unread_folders="$(folders_read_by_no_task)"
-if [ -n "$unread_folders" ]; then
-  log_error "No task reads these test folders, so their tests would never run: ${unread_folders//$'\n'/, }"
+folders_without_a_task="$(test_folders_without_a_task)"
+if [ -n "$folders_without_a_task" ]; then
+  log_error "No <name>:test nor <name>:check task runs these test folders: ${folders_without_a_task//$'\n'/, }"
   exit 1
 fi
 
 test_tasks=(schemas:check)
-while IFS= read -r task; do test_tasks+=("$task"); done < <(
-  mise tasks ls --json | jq -r --arg tasks "$tasks_folder" \
-    '.[] | select((.name | endswith(":test")) and (.source | startswith($tasks))) | .name' | LC_ALL=C sort
-)
+while IFS= read -r task; do test_tasks+=("$task"); done < <(grep -E ':test$' <<< "$repository_tasks" || true)
 if [ "${#test_tasks[@]}" -eq 1 ]; then
-  log_error "No *:test task found in $tasks_folder"
+  log_error "No *:test task found in $(pwd -P)/.mise/tasks/"
   exit 1
 fi
 

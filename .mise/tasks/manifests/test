@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/notifications/ and compare with its expected/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/ and gitops/components/argo-cd/tests/notifications/expected/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -17,6 +17,15 @@ trap 'rm -rf "$work"' EXIT
 commit_in_the_expected_source_files=0000000000000000000000000000000000000000
 test_cases=tests/manifests
 render_case=kind-clusters
+notifications_tests=gitops/components/argo-cd/tests/manifests/notifications
+
+for component_case in gitops/components/*/tests/manifests/*/; do
+  [ -d "$component_case" ] || continue
+  if [ "${component_case%/}" != "$notifications_tests" ]; then
+    log_error "${component_case%/}: manifests:test knows no such component case, only $notifications_tests"
+    exit 1
+  fi
+done
 fixture="$work/$test_cases/$render_case/gitops"
 rendered="$work/rendered"
 expected="$test_cases/$render_case/expected"
@@ -158,7 +167,6 @@ fi
 log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads:"
 printf '%s\n' "$changed_lines" >&2
 
-notifications_tests=gitops/components/argo-cd/tests/notifications
 notifications_fixtures="$notifications_tests/applications"
 expected_notifications="$notifications_tests/expected"
 rendered_notifications="$work/notifications"

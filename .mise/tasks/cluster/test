@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from tests/cluster/kubeconfig, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
+#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from each case of tests/cluster/, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
 #MISE dir="{{config_root}}"
+#USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
 require kubectl mise yq
 
-fixtures="$PWD/tests/cluster/kubeconfig"
+if [ -z "${usage_case:-}" ]; then
+  run_the_task_on_each_case_of tests/cluster cluster:test
+  exit
+fi
+fixtures="$(path_from_the_caller_directory "${usage_case%/}")"
 cluster=loc-test-01
 entry="kind-$cluster"
 

@@ -31,3 +31,23 @@ rejection_cases_of() {
   done
   return "$unexpected"
 }
+
+run_the_task_on_each_case_of() {
+  local root="$1" task="$2" folder cases=0 failed=""
+  for folder in "$root"/*/; do
+    [ -d "$folder" ] || continue
+    folder="${folder%/}"
+    cases=$((cases + 1))
+    log_info "$task: running the case $folder"
+    mise run "$task" "$PWD/$folder" < /dev/null || failed+=" $folder"
+  done
+  if [ "$cases" -eq 0 ]; then
+    log_error "$task: $root holds no case"
+    return 1
+  fi
+  if [ -n "$failed" ]; then
+    log_error "$task: failed on${failed}"
+    return 1
+  fi
+  log_info "$task: passed on the $cases case(s) of $root"
+}

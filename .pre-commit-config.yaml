@@ -105,7 +105,7 @@ repos:
         name: terraform (fmt, providers lock, validate, tflint, trivy)
         entry: mise run lint:terraform --fix
         language: unsupported
-        files: (\.tf|\.tfvars|\.tftest\.hcl|\.tfmock\.hcl|(^|/)\.terraform\.lock\.hcl|^\.tflint\.hcl)$
+        files: (\.tf|\.tfvars|\.tftest\.(hcl|json)|\.tfmock\.(hcl|json)|(^|/)\.terraform\.lock\.hcl|^\.tflint\.hcl)$
         require_serial: true
 
       - id: lint-shell

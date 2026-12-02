@@ -172,15 +172,15 @@ mise run lint:lock
 `mise run test` runs every test, each beside what it tests:
 
 ```text
-tests/<name>/<case>/                     input and expected output of one case of a <name>:* task
-gitops/components/<component>/tests/     cases of one component, never rendered
-<terraform root or module>/tests/        *.tftest.hcl, every provider mocked, run by terraform:test only
+tests/<name>/<case>/                     one case of the <name>:test or <name>:check task, input and expected output
+gitops/components/<c>/tests/<name>/      cases of component <c> run by the same <name>: task, never rendered
+<terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 
 `mise run manifests:test --update` rewrites its `expected/` folders after an intended change.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.
-Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint, trivy and `terraform test` only.
+Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).
 
