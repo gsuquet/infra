@@ -1,0 +1,13 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: cilium
+description: Cilium as the CNI.
+namespace: kube-system
+baseline: true
+singleReplicaWorkloads:
+  - kind: DaemonSet
+    name: cilium
+    reason: A DaemonSet runs one pod per node.
+targets:
+  - kind

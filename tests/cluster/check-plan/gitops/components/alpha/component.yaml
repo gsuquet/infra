@@ -2,11 +2,18 @@
 apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: alpha
-description: Declares Pod Security levels and owns two checks.
+description: Declares Pod Security levels and single-replica workloads, and owns two checks.
 namespace: alpha
 baseline: false
 podSecurity:
   warn: baseline
   enforce: restricted
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: alpha-notifier
+    reason: It sends each notification once, from one leader-less process.
+  - kind: StatefulSet
+    name: alpha-store
+    reason: It holds a single on-disk store.
 targets:
   - kind

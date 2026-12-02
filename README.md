@@ -76,7 +76,8 @@ mise run manifests:render --cluster loc-kind-01
 
     ```text
     gitops/clusters/<cluster>/cluster.yaml   components and tenants of one cluster
-    gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity) and sources/ (Helm chart)
+    gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads)
+                                             and sources/ (Helm chart)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
     gitops/tenants/<tenant>.yaml             projects of one tenant
     clusters/<cluster>/                      Terraform root that creates the cluster

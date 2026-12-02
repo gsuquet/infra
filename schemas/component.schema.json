@@ -62,6 +62,40 @@
       },
       "type": "object"
     },
+    "singleReplicaWorkloads": {
+      "description": "Workloads of the component that run one replica on every profile, because they cannot run more. cluster:check skips them in its production availability check, which otherwise needs 2 replicas and a PodDisruptionBudget per Deployment and StatefulSet of the component's Application.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "Kind of the workload.",
+            "enum": [
+              "Deployment",
+              "StatefulSet"
+            ]
+          },
+          "name": {
+            "description": "Name of the workload, as rendered.",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the workload cannot run more than one replica.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
     "syncWave": {
       "default": 1,
       "description": "Argo CD sync wave of the component's Application in argo-cd-apps, after the AppProjects (wave 0). The root Application syncs a wave once every Application of the waves before it is Healthy, so a component that needs another one takes a later wave.",

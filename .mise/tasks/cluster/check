@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas and PodDisruptionBudgets of each component's workloads, the executable check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. Fails naming each failed check and its component"
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas and PodDisruptionBudgets of each component's workloads but its singleReplicaWorkloads, the executable check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. Fails naming each failed check and its component"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
 #USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
@@ -49,7 +49,7 @@ component_field() {
 }
 
 plan() {
-  local component levels folders folder malformed=0
+  local component levels single_replica_workloads folders folder malformed=0
   for component in $components; do
     [ -f "$catalog/$component/component.yaml" ] || {
       log_error "$cluster_file enables $component, which has no $catalog/$component/component.yaml"
@@ -68,7 +68,8 @@ plan() {
   done
   for component in $components; do
     if [ "$profile" = production ]; then
-      plan_line run availability "$component" "profile $profile"
+      single_replica_workloads="$(component_field "$component" '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')"
+      plan_line run availability "$component" "profile $profile${single_replica_workloads:+, single replica allowed: $single_replica_workloads}"
     else
       plan_line skip availability "$component" "profile $profile"
     fi
@@ -180,14 +181,24 @@ availability_problem_of() {
       else empty end' <<< "$workload"
 }
 
+single_replica_reason_of() {
+  KIND="$2" NAME="$3" component_field "$1" '.singleReplicaWorkloads // [] | .[]
+    | select((.kind | downcase) == strenv(KIND) and .name == strenv(NAME)) | .reason'
+}
+
 check_availability() {
-  local component="$1" workloads kind namespace name problem problems=0
+  local component="$1" workloads kind namespace name reason problem problems=0
   workloads="$(workloads_of "$component")" || {
     log_error "$component: its Application cannot be read"
     return 1
   }
   while read -r kind namespace name; do
     [ -n "$kind" ] || continue
+    reason="$(single_replica_reason_of "$component" "$kind" "$name")"
+    if [ -n "$reason" ]; then
+      log_warn "$component: $kind/$name in $namespace skipped, it runs a single replica: $reason"
+      continue
+    fi
     problem="$(availability_problem_of "$kind" "$namespace" "$name")"
     if [ -n "$problem" ]; then
       log_error "$component: $problem"
