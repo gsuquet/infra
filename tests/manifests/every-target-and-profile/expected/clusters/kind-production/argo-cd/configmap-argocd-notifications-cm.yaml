@@ -5,6 +5,8 @@ kind: ConfigMap
 metadata:
   name: argocd-notifications-cm
   namespace: argocd
+  annotations:
+    infra.gsuquet.com/github-app: "gsuquet-clusters"
 data:
   context: |
     cluster: kind-production

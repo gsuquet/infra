@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/kind-no-tenants/argo-cd-apps
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-kind-no-tenants[bot]"
+              value: "kind-statuses-fixture[bot]"

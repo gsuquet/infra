@@ -4,6 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: kind-fixture
 target: kind
+githubApp: gsuquet-cluster-kind-fixture
 profile: local
 kubernetesVersion: 1.35.0
 apiVersions:

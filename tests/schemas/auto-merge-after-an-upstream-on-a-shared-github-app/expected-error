@@ -1,0 +1,1 @@
+tests/schemas/auto-merge-after-an-upstream-on-a-shared-github-app/gitops/promotion/default.yaml: stage 'loc-kind-02' merges automatically after 'loc-kind-01', whose GitHub App 'gsuquet-clusters' is also the App of loc-kind-02

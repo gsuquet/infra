@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/kind-local/gateway-api
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-kind-local[bot]"
+              value: "gsuquet-clusters[bot]"

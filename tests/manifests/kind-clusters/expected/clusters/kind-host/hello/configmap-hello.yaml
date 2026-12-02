@@ -10,6 +10,7 @@ data:
   target: "kind"
   tenants: ""
   profile: "production"
+  githubApp: "gsuquet-clusters 1234567 76543210"
   defaultsOnly: "defaults"
   upToCluster: "kind"
   upToProfile: "kind"

@@ -28,7 +28,8 @@ flowchart TD
 An upstream passes when one **stay** of the commit in it reaches the soak. A stay is a run of gitops-platform `main`
 commits where `clusters/<upstream>/<component>/source` holds the promoted commit, from the promotion merge to the
 commit that next changes that file, or open while none does. Within a stay, only the
-`deployed/<upstream>/<component>` statuses created by `gsuquet-cluster-<upstream>[bot]` count, ordered by time then
+`deployed/<upstream>/<component>` statuses created by `<app>[bot]` count, where `<app>` is the GitHub App that the
+upstream's cluster file names on infra `origin/main`, `gsuquet-clusters` by default; they are ordered by time then
 ID. The stay is scored from its first success after its last failure until the source changed, or now on the local
 clock. The longest stay counts, even when the source has moved on since.
 
@@ -36,7 +37,8 @@ While the source still holds the commit, the open stay must have a status, and i
 
 `schemas:check` rejects a pipeline with an unknown cluster or component, an `after` that names no stage of the
 file, a duplicate stage, a cycle, or a stage whose cluster or upstream does not enable the component. It also fails
-when `default.yaml` is missing, or when an enabled component has no stage for its cluster.
+when `default.yaml` is missing, when an enabled component has no stage for its cluster, or when a stage with
+`merge: auto` waits for an upstream whose App another cluster also names.
 
 ## Why it works this way
 
@@ -52,7 +54,14 @@ yet, even when an older stay passed.
 signature, and after the push, one that GitHub does not verify, retrying three times and reporting an API failure
 apart from `verified: false`.
 
-**The gate reads infra `origin/main`.** An unmerged pipeline change cannot loosen the gate of a promotion.
+**The gate reads infra `origin/main`.** An unmerged pipeline or App change cannot loosen the gate of a promotion.
+
+**`merge: auto` needs an upstream with its own App.** A shared App proves that some cluster holding its key posted
+the status, not which one. A person who merges can read the evidence, so a manual stage accepts it; an automatic
+merge has only the status, so `schemas:check` requires that no other cluster can post as the upstream, and
+`manifests:render` refuses the same state on `main`, should two pull requests that each pass the check reach it.
+`promote` refuses a `merge: auto` stage while infra `origin/main` breaks the rule: gitops-platform renders the
+promoted commit, not `main`, so its render passes even then.
 
 ## Related
 

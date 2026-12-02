@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/kind-host/argo-cd-apps
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-kind-host[bot]"
+              value: "gsuquet-clusters[bot]"

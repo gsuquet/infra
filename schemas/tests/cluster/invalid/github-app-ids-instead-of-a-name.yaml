@@ -1,0 +1,11 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: talos-home-01
+target: talos
+githubApp:
+  appID: 5982269
+  installationID: 187245733
+kubernetesVersion: 1.37.0
+components: []
+tenants: []

@@ -76,9 +76,59 @@ profile_of() {
   printf '%s\n' "$profile"
 }
 
+github_app_of() {
+  local schema="${2:-$cluster_schema}" app
+  app="$(yq '.githubApp // ""' "$1")" || return 1
+  if [ -z "$app" ]; then
+    app="$(yq -r '.properties.githubApp.default // ""' "$schema")" || {
+      log_error "$schema: cannot read the default GitHub App"
+      return 1
+    }
+  fi
+  if [ -z "$app" ]; then
+    log_error "$1: names no githubApp, and $schema has no default"
+    return 1
+  fi
+  printf '%s\n' "$app"
+}
+
+github_app_file() {
+  printf '%s/github-apps/%s.yaml\n' "$1" "$2"
+}
+
+missing_github_app_file() {
+  local file
+  file="$(github_app_file "$1" "$2")"
+  [ -f "$file" ] || printf "GitHub App '%s' has no %s\n" "$2" "$file"
+}
+
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort
+}
+
+cluster_and_github_app_of_each_cluster() {
+  local cluster_file github_app
+  while IFS= read -r cluster_file; do
+    [ -n "$cluster_file" ] || continue
+    github_app="$(github_app_of "$cluster_file")" || return 1
+    printf '%s %s\n' "$(yq '.name' "$cluster_file")" "$github_app"
+  done < <(cluster_files "$1")
+}
+
+auto_merges_after_an_upstream_on_a_shared_github_app() {
+  local root="$1" pipeline="$2" github_apps stage upstream github_app others
+  github_apps="$(cluster_and_github_app_of_each_cluster "$root")" || return 1
+  # shellcheck disable=SC2016
+  while read -r stage upstream; do
+    [ -n "$upstream" ] || continue
+    github_app="$(UPSTREAM="$upstream" awk '$1 == ENVIRON["UPSTREAM"] { print $2 }' <<< "$github_apps")"
+    [ -n "$github_app" ] || continue
+    others="$(UPSTREAM="$upstream" APP="$github_app" awk '$1 != ENVIRON["UPSTREAM"] && $2 == ENVIRON["APP"] { print $1 }' <<< "$github_apps")"
+    [ -z "$others" ] \
+      || printf "%s: stage '%s' merges automatically after '%s', whose GitHub App '%s' is also the App of %s: give '%s' its own App, or set merge: manual\n" \
+        "$pipeline" "$stage" "$upstream" "$github_app" "${others//$'\n'/, }" "$upstream"
+  done < <(yq '.stages[] | select(.merge == "auto") | .cluster as $stage | (.after // [])[] | $stage + " " + .' "$pipeline")
 }
 
 for_each_gitops_root() {

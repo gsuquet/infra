@@ -2,6 +2,10 @@
 {{- $statusesPageSize := 100 }}
 {{- $mainStatusesURL := printf "%s/%s/statuses" (include "promotion.commitsURL" $promotion.gitopsPlatform.repository) $promotion.gitopsPlatform.branch }}
 {{- range $component, $pipeline := .Values.gitops.pipelines }}
+{{- $githubAppOf := dict }}
+{{- range $pipeline.stages }}
+{{- $_ := set $githubAppOf .cluster .githubApp }}
+{{- end }}
 {{- range $stage := $pipeline.stages }}
 ---
 apiVersion: kargo.akuity.io/v1alpha1
@@ -45,7 +49,7 @@ spec:
               - name: per_page
                 value: {{ $statusesPageSize | quote }}
             pollInterval: 2m
-            successExpression: {{ include "promotion.latestDeployedStatusIsNotFailure" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator $upstream) "pageSize" $statusesPageSize) | quote }}
+            successExpression: {{ include "promotion.latestDeployedStatusIsNotFailure" (dict "context" (printf $promotion.deployedStatus.context $upstream $component) "creator" (printf $promotion.deployedStatus.creator (required (printf "gitops.pipelines.%s: upstream stage %s has no githubApp, which manifests:render sets from its cluster file" $component $upstream) (get $githubAppOf $upstream))) "pageSize" $statusesPageSize) | quote }}
         {{- end }}
         - task:
             kind: ClusterPromotionTask
@@ -60,6 +64,6 @@ spec:
             - name: deployedStatusContext
               value: {{ printf $promotion.deployedStatus.context $stage.cluster $component }}
             - name: deployedStatusCreator
-              value: {{ printf $promotion.deployedStatus.creator $stage.cluster | quote }}
+              value: {{ printf $promotion.deployedStatus.creator (required (printf "gitops.pipelines.%s: stage %s has no githubApp, which manifests:render sets from its cluster file" $component $stage.cluster) $stage.githubApp) | quote }}
 {{- end }}
 {{- end }}

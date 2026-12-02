@@ -20,7 +20,7 @@ kargo:
 promotion:
   deployedStatus:
     context: deployed/%s/%s
-    creator: gsuquet-cluster-%s[bot]
+    creator: '%s[bot]'
   gitopsPlatform:
     branch: main
     repository: gsuquet/gitops-platform
@@ -33,6 +33,7 @@ promotion:
     - glob:gitops/components/*/component.yaml
     - gitops/tenants
     - gitops/promotion
+    - gitops/github-apps
     - .mise/tasks/manifests/render
     - .mise/tasks/_lib/gitops.sh
     - schemas/cluster.schema.json

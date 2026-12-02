@@ -13,9 +13,9 @@ only the stages whose cluster enables it, and renders, in the Project `platform`
 
 * one **Warehouse** per component on infra `main`, polled every 24 hours and on the GitHub webhook, whose include
   paths are the render inputs: the component folder with its values layers, every `cluster.yaml` and
-  `component.yaml`, `gitops/tenants`, `gitops/promotion`, the render task with its library, the cluster schema that
-  holds the default profile, and `.mise/mise.lock`, and whose exclude path is the component's `tests/`, which the
-  render never reads;
+  `component.yaml`, `gitops/tenants`, `gitops/promotion`, `gitops/github-apps`, the render task with its library,
+  the cluster schema that holds the default profile, and `.mise/mise.lock`, and whose exclude path is the
+  component's `tests/`, which the render never reads;
 * one **Stage** `<cluster>--<component>` per stage, fed by the Warehouse when it has no `after`, else by its upstream
   Stages with `availabilityStrategy: All` and `requiredSoakTime` from `soak`;
 * a **ProjectConfig** that auto-promotes the stages with `promote: true`;
@@ -64,7 +64,7 @@ commits only when Kargo's credential for gitops-platform is a GitHub App install
 | Upstream holds the commit | its `source` file says so | Kargo's `currentlyIn` says so |
 | Soak starts | at the first success, again after a failure | at the end of the upstream's Promotion, never again |
 | Failed promotion | run `promote` again | the Freight stays until a person promotes it |
-| Pipeline read from | infra `origin/main` | the `kargo` component rendered on the host |
+| Pipeline and upstream Apps read from | infra `origin/main` | the `kargo` component rendered on the host |
 | Cluster enables the component | checked at the commit | not checked |
 | Newer commits during a manual merge | promoted by the next run | held by the Stage for up to 7 days |
 | GitHub API | authenticated `gh` | unauthenticated, 60 requests per hour per IP |

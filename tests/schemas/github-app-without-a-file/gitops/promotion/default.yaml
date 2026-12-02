@@ -1,0 +1,6 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: PromotionPipeline
+stages:
+  - cluster: loc-kind-01
+    promote: true

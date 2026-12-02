@@ -1,0 +1,40 @@
+{
+  "$id": "https://github.com/gsuquet/infra/schemas/github-app.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "gitops/github-apps/<app>.yaml: a GitHub App installed only on gsuquet/gitops-platform with commit statuses: write, as which the Argo CD of each cluster that names it posts its deployed/<cluster>/<component> statuses. manifests:render sets its IDs as gitops.cluster.githubApp; cluster:bootstrap reads its private key from ~/.config/infra/github-apps/<app>.pem.",
+  "properties": {
+    "apiVersion": {
+      "const": "infra.gsuquet.com/v1alpha1",
+      "description": "Version of this schema."
+    },
+    "appID": {
+      "description": "Numeric App ID of the App, not its client ID. schemas:check fails if two files share it.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "installationID": {
+      "description": "Numeric ID of the installation of the App on gsuquet/gitops-platform.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "kind": {
+      "const": "GitHubApp"
+    },
+    "name": {
+      "description": "App name, equal to the file name and to its slug, so that its statuses are created by <name>[bot]. GitHub limits App names to 34 characters.",
+      "maxLength": 34,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "name",
+    "appID",
+    "installationID"
+  ],
+  "title": "GitHub App",
+  "type": "object"
+}

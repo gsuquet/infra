@@ -24,10 +24,12 @@ A merge to infra changes no cluster until a promotion moves a `source` file in g
 
 **Catalog.** A component is a Helm chart in `gitops/components/<component>/sources/`, with its default values in
 `sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A cluster enables components in
-`gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets `gitops.cluster`,
-`gitops.tenants` and `gitops.pipelines` last, so a cluster file cannot change them, and fails when two components of
-a cluster render the same Namespace. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs and
-runs Dataplane V2.
+`gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets
+`gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from
+`gitops/github-apps/<app>.yaml`), `gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster)
+last, so a cluster file cannot change them. It fails when two components of a cluster render the same Namespace, or
+when a stage with `merge: auto` waits for an upstream whose App another cluster names. GKE gets neither
+`gateway-api` nor `cilium`: it owns its Gateway API CRDs and runs Dataplane V2.
 
 **Values layers.** A component's defaults are its production configuration. A cluster relaxes them only through two
 optional layers of the component, merged in this order:
@@ -60,8 +62,9 @@ CronJob, its replicas, the priority class, host namespaces, service account toke
 security context of its pods, and the requests, limits, host ports and security context of each container; then the
 HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
 fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
-clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values every cluster
-must set, such as the Argo CD GitHub App IDs, and `tenants/` the tenant every generated cluster onboards.
+clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to set on
+every generated cluster (none today), `tenants/` the tenant every generated cluster onboards, and `github-apps/`
+the default GitHub App whose fixture IDs each generated cluster renders.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
@@ -73,9 +76,10 @@ tenant Applications and the root Application take the wave after the highest com
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
 gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium,
 and Argo CD once CoreDNS is ready, then the AppProjects and the root Application. It also creates
-`argocd-notifications-secret` from the cluster's GitHub App key, outside Argo CD. Argo CD adopts the rest from
-gitops-platform and installs every other component. For a kind cluster, `cluster:up` passes `--allow-unmerged`, which
-renders this checkout instead of reading `main`.
+`argocd-notifications-secret` from `~/.config/infra/github-apps/<app>.pem`, outside Argo CD, where `<app>` is the
+`infra.gsuquet.com/github-app` annotation of the `argocd-notifications-cm` it applies, so the key always matches the
+IDs that ConfigMap holds. Argo CD adopts the rest from gitops-platform and installs every other component. For a
+kind cluster, `cluster:up` passes `--allow-unmerged`, which renders this checkout instead of reading `main`.
 
 ## Why it works this way
 

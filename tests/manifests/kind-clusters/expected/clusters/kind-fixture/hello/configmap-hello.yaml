@@ -10,6 +10,7 @@ data:
   target: "kind"
   tenants: "team-a"
   profile: "local"
+  githubApp: "gsuquet-cluster-kind-fixture 2345678 87654321"
   defaultsOnly: "defaults"
   upToCluster: "cluster"
   upToProfile: "local"

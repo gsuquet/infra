@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, then its sources/values-<target>.yaml and sources/values-<profile>.yaml when present, then the values of the cluster file, then gitops.* (cluster, tenants, pipelines)"
+#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, then its sources/values-<target>.yaml and sources/values-<profile>.yaml when present, then the values of the cluster file, then gitops.* (cluster with the IDs of its GitHub App from github-apps/, tenants, pipelines with the GitHub App of each stage). Refuses the render when a stage with merge: auto waits for an upstream whose GitHub App another cluster names"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
 #USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
-#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/ and promotion/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
+#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/, promotion/ and github-apps/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
 #USAGE flag "--values-out <dir>" help="Also write the values of each component's parent chart after every layer, without gitops.* and without the defaults of its subcharts, to <dir>/clusters/<cluster>/<component>.yaml, replaced like the render (default: not written). A key: null under a subchart key removes that subchart default, so it shows as null here"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail
@@ -222,8 +222,18 @@ cluster_and_component_of_each_enabled_component() {
 }
 
 write_promotion_pipelines() {
-  local root="$1" output="$2" enabled component pipeline clusters_enabling_it stage_and_upstream failed=0
+  local root="$1" output="$2" enabled github_apps component pipeline clusters_enabling_it stage_and_upstream refusals refusal failed=0
   enabled="$(cluster_and_component_of_each_enabled_component "$root")"
+  github_apps="$(cluster_and_github_app_of_each_cluster "$root")" || return 1
+  for pipeline in "$root"/promotion/*.yaml; do
+    [ -f "$pipeline" ] || continue
+    refusals="$(auto_merges_after_an_upstream_on_a_shared_github_app "$root" "$pipeline")" || return 1
+    [ -z "$refusals" ] || {
+      while IFS= read -r refusal; do log_error "$refusal"; done <<< "$refusals"
+      failed=1
+    }
+  done
+  [ "$failed" -eq 0 ] || return 1
   yq -n '{}' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
@@ -232,9 +242,10 @@ write_promotion_pipelines() {
     [ -f "$pipeline" ] || continue
     clusters_enabling_it="$(COMPONENT="$component" awk '$2 == ENVIRON["COMPONENT"] { print $1 }' <<< "$enabled")"
     # shellcheck disable=SC2016
-    COMPONENT="$component" PIPELINE="$pipeline" CLUSTERS="$clusters_enabling_it" \
+    COMPONENT="$component" PIPELINE="$pipeline" CLUSTERS="$clusters_enabling_it" GITHUB_APPS="$github_apps" \
       yq -i '(strenv(CLUSTERS) | split("\n")) as $enabled
-        | .[strenv(COMPONENT)].stages = [load(strenv(PIPELINE)).stages[] | select(.cluster as $c | $enabled | any_c(. == $c))]' \
+        | (strenv(GITHUB_APPS) | split("\n") | map(split(" ") | {(.[0]): .[1]}) | .[] as $app ireduce ({}; . * $app)) as $github_apps
+        | .[strenv(COMPONENT)].stages = [load(strenv(PIPELINE)).stages[] | select(.cluster as $c | $enabled | any_c(. == $c)) | .githubApp = $github_apps[.cluster]]' \
       "$output"
     # shellcheck disable=SC2016
     while IFS= read -r stage_and_upstream; do
@@ -249,10 +260,19 @@ write_promotion_pipelines() {
 }
 
 write_gitops_values() {
-  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file profile
+  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file profile github_app github_app_file missing
   profile="$(profile_of "$cluster_file")" || return 1
-  CLUSTER="$cluster_file" PROFILE="$profile" PIPELINES="$promotion_pipelines" \
-    yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "profile": strenv(PROFILE), "kubernetesVersion": .kubernetesVersion, "components": []}) | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
+  github_app="$(github_app_of "$cluster_file")" || return 1
+  missing="$(missing_github_app_file "$root" "$github_app")"
+  if [ -n "$missing" ]; then
+    log_error "$cluster_file: $missing"
+    return 1
+  fi
+  github_app_file="$(github_app_file "$root" "$github_app")"
+  CLUSTER="$cluster_file" PROFILE="$profile" PIPELINES="$promotion_pipelines" GITHUB_APP="$github_app_file" \
+    yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "profile": strenv(PROFILE), "kubernetesVersion": .kubernetesVersion, "components": []})
+      | .gitops.cluster.githubApp = (load(strenv(GITHUB_APP)) | {"name": .name, "appID": .appID, "installationID": .installationID})
+      | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \

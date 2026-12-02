@@ -4,6 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: stage-a
 target: kind
+githubApp: gsuquet-cluster-stage-a
 kubernetesVersion: 1.37.0
 components:
   - name: argo-cd
