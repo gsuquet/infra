@@ -1,3 +1,7 @@
+CronJob kargo/kargo-garbage-collector container garbage-collector: requests={} limits={} securityContext={}
+CronJob kargo/kargo-garbage-collector: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+CronJob kube-system/hubble-generate-certs container certgen: requests={} limits={} securityContext={"capabilities":{"drop":["ALL"]},"allowPrivilegeEscalation":false}
+CronJob kube-system/hubble-generate-certs: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 DaemonSet kube-system/cilium container cilium-agent: requests={} limits={} securityContext={"seLinuxOptions":{"level":"s0","type":"spc_t"},"capabilities":{"add":["CHOWN","KILL","NET_ADMIN","NET_RAW","IPC_LOCK","SYS_MODULE","SYS_ADMIN","SYS_RESOURCE","DAC_OVERRIDE","FOWNER","SETGID","SETUID","SYSLOG"],"drop":["ALL"]}}
 DaemonSet kube-system/cilium initContainer apply-sysctl-overwrites: requests={} limits={} securityContext={"seLinuxOptions":{"level":"s0","type":"spc_t"},"capabilities":{"add":["SYS_ADMIN","SYS_CHROOT","SYS_PTRACE"],"drop":["ALL"]}}
 DaemonSet kube-system/cilium initContainer clean-cilium-state: requests={} limits={} securityContext={"seLinuxOptions":{"level":"s0","type":"spc_t"},"capabilities":{"add":["NET_ADMIN","SYS_MODULE","SYS_ADMIN","SYS_RESOURCE"],"drop":["ALL"]}}
@@ -37,6 +41,10 @@ Deployment kargo/kargo-webhooks-server container webhooks-server: requests={} li
 Deployment kargo/kargo-webhooks-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
 Deployment kube-system/cilium-operator container cilium-operator: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
 Deployment kube-system/cilium-operator: replicas=2 priorityClassName=system-cluster-critical hostNetwork=true hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Job argocd/argocd-redis-secret-init container secret-init: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Job argocd/argocd-redis-secret-init: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Job kube-system/hubble-generate-certs-77a6ab45b1 container certgen: requests={} limits={} securityContext={"capabilities":{"drop":["ALL"]},"allowPrivilegeEscalation":false}
+Job kube-system/hubble-generate-certs-77a6ab45b1: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Namespace argocd: no pod-security label
 Namespace cert-manager: no pod-security label
 Namespace cilium-secrets: no pod-security label

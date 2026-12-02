@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (workload replicas, priority classes, resources and security contexts, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (replicas of Deployments, StatefulSets and DaemonSets; priority classes, priority classes, resources and security contexts, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -251,17 +251,18 @@ generate_a_cluster_for_each_target_and_profile() {
 # shellcheck disable=SC2016
 hardening_digest_of_the_cluster() {
   local root="$1" rendered_cluster="$2" component_folder expression
-  local workload='select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet")
-    | (.kind + " " + (.metadata.namespace // strenv(NAMESPACE)) + "/" + .metadata.name) as $workload'
-  local pod_settings="$workload"' | .spec.template.spec as $pod
+  local workload='select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet" or .kind == "Job" or .kind == "CronJob")
+    | (.kind + " " + (.metadata.namespace // strenv(NAMESPACE)) + "/" + .metadata.name) as $workload
+    | (.spec.jobTemplate.spec.template.spec // .spec.template.spec) as $pod'
+  local pod_settings="$workload"'
     | $workload + ": replicas=" + ((.spec.replicas // "-") | tostring)
       + " priorityClassName=" + ($pod.priorityClassName // "-")
       + " hostNetwork=" + (($pod.hostNetwork // false) | tostring)
       + " hostPID=" + (($pod.hostPID // false) | tostring)
       + " hostIPC=" + (($pod.hostIPC // false) | tostring)
       + " securityContext=" + (($pod.securityContext // {}) | to_json(0))'
-  local container_settings="$workload"' | ((.spec.template.spec.initContainers // []) | map({"type": "initContainer", "container": .}))
-      + ((.spec.template.spec.containers // []) | map({"type": "container", "container": .}))
+  local container_settings="$workload"' | (($pod.initContainers // []) | map({"type": "initContainer", "container": .}))
+      + (($pod.containers // []) | map({"type": "container", "container": .}))
     | .[] | $workload + " " + .type + " " + .container.name
       + ": requests=" + ((.container.resources.requests // {}) | to_json(0))
       + " limits=" + ((.container.resources.limits // {}) | to_json(0))

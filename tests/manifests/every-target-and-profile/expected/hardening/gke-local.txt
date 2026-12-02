@@ -1,3 +1,5 @@
+CronJob kargo/kargo-garbage-collector container garbage-collector: requests={} limits={} securityContext={}
+CronJob kargo/kargo-garbage-collector: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
 Deployment argocd/argocd-applicationset-controller container applicationset-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment argocd/argocd-applicationset-controller: replicas=0 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment argocd/argocd-notifications-controller container notifications-controller: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
@@ -25,6 +27,8 @@ Deployment kargo/kargo-management-controller container management-controller: re
 Deployment kargo/kargo-management-controller: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
 Deployment kargo/kargo-webhooks-server container webhooks-server: requests={} limits={} securityContext={}
 Deployment kargo/kargo-webhooks-server: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={}
+Job argocd/argocd-redis-secret-init container secret-init: requests={} limits={} securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Job argocd/argocd-redis-secret-init: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Namespace argocd: no pod-security label
 Namespace cert-manager: no pod-security label
 Namespace fixture-app: pod-security.kubernetes.io/enforce=restricted
