@@ -10,6 +10,8 @@ Read [`README.md`](README.md) before structural changes.
 * Terraform is read-only for agents: `terraform init -backend=false` and `terraform validate` only (or
   `mise run lint:terraform`). Never `apply`, `destroy`, `import`, `state` or anything that reads or writes remote
   state or calls Cloudflare.
+* Terraform tests run only through `mise run terraform:test`, which refuses a test without a `mock_provider` for
+  each required provider and runs with credentials and Docker unreachable.
 * Only exception: a throwaway local kind cluster for tests. `apply` and `destroy` (directly or through
   `mise run cluster:up|down`) are allowed on a kind cluster root with local state, no remote backend and no
   credentials. Delete the cluster afterwards.
