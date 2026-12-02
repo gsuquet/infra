@@ -12,10 +12,11 @@ source .mise/tasks/_lib/test-cases.sh
 require kubectl mise yq
 
 if [ -z "${usage_case:-}" ]; then
+  refuse_the_case_folders_not_run_by cluster:test cluster tests/cluster/*/
   run_the_task_on_each_case_of tests/cluster cluster:test
   exit
 fi
-fixtures="$(path_from_the_caller_directory "${usage_case%/}")"
+fixtures="$(existing_case_folder "$usage_case")"
 cluster=loc-test-01
 entry="kind-$cluster"
 

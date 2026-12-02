@@ -12,10 +12,11 @@ source .mise/tasks/_lib/test-cases.sh
 require git jq mise ssh-keygen
 
 if [ -z "${usage_case:-}" ]; then
+  refuse_the_case_folders_not_run_by promote:test promote tests/promote/*/
   run_the_task_on_each_case_of tests/promote promote:test
   exit
 fi
-fixture="$(path_from_the_caller_directory "${usage_case%/}")/gitops"
+fixture="$(existing_case_folder "$usage_case")/gitops"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

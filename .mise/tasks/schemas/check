@@ -315,6 +315,7 @@ check_that_each_test_case_is_rejected() {
   done <<< "$cases"
 }
 
+refuse_the_case_folders_not_run_by schemas:check schemas "$test_cases"/*/ || fail "$test_cases: a case folder would never run"
 check_the_schemas
 run_the_schema_tests
 for_each_gitops_root check_gitops_root

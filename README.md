@@ -169,15 +169,16 @@ mise run test
 mise run lint:lock
 ```
 
-`mise run test` runs every test, each beside what it tests:
+Tests live beside what they test:
 
 ```text
-tests/<name>/<case>/                     one case of the <name>:test or <name>:check task, input and expected output
-gitops/components/<c>/tests/<name>/      cases of component <c> run by the same <name>: task, never rendered
+tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
+gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 
-`mise run manifests:test --update` rewrites its `expected/` folders after an intended change.
+`mise run test` fails on a test folder no task runs.
+`mise run manifests:test --update` rewrites its `expected/` folders.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.
 Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.

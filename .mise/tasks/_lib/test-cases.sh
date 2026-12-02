@@ -51,3 +51,28 @@ run_the_task_on_each_case_of() {
   fi
   log_info "$task: passed on the $cases case(s) of $root"
 }
+
+refuse_the_case_folders_not_run_by() {
+  local task="$1" namespace="$2" folder run_folders="" unknown=0
+  shift 2
+  if [ "$#" -gt 0 ]; then run_folders="$(printf '%s\n' "${@%/}")"; fi
+  for folder in "tests/$namespace"/*/ gitops/components/*/tests/"$namespace"/*/; do
+    [ -d "$folder" ] || continue
+    folder="${folder%/}"
+    if ! grep -qxF -- "$folder" <<< "$run_folders"; then
+      log_error "$folder: $task runs no such case, so it would never run"
+      unknown=1
+    fi
+  done
+  return "$unknown"
+}
+
+existing_case_folder() {
+  local folder
+  folder="$(path_from_the_caller_directory "${1%/}")"
+  if [ ! -d "$folder" ]; then
+    log_error "$1: no such case folder"
+    return 1
+  fi
+  printf '%s\n' "$folder"
+}

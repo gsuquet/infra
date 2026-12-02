@@ -5,8 +5,12 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
 require mise
+
+refuse_the_case_folders_not_run_by vendor:test vendor
 
 chart=gitops/components/gateway-api/sources
 crd=crds/customresourcedefinition-httproutes.gateway.networking.k8s.io.yaml

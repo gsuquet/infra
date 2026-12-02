@@ -19,13 +19,7 @@ test_cases=tests/manifests
 render_case=kind-clusters
 notifications_tests=gitops/components/argo-cd/tests/manifests/notifications
 
-for component_case in gitops/components/*/tests/manifests/*/; do
-  [ -d "$component_case" ] || continue
-  if [ "${component_case%/}" != "$notifications_tests" ]; then
-    log_error "${component_case%/}: manifests:test knows no such component case, only $notifications_tests"
-    exit 1
-  fi
-done
+refuse_the_case_folders_not_run_by manifests:test manifests "$test_cases"/*/ "$notifications_tests"
 fixture="$work/$test_cases/$render_case/gitops"
 rendered="$work/rendered"
 expected="$test_cases/$render_case/expected"
