@@ -5,6 +5,8 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
 require jq jsonschema yq
 
@@ -293,20 +295,24 @@ check_gitops_root() {
 }
 
 check_that_each_test_case_is_rejected() {
-  local expected_error root message output
+  local cases case_folder root message output
   log_info "Checking that each case of $test_cases is rejected"
-  for expected_error in "$test_cases"/*/expected-error; do
-    [ -f "$expected_error" ] || continue
-    root="$(dirname "$expected_error")/gitops"
-    message="$(cat "$expected_error")"
-    output="$( (check_gitops_root "$root") 2>&1)"
+  cases="$(rejection_cases_of "$test_cases")" || fail "$test_cases: has a case without its $expected_error_file"
+  while IFS= read -r case_folder; do
+    [ -n "$case_folder" ] || continue
+    root="$case_folder/gitops"
+    message="$(expected_error_of "$case_folder")" || {
+      fail "$case_folder: its $expected_error_file is not usable"
+      continue
+    }
+    output="$( (check_gitops_root "$root") < /dev/null 2>&1)"
     if grep -qF -- "$message" <<< "$output"; then
       log_info "$root: rejected with: $message"
     else
       printf '%s\n' "$output" >&2
       fail "$root: schemas:check did not report: $message"
     fi
-  done
+  done <<< "$cases"
 }
 
 check_the_schemas

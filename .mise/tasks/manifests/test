@@ -6,6 +6,8 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
 require argocd diff grep helm kubectl openssl yq
 
@@ -366,13 +368,17 @@ for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
 done
 
 cases_not_rejected=0
-for expected_error in "$work/$test_cases"/*/expected-error; do
-  [ -f "$expected_error" ] || continue
-  case_name="$(basename "$(dirname "$expected_error")")"
-  root="$(dirname "$expected_error")/gitops"
+rejection_cases="$(rejection_cases_of "$test_cases" "$render_case")" || cases_not_rejected=$((cases_not_rejected + 1))
+while IFS= read -r case_folder; do
+  [ -n "$case_folder" ] || continue
+  case_name="$(basename "$case_folder")"
+  root="$work/$case_folder/gitops"
   add_the_catalog_components_to_every_cluster "$root"
-  message="$(cat "$expected_error")"
-  if mise run manifests:render --source "$root" --commit "$commit_in_the_expected_source_files" --out "$work/rejected/$case_name" 2> "$work/$case_name.log"; then
+  if ! message="$(expected_error_of "$case_folder")"; then
+    cases_not_rejected=$((cases_not_rejected + 1))
+    continue
+  fi
+  if mise run manifests:render --source "$root" --commit "$commit_in_the_expected_source_files" --out "$work/rejected/$case_name" < /dev/null 2> "$work/$case_name.log"; then
     log_error "$test_cases/$case_name: manifests:render accepted it"
     cases_not_rejected=$((cases_not_rejected + 1))
   elif ! grep -qF -- "$message" "$work/$case_name.log"; then
@@ -382,14 +388,14 @@ for expected_error in "$work/$test_cases"/*/expected-error; do
   else
     log_info "$test_cases/$case_name: rejected with: $message"
   fi
-done
+done <<< "$rejection_cases"
 [ "$cases_not_rejected" -eq 0 ] || exit 1
 
 collision_case=project-namespace-rendered-by-a-component
 collision_root="$work/$test_cases/$collision_case/gitops"
 collision_cluster=kind-collision
 collision_out="$work/rejected-one-component/$collision_case"
-collision_message="$(cat "$work/$test_cases/$collision_case/expected-error")"
+collision_message="$(expected_error_of "$test_cases/$collision_case")"
 mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component tenants
 if mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component cilium 2> "$work/$collision_case-component.log"; then
   log_error "$test_cases/$collision_case: --component cilium accepted a namespace that its sibling tenants already renders"
