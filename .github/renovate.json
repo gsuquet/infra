@@ -101,7 +101,7 @@
       "semanticCommitScope": "gitops"
     },
     {
-      "description": "Helm charts of the catalog (Chart.yaml dependencies): CI fails until mise run manifests:test --update rewrites tests/manifests/every-target-and-profile/expected/hardening/ when the bump changes the replicas, resources, security contexts or other settings it digests",
+      "description": "Helm charts of the catalog (Chart.yaml dependencies): CI fails until mise run manifests:test --update rewrites tests/manifests/every-target-and-availability/expected/hardening/ when the bump changes the replicas, resources, security contexts or other settings it digests",
       "matchManagers": [
         "helmv3"
       ]

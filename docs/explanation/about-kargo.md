@@ -14,7 +14,7 @@ only the stages whose cluster enables it, and renders, in the Project `platform`
 * one **Warehouse** per component on infra `main`, polled every 24 hours and on the GitHub webhook, whose include
   paths are the render inputs: the component folder with its values layers, every `cluster.yaml` and
   `component.yaml`, `gitops/tenants`, `gitops/promotion`, `gitops/github-apps`, the render task with its library,
-  the cluster schema that holds the default profile, and `.mise/mise.lock`, and whose exclude path is the
+  the cluster schema that holds the default availability, and `.mise/mise.lock`, and whose exclude path is the
   component's `tests/`, which the render never reads;
 * one **Stage** `<cluster>--<component>` per stage, fed by the Warehouse when it has no `after`, else by its upstream
   Stages with `availabilityStrategy: All` and `requiredSoakTime` from `soak`;

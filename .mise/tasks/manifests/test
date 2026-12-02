@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, on the default GitHub App of tests/manifests/every-target-and-profile/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and availability of schemas/cluster.schema.json, named <target>-<short name of the availability: single or ha>, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-availability/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-availability/tenants/, on the default GitHub App of tests/manifests/every-target-and-availability/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-availability/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -171,7 +171,7 @@ printf '%s\n' "$changed_lines" >&2
 
 catalog=gitops/components
 real_clusters=gitops
-generated_case=every-target-and-profile
+generated_case=every-target-and-availability
 generated_root="$work/$generated_case/gitops"
 generated_rendered="$work/$generated_case/rendered"
 generated_compared_tree="$work/$generated_case/compared"
@@ -220,14 +220,26 @@ check_that_the_cluster_values_name_catalog_components() {
   return "$unknown"
 }
 
+short_name_of_the_availability() {
+  case "$1" in
+    single-node) printf 'single\n' ;;
+    highly-available) printf 'ha\n' ;;
+    *)
+      log_error "$cluster_schema: availability '$1' has no short name for the generated clusters: add one to short_name_of_the_availability in manifests:test"
+      return 1
+      ;;
+  esac
+}
+
 write_the_generated_cluster() {
-  local target="$1" profile="$2" kubernetes_version="$3" tenants="$4" cluster="$1-$2" cluster_file component components
+  local target="$1" availability="$2" kubernetes_version="$3" tenants="$4" cluster cluster_file component components
+  cluster="$target-$(short_name_of_the_availability "$availability")" || return 1
   components="$(components_of_the_catalog_for_target "$target")"
   cluster_file="$generated_root/clusters/$cluster/cluster.yaml"
   mkdir -p "$(dirname "$cluster_file")"
-  CLUSTER="$cluster" TARGET="$target" PROFILE="$profile" VERSION="$kubernetes_version" TENANTS="$tenants" \
+  CLUSTER="$cluster" TARGET="$target" AVAILABILITY="$availability" VERSION="$kubernetes_version" TENANTS="$tenants" \
     yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "Cluster" | .name = strenv(CLUSTER)
-      | .target = strenv(TARGET) | .profile = strenv(PROFILE) | .kubernetesVersion = strenv(VERSION)
+      | .target = strenv(TARGET) | .availability = strenv(AVAILABILITY) | .kubernetesVersion = strenv(VERSION)
       | .components = [] | .tenants = (strenv(TENANTS) | split(" ") | map(select(. != "")))' > "$cluster_file"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
@@ -237,8 +249,8 @@ write_the_generated_cluster() {
   CLUSTER="$cluster" yq -i '.stages += [{"cluster": strenv(CLUSTER), "promote": true}]' "$generated_root/promotion/default.yaml"
 }
 
-generate_a_cluster_for_each_target_and_profile() {
-  local target profile kubernetes_version tenants
+generate_a_cluster_for_each_target_and_availability() {
+  local target availability kubernetes_version tenants
   check_that_the_cluster_values_name_catalog_components
   kubernetes_version="$(newest_kubernetes_version_of_the_real_clusters)"
   tenants="$(find "$tenants_of_every_generated_cluster" -maxdepth 1 -type f -name '*.yaml' -exec basename {} .yaml \; | LC_ALL=C sort | tr '\n' ' ')"
@@ -248,15 +260,15 @@ generate_a_cluster_for_each_target_and_profile() {
   cp -R "$github_apps_of_every_generated_cluster" "$generated_root/github-apps"
   yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "PromotionPipeline" | .stages = []' > "$generated_root/promotion/default.yaml"
   for target in $(yq -r '.properties.target.enum[]' "$cluster_schema"); do
-    for profile in $(yq -r '.properties.profile.enum[]' "$cluster_schema"); do
-      write_the_generated_cluster "$target" "$profile" "$kubernetes_version" "$tenants"
+    for availability in $(yq -r '.properties.availability.enum[]' "$cluster_schema"); do
+      write_the_generated_cluster "$target" "$availability" "$kubernetes_version" "$tenants"
     done
   done
   jsonschema validate "$cluster_schema" "$generated_root/clusters"
   jsonschema validate schemas/promotion.schema.json "$generated_root/promotion"
   jsonschema validate schemas/tenant.schema.json "$generated_root/tenants"
   jsonschema validate schemas/github-app.schema.json "$generated_root/github-apps"
-  log_info "Generated one cluster for each target and profile of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
+  log_info "Generated one cluster for each target and availability of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
 }
 
 # shellcheck disable=SC2016
@@ -322,7 +334,7 @@ drop_the_stages_of_the_other_clusters() {
   done
 }
 
-generate_a_cluster_for_each_target_and_profile
+generate_a_cluster_for_each_target_and_availability
 mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered" \
   --values-out "$generated_compared_tree/values"
 mise run manifests:validate --source "$generated_root" --out "$generated_rendered"

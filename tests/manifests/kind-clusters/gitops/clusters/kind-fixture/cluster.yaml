@@ -5,7 +5,7 @@ kind: Cluster
 name: kind-fixture
 target: kind
 githubApp: gsuquet-cluster-kind-fixture
-profile: local
+availability: single-node
 kubernetesVersion: 1.35.0
 apiVersions:
   - example.com/v1alpha1/Greeting
@@ -18,7 +18,7 @@ components:
         upToCluster: cluster
       gitops:
         cluster:
-          profile: production
+          availability: highly-available
   - name: goodbye
 tenants:
   - team-a

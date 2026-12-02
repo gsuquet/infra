@@ -7,7 +7,7 @@ data:
   cluster: {{ .Values.gitops.cluster.name | quote }}
   target: {{ .Values.gitops.cluster.target | quote }}
   tenants: {{ .Values.gitops.tenants | keys | sortAlpha | join "," | quote }}
-  profile: {{ .Values.gitops.cluster.profile | quote }}
+  availability: {{ .Values.gitops.cluster.availability | quote }}
   githubApp: {{ with .Values.gitops.cluster.githubApp }}{{ printf "%s %d %d" .name (int64 .appID) (int64 .installationID) | quote }}{{ end }}
   {{- range $layer, $value := .Values.layers }}
   {{ $layer }}: {{ $value | quote }}

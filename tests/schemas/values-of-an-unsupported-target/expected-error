@@ -1,1 +1,1 @@
-values-talos.yaml: 'talos' is neither a profile (local production) nor a target of
+values-talos.yaml: 'talos' is neither an availability (single-node highly-available) nor a target of

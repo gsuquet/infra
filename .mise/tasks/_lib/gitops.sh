@@ -59,21 +59,21 @@ target_of() {
   printf '%s\n' "$target"
 }
 
-profile_of() {
-  local profile profiles
-  profiles="$(yq -r '.properties.profile.enum // [] | join(" ")' "$cluster_schema")" || {
-    log_error "$cluster_schema: cannot read the profiles"
+availability_of() {
+  local availability availabilities
+  availabilities="$(yq -r '.properties.availability.enum // [] | join(" ")' "$cluster_schema")" || {
+    log_error "$cluster_schema: cannot read the availabilities"
     return 1
   }
-  profile="$(yq '.profile // ""' "$1")" || return 1
-  if [ -z "$profile" ]; then
-    profile="$(yq -r '.properties.profile.default // ""' "$cluster_schema")" || return 1
+  availability="$(yq '.availability // ""' "$1")" || return 1
+  if [ -z "$availability" ]; then
+    availability="$(yq -r '.properties.availability.default // ""' "$cluster_schema")" || return 1
   fi
-  if [ -z "$profile" ] || [[ " $profiles " != *" $profile "* ]]; then
-    log_error "$1: profile '$profile' is not one of the profiles of $cluster_schema ($profiles)"
+  if [ -z "$availability" ] || [[ " $availabilities " != *" $availability "* ]]; then
+    log_error "$1: availability '$availability' is not one of the availabilities of $cluster_schema ($availabilities)"
     return 1
   fi
-  printf '%s\n' "$profile"
+  printf '%s\n' "$availability"
 }
 
 github_app_of() {

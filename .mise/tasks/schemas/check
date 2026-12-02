@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -65,22 +65,22 @@ catalog_field() {
 }
 
 check_the_values_layers() {
-  local file="$1" layer suffix profiles default_profile
-  profiles="$(yq -r '.properties.profile.enum | join(" ")' "$cluster_schema")"
-  default_profile="$(yq -r '.properties.profile.default' "$cluster_schema")"
+  local file="$1" layer suffix availabilities default_availability
+  availabilities="$(yq -r '.properties.availability.enum | join(" ")' "$cluster_schema")"
+  default_availability="$(yq -r '.properties.availability.default' "$cluster_schema")"
   for layer in "$(dirname "$file")"/sources/values-*; do
     [ -f "$layer" ] || continue
     if [ "${layer%.yaml}" = "$layer" ]; then
-      fail "$layer: a values layer is named values-<target or profile>.yaml, so no render reads it"
+      fail "$layer: a values layer is named values-<target or availability>.yaml, so no render reads it"
       continue
     fi
     suffix="$(basename "$layer" .yaml)"
     suffix="${suffix#values-}"
-    if [ "$suffix" = "$default_profile" ]; then
-      fail "$layer: $default_profile is the default profile, whose configuration is sources/values.yaml"
-    elif [[ " $profiles " != *" $suffix "* ]]; then
+    if [ "$suffix" = "$default_availability" ]; then
+      fail "$layer: $default_availability is the default availability, whose configuration is sources/values.yaml"
+    elif [[ " $availabilities " != *" $suffix "* ]]; then
       SUFFIX="$suffix" yq -e '.targets | any_c(. == strenv(SUFFIX))' "$file" > /dev/null 2>&1 \
-        || fail "$layer: '$suffix' is neither a profile ($profiles) nor a target of $file, so no render reads it"
+        || fail "$layer: '$suffix' is neither an availability ($availabilities) nor a target of $file, so no render reads it"
     fi
   done
 }
@@ -162,6 +162,10 @@ check_baseline_components_are_enabled() {
 check_cluster() {
   local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app missing
   dir="$(dirname "$file")"
+  if [ "$(yq 'has("profile")' "$file")" = true ]; then
+    fail "$file: profile is replaced by availability: $(yq -r '.properties.availability.enum | join(" ")' "$cluster_schema"), $(yq -r '.properties.availability.default' "$cluster_schema") when omitted"
+    return 0
+  fi
   validate cluster "$file" || return 0
   name="$(yq '.name' "$file")"
   target="$(yq '.target' "$file")"
