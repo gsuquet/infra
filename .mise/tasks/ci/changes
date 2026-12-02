@@ -26,8 +26,8 @@ fi
 printf 'Changed files:\n%s\n' "$changed" >&2
 
 shared_tooling='^(\.mise/config\.toml|\.mise/mise\.lock|\.mise/locks/.*|\.github/workflows/ci\.yml)$'
-terraform_tooling='^(\.tflint\.hcl|\.mise/tasks/lint/terraform)$'
-terraform_files='(\.tf|\.tfvars|(^|/)\.terraform\.lock\.hcl)$'
+terraform_tooling='^(\.tflint\.hcl|\.mise/tasks/lint/terraform|\.mise/tasks/terraform/test|\.mise/tasks/_lib/gitops\.sh)$'
+terraform_files='(\.tf|\.tfvars|\.tftest\.hcl|\.tfmock\.hcl|(^|/)\.terraform\.lock\.hcl)$'
 
 needs_check() {
   local name="$1" pattern="$2"
@@ -54,7 +54,7 @@ changed_terraform_paths_or_none_for_all() {
   fi
 }
 
-needs_check gitops '^(gitops/|testdata/|schemas/|clusters/|modules/cluster-kind/|\.mise/tasks/(cluster|manifests|promote|schemas|vendor|_lib)/)'
+needs_check gitops '^(gitops/|tests/|schemas/|clusters/|modules/cluster-kind/|\.mise/tasks/(cluster|manifests|promote|schemas|vendor|_lib)/)'
 needs_check json_toml '\.(json|toml)$'
 needs_check lock '^\.mise/tasks/lint/lock$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$'

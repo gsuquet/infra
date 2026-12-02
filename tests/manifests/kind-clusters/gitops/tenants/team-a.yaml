@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../../../../schemas/tenant.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: team-a
+description: Test fixture tenant.
+projects:
+  - name: web
+  - name: jobs

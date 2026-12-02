@@ -58,4 +58,4 @@ apart from `verified: false`.
 
 * [About Kargo](about-kargo.md): the same pipelines run by Kargo.
 * `mise run promote --help`: the flags.
-* `mise run promote:test`: the gate on the fixture `testdata/promotion/gitops`, with a gh stub.
+* `mise run promote:test`: the gate on the fixture `tests/promote/three-stages/gitops`, with a gh stub.

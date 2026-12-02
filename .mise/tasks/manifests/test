@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Render testdata/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with testdata/expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that each render case of testdata/invalid-gitops/ fails with its expected error; render argocd-notifications-cm, check its rejected App IDs, run its trigger on testdata/notifications/ offline and compare with testdata/expected-notifications/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/notifications/ and compare with its expected/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace testdata/expected/ and testdata/expected-notifications/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/ and gitops/components/argo-cd/tests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -13,9 +13,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 commit_in_the_expected_source_files=0000000000000000000000000000000000000000
-fixture="$work/testdata/gitops"
+test_cases=tests/manifests
+render_case=kind-clusters
+fixture="$work/$test_cases/$render_case/gitops"
 rendered="$work/rendered"
-expected=testdata/expected
+expected="$test_cases/$render_case/expected"
 
 cluster=kind-fixture
 applications_component=argo-cd-apps
@@ -48,7 +50,8 @@ add_the_catalog_components_to_the_host_cluster() {
   done
 }
 
-cp -R testdata "$work/testdata"
+mkdir -p "$work/$test_cases"
+cp -R "$test_cases"/. "$work/$test_cases"
 add_the_catalog_components_to_every_cluster "$fixture"
 add_the_catalog_components_to_the_host_cluster "$fixture"
 
@@ -153,8 +156,9 @@ fi
 log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads:"
 printf '%s\n' "$changed_lines" >&2
 
-notifications_fixtures=testdata/notifications
-expected_notifications=testdata/expected-notifications
+notifications_tests=gitops/components/argo-cd/tests/notifications
+notifications_fixtures="$notifications_tests/applications"
+expected_notifications="$notifications_tests/expected"
 rendered_notifications="$work/notifications"
 notifications_chart="$work/argocd-notifications-cm-chart"
 notifications_trigger=on-deployed-or-failed
@@ -362,38 +366,38 @@ for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
 done
 
 cases_not_rejected=0
-for expected_error in "$work"/testdata/invalid-gitops/*/expected-render-error; do
+for expected_error in "$work/$test_cases"/*/expected-error; do
   [ -f "$expected_error" ] || continue
-  root="$(dirname "$expected_error")"
-  case_name="$(basename "$root")"
+  case_name="$(basename "$(dirname "$expected_error")")"
+  root="$(dirname "$expected_error")/gitops"
   add_the_catalog_components_to_every_cluster "$root"
   message="$(cat "$expected_error")"
   if mise run manifests:render --source "$root" --commit "$commit_in_the_expected_source_files" --out "$work/rejected/$case_name" 2> "$work/$case_name.log"; then
-    log_error "testdata/invalid-gitops/$case_name: manifests:render accepted it"
+    log_error "$test_cases/$case_name: manifests:render accepted it"
     cases_not_rejected=$((cases_not_rejected + 1))
   elif ! grep -qF -- "$message" "$work/$case_name.log"; then
     cat "$work/$case_name.log" >&2
-    log_error "testdata/invalid-gitops/$case_name: manifests:render did not report: $message"
+    log_error "$test_cases/$case_name: manifests:render did not report: $message"
     cases_not_rejected=$((cases_not_rejected + 1))
   else
-    log_info "testdata/invalid-gitops/$case_name: rejected with: $message"
+    log_info "$test_cases/$case_name: rejected with: $message"
   fi
 done
 [ "$cases_not_rejected" -eq 0 ] || exit 1
 
 collision_case=project-namespace-rendered-by-a-component
-collision_root="$work/testdata/invalid-gitops/$collision_case"
+collision_root="$work/$test_cases/$collision_case/gitops"
 collision_cluster=kind-collision
 collision_out="$work/rejected-one-component/$collision_case"
-collision_message="$(cat "$collision_root/expected-render-error")"
+collision_message="$(cat "$work/$test_cases/$collision_case/expected-error")"
 mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component tenants
 if mise run manifests:render --source "$collision_root" --commit "$commit_in_the_expected_source_files" --out "$collision_out" --cluster "$collision_cluster" --component cilium 2> "$work/$collision_case-component.log"; then
-  log_error "testdata/invalid-gitops/$collision_case: --component cilium accepted a namespace that its sibling tenants already renders"
+  log_error "$test_cases/$collision_case: --component cilium accepted a namespace that its sibling tenants already renders"
   exit 1
 fi
 if ! grep -qF -- "$collision_message" "$work/$collision_case-component.log"; then
   cat "$work/$collision_case-component.log" >&2
-  log_error "testdata/invalid-gitops/$collision_case: --component cilium did not report: $collision_message"
+  log_error "$test_cases/$collision_case: --component cilium did not report: $collision_message"
   exit 1
 fi
-log_info "testdata/invalid-gitops/$collision_case: --component cilium rejected against its sibling tenants with: $collision_message"
+log_info "$test_cases/$collision_case: --component cilium rejected against its sibling tenants with: $collision_message"

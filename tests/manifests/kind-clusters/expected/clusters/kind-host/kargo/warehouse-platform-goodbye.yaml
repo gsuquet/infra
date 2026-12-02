@@ -1,0 +1,26 @@
+---
+# Source: kargo/templates/warehouses.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: goodbye
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  interval: 24h
+  subscriptions:
+    - git:
+        repoURL: https://github.com/gsuquet/infra.git
+        branch: main
+        includePaths:
+          - "gitops/components/goodbye"
+          - "glob:gitops/clusters/*/cluster.yaml"
+          - "glob:gitops/components/*/component.yaml"
+          - "gitops/tenants"
+          - "gitops/promotion"
+          - ".mise/tasks/manifests/render"
+          - ".mise/tasks/_lib/gitops.sh"
+          - ".mise/mise.lock"
+        excludePaths:
+          - "gitops/components/goodbye/tests"

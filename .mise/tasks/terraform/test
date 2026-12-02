@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#MISE description="Run terraform test, after init -backend=false, in every Terraform root and module that has a tests/ folder; the tests must mock every provider (mock_provider) so that they never reach a provider API"
+#MISE dir="{{config_root}}"
+#USAGE arg "[path]..." var=#true help="Files or folders to test, mapped to their folders, a file of a tests/ folder to its module (default: every folder with .tf files)"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require git terraform
+
+paths=("$@")
+if [ "${#paths[@]}" -eq 0 ]; then
+  while IFS= read -r file; do paths+=("$file"); done < <(git ls-files -- '*.tf')
+fi
+
+dirs=()
+while IFS= read -r dir; do
+  compgen -G "$dir/*.tf" > /dev/null && [ -d "$dir/tests" ] && dirs+=("$dir")
+done < <(terraform_folders_of "${paths[@]}")
+
+if [ "${#dirs[@]}" -eq 0 ]; then
+  log_info "No Terraform folder with a tests/ folder to test"
+  exit 0
+fi
+
+fresh_data_dirs="$(mktemp -d)"
+trap 'rm -rf "$fresh_data_dirs"' EXIT
+
+has_committed_lock_file() {
+  git ls-files --error-unmatch -- "$1/.terraform.lock.hcl" > /dev/null 2>&1
+}
+
+failures=0
+for dir in "${dirs[@]}"; do
+  log_info "Testing $dir"
+  TF_DATA_DIR="$(mktemp -d "$fresh_data_dirs/XXXXXX")"
+  export TF_DATA_DIR
+
+  init_args=(-backend=false -input=false -no-color)
+  if has_committed_lock_file "$dir"; then
+    init_args+=(-lockfile=readonly)
+  fi
+  if ! output="$(retry_download terraform -chdir="$dir" init "${init_args[@]}" 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    log_error "$dir: terraform init failed"
+    failures=$((failures + 1))
+    continue
+  fi
+
+  if ! terraform -chdir="$dir" test -no-color; then
+    log_error "$dir: terraform test failed"
+    failures=$((failures + 1))
+  fi
+done
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures Terraform folder(s) failed their tests"
+  exit 1
+fi
+log_info "${#dirs[@]} Terraform folder(s) passed their tests"

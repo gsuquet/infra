@@ -165,19 +165,22 @@ pull request. Run the same checks locally:
 
 ```sh
 pre-commit run --all-files
-mise run schemas:check
-mise run schemas:test
-mise run manifests:test
-mise run promote:test
-mise run cluster:test
-mise run vendor:test
+mise run test
 mise run lint:lock
 ```
 
-`mise run manifests:test --update` rewrites the expected render in `testdata/` after an intended change.
+`mise run test` runs every test, each beside what it tests:
+
+```text
+tests/<task>/<case>/                     input and expected output of one case of a task test
+gitops/components/<component>/tests/     cases of one component, never rendered
+<terraform root or module>/tests/        terraform test files, with mocked providers
+```
+
+`mise run manifests:test --update` rewrites its `expected/` folders after an intended change.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally.
-Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
+Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint, trivy and `terraform test` only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).
 

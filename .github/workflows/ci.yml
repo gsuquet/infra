@@ -169,6 +169,13 @@ jobs:
           read -ra terraform_paths <<< "$TERRAFORM_PATHS"
           mise run lint:terraform "${terraform_paths[@]}"
 
+      - name: Run terraform test in the changed roots and modules that have a tests/ folder, with mocked providers
+        env:
+          TERRAFORM_PATHS: ${{ needs.changes.outputs.terraform_paths }}
+        run: |
+          read -ra terraform_paths <<< "$TERRAFORM_PATHS"
+          mise run terraform:test "${terraform_paths[@]}"
+
   gitops:
     name: gitops
     needs: changes
@@ -221,7 +228,7 @@ jobs:
       - name: Validate rendered/ with kubeconform
         run: mise run manifests:validate
 
-      - name: Render the testdata fixture and compare it with testdata/expected/
+      - name: Render the cases of tests/manifests/ and the Argo CD notification tests, compare them with expected/
         run: mise run manifests:test
 
   manifests-diff:

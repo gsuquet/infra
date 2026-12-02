@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from testdata/kubeconfig, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
+#MISE description="Run cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files from tests/cluster/kubeconfig, with terraform and kind stubs: check that a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and that down and --prune remove only stale kind entries"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,7 +8,7 @@ source .mise/tasks/_lib/gitops.sh
 
 require kubectl mise yq
 
-fixtures="$PWD/testdata/kubeconfig"
+fixtures="$PWD/tests/cluster/kubeconfig"
 cluster=loc-test-01
 entry="kind-$cluster"
 

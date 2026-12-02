@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Run every test of the repository, one after the other: schemas:check with the cases of tests/schemas/, then each *:test task of .mise/tasks/, which run the cases of tests/<task>/, the tests of gitops/components/<component>/tests/ (manifests:test) and terraform test in each Terraform folder with a tests/ folder (terraform:test)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require jq mise
+
+test_tasks=(schemas:check)
+while IFS= read -r task; do test_tasks+=("$task"); done < <(
+  mise tasks ls --json | jq -r --arg tasks "$PWD/.mise/tasks/" \
+    '.[] | select((.name | endswith(":test")) and (.source | startswith($tasks))) | .name' | LC_ALL=C sort
+)
+
+failed=()
+for task in "${test_tasks[@]}"; do
+  log_info "Running $task"
+  mise run "$task" < /dev/null || failed+=("$task")
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  log_error "${#failed[@]} of ${#test_tasks[@]} test task(s) failed: ${failed[*]}"
+  exit 1
+fi
+log_info "${#test_tasks[@]} test task(s) passed: ${test_tasks[*]}"

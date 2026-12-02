@@ -2,7 +2,7 @@
 #MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, tflint, trivy"
 #MISE dir="{{config_root}}"
 #USAGE flag "--fix" help="Format, pin required_version to the mise Terraform and hash every platform in the committed lock files"
-#USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders (default: every folder with .tf files)"
+#USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders, a file of a tests/ folder to its module (default: every folder with .tf files)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -21,17 +21,10 @@ if [ "${#paths[@]}" -eq 0 ]; then
   while IFS= read -r file; do paths+=("$file"); done < <(git ls-files -- '*.tf')
 fi
 
-folders_of() {
-  local path
-  for path in "$@"; do
-    if [ -d "$path" ]; then printf '%s\n' "${path%/}"; else dirname "$path"; fi
-  done | LC_ALL=C sort -u
-}
-
 dirs=()
 while IFS= read -r dir; do
   compgen -G "$dir/*.tf" > /dev/null && dirs+=("$dir")
-done < <(folders_of "${paths[@]}")
+done < <(terraform_folders_of "${paths[@]}")
 
 if [ "${#dirs[@]}" -eq 0 ]; then
   log_info "No Terraform folder to check"

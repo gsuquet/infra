@@ -19,4 +19,6 @@ spec:
           {{- range $promotion.infra.renderInputs }}
           - {{ . | quote }}
           {{- end }}
+        excludePaths:
+          - {{ printf $promotion.infra.componentTestsFolder $component | quote }}
 {{- end }}

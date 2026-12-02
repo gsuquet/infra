@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run promote offline on testdata/promotion/gitops, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by its own App, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
+#MISE description="Run promote offline on tests/promote/three-stages/gitops, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by its own App, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,7 +8,7 @@ source .mise/tasks/_lib/gitops.sh
 
 require git jq mise ssh-keygen
 
-fixture=testdata/promotion/gitops
+fixture=tests/promote/three-stages/gitops
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
