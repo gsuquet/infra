@@ -55,10 +55,13 @@ leaves out the files of each component's `charts/` and `crds/`, which change wit
 still validates them. It compares instead the values of each parent chart after every layer, without the defaults of
 its subcharts, in `expected/values/clusters/<cluster>/<component>.yaml`, so a change to a target or profile layer shows
 in the clusters it reaches; a `key: null` under a subchart key removes that subchart default and shows as `null`.
-`expected/hardening/<cluster>.txt` digests the full render: replicas, priority class, requests, limits and security
-contexts of each workload, the PodDisruptionBudgets and the Pod Security labels. Each cluster's Kargo render is compared
-without the Stages of the other clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the Argo CD
-GitHub App IDs, and `tenants/` the tenant every generated cluster onboards.
+`expected/hardening/<cluster>.txt` digests the full render: for each Deployment, StatefulSet, DaemonSet, Job and
+CronJob, its replicas, the priority class, host namespaces, service account token, volume types, topology spread and
+security context of its pods, and the requests, limits, host ports and security context of each container; then the
+HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
+fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
+clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values every cluster
+must set, such as the Argo CD GitHub App IDs, and `tenants/` the tenant every generated cluster onboards.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.

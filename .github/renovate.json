@@ -101,6 +101,12 @@
       "semanticCommitScope": "gitops"
     },
     {
+      "description": "Helm charts of the catalog (Chart.yaml dependencies): CI fails until mise run manifests:test --update rewrites tests/manifests/every-target-and-profile/expected/hardening/ when the bump changes the replicas, resources, security contexts or other settings it digests",
+      "matchManagers": [
+        "helmv3"
+      ]
+    },
+    {
       "dependencyDashboardApproval": true,
       "description": "Cilium chart: minor and major updates wait for approval on the Dependency Dashboard, because each Cilium minor release documents its own Gateway API version",
       "matchPackageNames": [
