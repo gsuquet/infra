@@ -109,10 +109,10 @@ repos:
         require_serial: true
 
       - id: lint-shell
-        name: shellcheck and shfmt (mise tasks)
+        name: shellcheck and shfmt (mise tasks and cluster checks)
         entry: mise run lint:shell
         language: unsupported
-        files: ^(\.mise/tasks/|\.editorconfig$)
+        files: ^(\.mise/tasks/|gitops/components/[^/]+/tests/cluster/|tests/cluster/|\.editorconfig$)
         pass_filenames: false
 
       - id: lint-actions

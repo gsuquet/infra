@@ -1,0 +1,21 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: alpha
+description: >-
+  Runs a Deployment and an OnDelete StatefulSet that the drain evicts, declares
+  a Pod Security level, and lists the StatefulSet and an untracked workload as
+  single-replica workloads.
+namespace: alpha
+baseline: false
+podSecurity:
+  enforce: restricted
+singleReplicaWorkloads:
+  - kind: StatefulSet
+    name: alpha-store
+    reason: It holds a single on-disk store.
+  - kind: Deployment
+    name: ghost
+    reason: Its Application does not track it.
+targets:
+  - kind

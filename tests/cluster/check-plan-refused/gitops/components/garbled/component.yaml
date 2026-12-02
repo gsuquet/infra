@@ -1,0 +1,10 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: garbled
+description: Declares podSecurity as a string, so the plan cannot read its levels.
+namespace: garbled
+baseline: false
+podSecurity: restricted
+targets:
+  - kind

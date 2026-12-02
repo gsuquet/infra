@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "name": "other"
+      },
+      "spec": {
+        "minAvailable": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "other"
+          }
+        }
+      }
+    }
+  ]
+}

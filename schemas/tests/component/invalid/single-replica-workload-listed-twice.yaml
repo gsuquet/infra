@@ -1,0 +1,16 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: argo-cd
+description: Argo CD, managing itself.
+namespace: argocd
+baseline: true
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: argocd-notifications-controller
+    reason: The notifications controller does not support more than one replica.
+  - kind: Deployment
+    name: argocd-notifications-controller
+    reason: The notifications controller does not support more than one replica.
+targets:
+  - kind

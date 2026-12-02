@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "name": "alpha-store",
+    "namespace": "alpha"
+  },
+  "spec": {
+    "replicas": 1,
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "alpha-store"
+        }
+      }
+    },
+    "updateStrategy": {
+      "type": "OnDelete"
+    }
+  },
+  "status": {
+    "readyReplicas": 0
+  }
+}
