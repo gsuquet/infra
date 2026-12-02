@@ -470,13 +470,17 @@ git_as_the_test "$infra" add gitops/clusters/stage-a/cluster.yaml
 git_as_the_test "$infra" commit --quiet --message "stage-a moves to the default App"
 git_as_the_test "$infra" push --quiet origin main
 
-check_promotes "a status by the default App, once stage-a names no App on infra main" \
-  "$(status "$platform_commit_later" "$argo_cd" success "$stage_b_app" 120 | statuses_of_the_case default-app-of-the-upstream)" \
-  "$argo_cd success by $stage_b_app" stage-b argo-cd --to "$promoted_commit"
+check_promotes "a status by the default App to a manual stage, once stage-a names no App on infra main" \
+  "$(status "$platform_commit_later" "$cert_manager" success "$stage_b_app" 100 | statuses_of_the_case default-app-of-the-upstream)" \
+  "$cert_manager success by $stage_b_app" stage-b cert-manager --to "$promoted_commit"
+
+check_refuses_before_the_gate "an auto-merge stage after stage-a, once stage-a shares the default App with stage-b on infra main" \
+  "stage 'stage-b' merges automatically after 'stage-a', whose GitHub App 'gsuquet-clusters' is also the App of stage-b" \
+  stage-b argo-cd --to "$promoted_commit"
 
 check_refuses "a status by the former App of stage-a, once stage-a names no App on infra main" \
-  "$(status "$platform_commit_later" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case former-app-of-the-upstream)" \
-  "only 1 status(es) by other creators" stage-b argo-cd --to "$promoted_commit"
+  "$(status "$platform_commit_later" "$cert_manager" success "$stage_a_app" 100 | statuses_of_the_case former-app-of-the-upstream)" \
+  "only 1 status(es) by other creators" stage-b cert-manager --to "$promoted_commit"
 
 if [ "$failures" -gt 0 ]; then
   log_error "$failures promote case(s) failed"

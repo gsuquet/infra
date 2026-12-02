@@ -273,10 +273,14 @@ check_the_stages_of_the_enabled_components() {
 }
 
 check_that_auto_merges_trust_an_app_of_their_upstream_alone() {
-  local root="$1" file="$2" refusal
+  local root="$1" file="$2" refusals refusal
+  refusals="$(auto_merges_after_an_upstream_on_a_shared_github_app "$root" "$file")" || {
+    fail "$file: cannot tell the GitHub App of each cluster"
+    return
+  }
   while IFS= read -r refusal; do
-    [ -n "$refusal" ] && fail "$refusal"
-  done < <(auto_merges_after_an_upstream_on_a_shared_github_app "$root" "$file" 2> /dev/null)
+    [ -z "$refusal" ] || fail "$refusal"
+  done <<< "$refusals"
 }
 
 check_pipelines() {

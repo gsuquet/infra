@@ -60,6 +60,8 @@ apart from `verified: false`.
 the status, not which one. A person who merges can read the evidence, so a manual stage accepts it; an automatic
 merge has only the status, so `schemas:check` requires that no other cluster can post as the upstream, and
 `manifests:render` refuses the same state on `main`, should two pull requests that each pass the check reach it.
+`promote` refuses a `merge: auto` stage while infra `origin/main` breaks the rule: gitops-platform renders the
+promoted commit, not `main`, so its render passes even then.
 
 ## Related
 

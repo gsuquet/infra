@@ -153,8 +153,12 @@ github_app_of_the_rendered_notifications_cm() {
 create_the_notifications_secret_from_the_github_app_private_key() {
   local github_app github_app_private_key
   github_app="$(github_app_of_the_rendered_notifications_cm)"
-  if ! [[ "$github_app" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+  if [ -z "$github_app" ]; then
     log_warn "argocd-notifications-cm of $rendered/argo-cd names no GitHub App in its $github_app_annotation annotation: promote argo-cd to $cluster, then run cluster:bootstrap --force --only argo-cd $cluster. Until then Argo CD posts no deployed/$cluster/<component> commit status"
+    return 0
+  fi
+  if ! [[ "$github_app" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    log_warn "argocd-notifications-cm of $rendered/argo-cd names '$github_app' in its $github_app_annotation annotation, not a GitHub App name: no key read, so Argo CD posts no deployed/$cluster/<component> commit status"
     return 0
   fi
   github_app_private_key="$github_app_keys/$github_app.pem"

@@ -76,6 +76,20 @@ soak="$(jq -r '.soak // "0s"' <<< "$stage")"
 auto_promotion="$(jq -r '.promote' <<< "$stage")"
 merge="$(jq -r '.merge // "manual"' <<< "$stage")"
 soak_seconds="$(jq -rn --arg soak "$soak" '[$soak | scan("([0-9]+)([hms])") | (.[0] | tonumber) * {"h": 3600, "m": 60, "s": 1}[.[1]]] | add // 0')"
+shared_upstream_apps_of_an_auto_merge_on_main() {
+  local tree="$work/origin-main" refusals
+  mkdir -p "$tree"
+  git archive origin/main gitops/clusters "$pipeline_file" "$cluster_schema" | tar -x -C "$tree" \
+    || refuse "cannot extract the clusters, $pipeline_file and $cluster_schema of infra origin/main"
+  refusals="$(cluster_schema="$tree/$cluster_schema" auto_merges_after_an_upstream_on_a_shared_github_app "$tree/gitops" "$tree/$pipeline_file")" \
+    || refuse "cannot tell the GitHub Apps of the clusters on infra origin/main"
+  grep -F "stage '$cluster' merges" <<< "$refusals" || true
+}
+
+if [ "$merge" = "auto" ]; then
+  shared="$(shared_upstream_apps_of_an_auto_merge_on_main)"
+  [ -z "$shared" ] || refuse "no automatic merge while infra origin/main lets another cluster post as the upstream, since gitops-platform renders the promoted commit, not main: fix main first: $shared"
+fi
 
 source_file_blob="$(printf '%s\n' "$commit" | git hash-object --stdin)"
 
