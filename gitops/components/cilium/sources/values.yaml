@@ -3,8 +3,6 @@ cilium:
   kubeProxyReplacement: true
   ipam:
     mode: kubernetes
-  operator:
-    replicas: 1
   gatewayAPI:
     enabled: true
     gatewayClass:

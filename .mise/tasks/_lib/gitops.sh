@@ -47,6 +47,21 @@ existing_gitops_roots() {
   return 0
 }
 
+cluster_schema=schemas/cluster.schema.json
+
+target_of() {
+  yq '.target' "$1"
+}
+
+profile_of() {
+  local profile
+  profile="$(yq '.profile // ""' "$1")"
+  if [ -z "$profile" ]; then
+    profile="$(yq -r '.properties.profile.default' "$cluster_schema")"
+  fi
+  printf '%s\n' "$profile"
+}
+
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort

@@ -9,3 +9,8 @@ data:
   cluster: "kind-no-tenants"
   target: "kind"
   tenants: ""
+  profile: "production"
+  defaultsOnly: "defaults"
+  upToCluster: "production"
+  upToProfile: "production"
+  upToTarget: "kind"

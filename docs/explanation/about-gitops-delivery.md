@@ -26,7 +26,24 @@ A merge to infra changes no cluster until a promotion moves a `source` file in g
 `sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A cluster enables components in
 `gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets `gitops.cluster`,
 `gitops.tenants` and `gitops.pipelines` last, so a cluster file cannot change them, and fails when two components of
-a cluster render the same Namespace. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs and
+a cluster render the same Namespace.
+
+**Values layers.** A component's defaults are its production configuration. A cluster relaxes them only through two
+optional layers of the component, merged in this order:
+
+```text
+sources/values.yaml              defaults, the production configuration
+sources/values-<target>.yaml     platform specifics of kind, talos or gke
+sources/values-<profile>.yaml    capacity of local or production: replicas, disruption budgets, sizes
+cluster.yaml values              settings of one cluster
+gitops.*                         set by manifests:render
+```
+
+`profile` in `cluster.yaml` is `local` or `production`, and `production` when omitted, so a cluster that forgets it
+gets no relaxation. Capacity in a target layer would also shrink a production cluster of that target, such as a
+multi-node kind cluster, so the target layer holds platform specifics only and the profile layer capacity only.
+`schemas:check` rejects a `values-<name>.yaml` whose name is neither a profile nor a target of the
+component, since no render would read it. Templates read the profile as `gitops.cluster.profile`. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs and
 runs Dataplane V2.
 
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that

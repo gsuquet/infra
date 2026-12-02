@@ -1,3 +1,8 @@
 ---
 hello:
   greeting: Hello
+layers:
+  defaultsOnly: defaults
+  upToTarget: defaults
+  upToProfile: defaults
+  upToCluster: defaults
