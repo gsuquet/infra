@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../../../../schemas/tenant.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: fixture
+description: Tenant onboarded by every generated cluster, so that onboarding a real tenant changes no expected render.
+projects:
+  - name: app

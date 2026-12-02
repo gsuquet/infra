@@ -1,0 +1,14 @@
+---
+# Source: kargo/templates/clusterconfig.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ClusterConfig
+metadata:
+  name: cluster
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  webhookReceivers:
+    - name: github
+      github:
+        secretRef:
+          name: github-webhook

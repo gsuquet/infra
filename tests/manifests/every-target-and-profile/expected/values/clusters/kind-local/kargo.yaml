@@ -1,0 +1,44 @@
+githubWebhookReceiver:
+  name: github
+  secretName: github-webhook
+kargo:
+  api:
+    adminAccount:
+      enabled: false
+    rollouts:
+      integrationEnabled: false
+  controller:
+    argocd:
+      integrationEnabled: false
+    gitClient:
+      email: kargo@infra.gsuquet.com
+      name: Kargo
+      signingKeySecret:
+        name: kargo-git-signing-key
+    rollouts:
+      integrationEnabled: false
+promotion:
+  deployedStatus:
+    context: deployed/%s/%s
+    creator: gsuquet-cluster-%s[bot]
+  gitopsPlatform:
+    branch: main
+    repository: gsuquet/gitops-platform
+  infra:
+    branch: main
+    componentFolder: gitops/components/%s
+    componentTestsFolder: gitops/components/%s/tests
+    renderInputs:
+    - glob:gitops/clusters/*/cluster.yaml
+    - glob:gitops/components/*/component.yaml
+    - gitops/tenants
+    - gitops/promotion
+    - .mise/tasks/manifests/render
+    - .mise/tasks/_lib/gitops.sh
+    - schemas/cluster.schema.json
+    - .mise/mise.lock
+    repository: gsuquet/infra
+  project: platform
+  task: promote-platform-component
+  warehouseInterval: 24h
+

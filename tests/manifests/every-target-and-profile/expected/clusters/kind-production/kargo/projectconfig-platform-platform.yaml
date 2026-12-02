@@ -1,0 +1,125 @@
+---
+# Source: kargo/templates/project.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: platform
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  promotionPolicies:
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-local--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-production--argo-cd
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-local--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-production--argo-cd-apps
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-local--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-production--cert-manager
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--cilium
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--cilium
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--cilium
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--cilium
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--gateway-api
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--gateway-api
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--gateway-api
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--gateway-api
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-local--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-production--kargo
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-local--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-production--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-local--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-production--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-local--tenants
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-production--tenants

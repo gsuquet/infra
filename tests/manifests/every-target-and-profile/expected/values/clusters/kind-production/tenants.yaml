@@ -1,0 +1,28 @@
+limitRangeSpec:
+  limits:
+  - default:
+      cpu: 200m
+      ephemeral-storage: 2Gi
+      memory: 256Mi
+    defaultRequest:
+      cpu: 50m
+      ephemeral-storage: 1Gi
+      memory: 64Mi
+    type: Container
+resourceQuotaSpec:
+  hard:
+    count/configmaps: "50"
+    count/secrets: "50"
+    count/services: "20"
+    limits.cpu: "2"
+    limits.ephemeral-storage: 20Gi
+    limits.memory: 2Gi
+    persistentvolumeclaims: "5"
+    pods: "20"
+    requests.cpu: "1"
+    requests.ephemeral-storage: 10Gi
+    requests.memory: 1Gi
+    requests.storage: 10Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+

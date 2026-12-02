@@ -1,0 +1,12 @@
+---
+# Source: tenants/templates/namespaces.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fixture-app
+  labels:
+    network.infra.gsuquet.com/policy: default-deny
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

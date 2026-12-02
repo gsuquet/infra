@@ -1,0 +1,34 @@
+argo-cd:
+  applicationSet:
+    replicas: 0
+  configs:
+    cm:
+      application.resourceTrackingMethod: annotation
+      resource.customizations.health.argoproj.io_Application: |
+        hs = {}
+        hs.status = "Progressing"
+        hs.message = ""
+        if obj.status ~= nil and obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+        return hs
+    params:
+      controller.diff.server.side: "true"
+    secret:
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  dex:
+    enabled: false
+  fullnameOverride: argocd
+  notifications:
+    cm:
+      create: false
+    secret:
+      create: false
+githubApp:
+  appID: 1234567
+  installationID: 76543210
+
