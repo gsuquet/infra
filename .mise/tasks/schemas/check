@@ -164,6 +164,7 @@ check_cluster() {
   dir="$(dirname "$file")"
   if [ "$(yq 'has("profile")' "$file")" = true ]; then
     fail "$file: profile is replaced by availability: $(yq -r '.properties.availability.enum | join(" ")' "$cluster_schema"), $(yq -r '.properties.availability.default' "$cluster_schema") when omitted"
+    return 0
   fi
   validate cluster "$file" || return 0
   name="$(yq '.name' "$file")"
