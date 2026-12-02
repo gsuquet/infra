@@ -5,9 +5,23 @@ kind: Component
 name: argo-cd
 description: >-
   Argo CD, one per cluster, installed once by the Terraform bootstrap and then
-  managing itself.
+  managing itself, with the platform-critical PriorityClass of the platform
+  controllers.
 namespace: argocd
 baseline: true
+podSecurity:
+  enforce: restricted
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: argocd-redis
+    reason: >-
+      Redis is a cache, and its highly available mode needs 3 nodes with one
+      replica on each.
+  - kind: Deployment
+    name: argocd-notifications-controller
+    reason: >-
+      Every replica would send each notification, so each deployed status
+      would be posted twice.
 targets:
   - kind
   - talos
