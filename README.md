@@ -71,13 +71,13 @@ mise run manifests:render --cluster loc-kind-01
 
 ### Configure infra
 
-1. Enable a component in the cluster file, and override its default values (the component's `sources/values.yaml`)
-   under `values`:
+1. Enable a component in the cluster file, and override its values under `values`, applied after its
+   [values layers](docs/explanation/about-gitops-delivery.md#how-it-works):
 
     ```text
-    gitops/clusters/<cluster>/cluster.yaml   components and tenants of one cluster
+    gitops/clusters/<cluster>/cluster.yaml   target, profile, components and tenants of one cluster
     gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads)
-                                             and sources/ (Helm chart)
+                                             and sources/ (Helm chart, values)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
     gitops/tenants/<tenant>.yaml             projects of one tenant
     clusters/<cluster>/                      Terraform root that creates the cluster
@@ -182,7 +182,7 @@ gitops/components/<c>/tests/cluster/<check>/check
 ```
 
 `mise run test` fails on a test folder no task runs.
-`cluster:check` replaces the ad-hoc kind acceptance scripts and names no component; its `--list` prints the checks a
+`cluster:check` replaces the ad-hoc kind acceptance scripts and names no component; `--list` prints the checks a
 cluster file selects.
 `mise run manifests:test --update` rewrites its `expected/` folders.
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered

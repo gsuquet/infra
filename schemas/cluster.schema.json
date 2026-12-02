@@ -8,7 +8,7 @@
           "description": "Folder name of the component in gitops/components/."
         },
         "values": {
-          "description": "Helm values for this cluster. They override the default values of the component (sources/values.yaml).",
+          "description": "Helm values for this cluster. They override the component's sources/values.yaml, sources/values-<target>.yaml and sources/values-<profile>.yaml, merged in that order when present.",
           "type": "object"
         }
       },
@@ -26,7 +26,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/cluster.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/clusters/<cluster>/cluster.yaml: the target of the cluster, the catalog components it enables with their value overrides, and the tenants it hosts.",
+  "description": "gitops/clusters/<cluster>/cluster.yaml: the target and profile of the cluster, the catalog components it enables with their value overrides, and the tenants it hosts.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
@@ -62,8 +62,16 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
     },
+    "profile": {
+      "default": "production",
+      "description": "Capacity profile of the cluster: production keeps the component defaults, local relaxes their capacity (replicas, disruption budgets, sizes) for a cluster on a developer machine. manifests:render layers each component's sources/values-<profile>.yaml after its sources/values-<target>.yaml, and exposes the profile as gitops.cluster.profile. Omitted means production.",
+      "enum": [
+        "local",
+        "production"
+      ]
+    },
     "target": {
-      "description": "Where the cluster runs. A catalog component lists the targets it supports (GKE has Dataplane V2, so it skips cilium).",
+      "description": "Where the cluster runs. A catalog component lists the targets it supports (GKE has Dataplane V2, so it skips cilium), and keeps the settings specific to one target in its sources/values-<target>.yaml.",
       "enum": [
         "kind",
         "talos",

@@ -7,3 +7,7 @@ data:
   cluster: {{ .Values.gitops.cluster.name | quote }}
   target: {{ .Values.gitops.cluster.target | quote }}
   tenants: {{ .Values.gitops.tenants | keys | sortAlpha | join "," | quote }}
+  profile: {{ .Values.gitops.cluster.profile | quote }}
+  {{- range $layer, $value := .Values.layers }}
+  {{ $layer }}: {{ $value | quote }}
+  {{- end }}

@@ -12,7 +12,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/component.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/components/<name>/component.yaml: one entry of the component catalog. The Helm source is the umbrella chart in sources/, with the default values in sources/values.yaml.",
+  "description": "gitops/components/<name>/component.yaml: one entry of the component catalog. The Helm source is the umbrella chart in sources/, with the default values in sources/values.yaml, the settings of one target in sources/values-<target>.yaml and the capacity of one profile in sources/values-<profile>.yaml.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",

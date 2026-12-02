@@ -29,6 +29,25 @@ A merge to infra changes no cluster until a promotion moves a `source` file in g
 a cluster render the same Namespace. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs and
 runs Dataplane V2.
 
+**Values layers.** A component's defaults are its production configuration. A cluster relaxes them only through two
+optional layers of the component, merged in this order:
+
+```text
+sources/values.yaml              defaults, the production configuration
+sources/values-<target>.yaml     platform specifics of kind, talos or gke
+sources/values-<profile>.yaml    capacity of local: replicas, disruption budgets, sizes
+cluster.yaml values              settings of one cluster
+gitops.*                         set by manifests:render
+```
+
+`profile` in `cluster.yaml` is `local` or `production`, and `production` when omitted, so a cluster that forgets it
+gets no relaxation. Capacity in a target layer would also shrink a production cluster of that target, such as a
+multi-node kind cluster, so the target layer holds platform specifics only and the profile layer capacity only.
+`schemas:check` rejects a `values-production.yaml`, since the defaults are the production configuration, and any
+other `values-*` file that is not `values-<target or profile>.yaml`, since no render would read it. Helm replaces a
+list whole and deletes a key set to `null`, so a later layer that extends a list repeats it. Templates read the
+profile as `gitops.cluster.profile`.
+
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
 
