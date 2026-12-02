@@ -36,8 +36,8 @@ case "$timeout" in
     ;;
 esac
 
-profile="$(yq '.profile // "production"' "$cluster_file")"
-target="$(yq '.target' "$cluster_file")"
+profile="$(profile_of "$cluster_file")"
+target="$(target_of "$cluster_file")"
 components="$(yq '.components[].name' "$cluster_file")"
 
 plan_line() {
