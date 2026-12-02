@@ -179,7 +179,8 @@ gitops/components/<c>/tests/<name>/      cases of component <c> for the same tas
 gitops/components/<c>/tests/cluster/<check>/check
                                          executable that cluster:check runs on a cluster that enables <c>, from
                                          the repository root, stdin /dev/null, with CLUSTER, PROFILE, TARGET,
-                                         COMPONENT, COMPONENT_DIR, NAMESPACE and KUBECONFIG set; non-zero fails
+                                         COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS
+                                         (what is left of --timeout) set; non-zero fails
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 
