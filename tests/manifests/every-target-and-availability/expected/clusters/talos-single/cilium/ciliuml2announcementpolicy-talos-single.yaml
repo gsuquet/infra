@@ -1,0 +1,10 @@
+---
+# Source: cilium/templates/ciliuml2announcementpolicy.yaml
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: talos-single
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  loadBalancerIPs: true

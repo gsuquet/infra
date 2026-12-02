@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=cilium-check-gateway
+gateway=pool-check
+redirect_hostname="gateway-check.invalid"
+poll_seconds=2
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+integer_of_ipv4() {
+  local a b c d
+  IFS=. read -r a b c d <<<"$1"
+  printf '%s\n' $(((a << 24) + (b << 16) + (c << 8) + d))
+}
+
+in_cidr() {
+  local address prefix mask
+  address="$(integer_of_ipv4 "$1")"
+  prefix="${2#*/}"
+  mask=$(((0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF))
+  [ $((address & mask)) -eq $(($(integer_of_ipv4 "${2%/*}") & mask)) ]
+}
+
+in_range() {
+  local address
+  address="$(integer_of_ipv4 "$1")"
+  [ "$address" -ge "$(integer_of_ipv4 "$2")" ] && [ "$address" -le "$(integer_of_ipv4 "$3")" ]
+}
+
+in_a_pool() {
+  local address="$1" kind first last
+  while read -r kind first last; do
+    case "$kind" in
+    cidr) in_cidr "$address" "$first" && return 0 ;;
+    range) in_range "$address" "$first" "$last" && return 0 ;;
+    esac
+  done < <(kubectl get ciliumloadbalancerippools --output json | jq -r '.items[].spec.blocks[]
+    | if .cidr then "cidr \(.cidr)" else "range \(.start) \(.stop)" end')
+  return 1
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+kind_node_container() {
+  printf '%s-control-plane\n' "$CLUSTER"
+}
+
+http_head_from_the_node_network() {
+  local url="$1" node network image
+  if [ "$TARGET" != kind ]; then
+    curl --silent --show-error --max-time 5 --head "$url"
+    return
+  fi
+  node="$(kind_node_container)"
+  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
+  image="$(docker inspect --format '{{.Config.Image}}' "$node")"
+  docker run --rm --network "$network" --entrypoint curl "$image" --silent --show-error --max-time 5 --head "$url"
+}
+
+kind_network_subnets() {
+  local node network
+  node="$(kind_node_container)"
+  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
+  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | grep -v ':'
+}
+
+check_that_the_address_is_on_the_kind_network() {
+  local address="$1" subnet subnets
+  [ "$TARGET" = kind ] || return 0
+  subnets="$(kind_network_subnets)"
+  while IFS= read -r subnet; do
+    [ -n "$subnet" ] || continue
+    in_cidr "$address" "$subnet" && return 0
+  done <<<"$subnets"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): set the cilium loadBalancerIPPool of gitops/clusters/$CLUSTER/cluster.yaml inside it"
+}
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl apply --filename - >/dev/null <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: $check_namespace
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gateway
+  namespace: $check_namespace
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: $gateway
+  namespace: $check_namespace
+spec:
+  parentRefs:
+    - name: $gateway
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            hostname: $redirect_hostname
+            statusCode: 302
+EOF
+
+kubectl wait --namespace "$check_namespace" --for=condition=Programmed --timeout="$(remaining_seconds)s" "gateway/$gateway" >/dev/null ||
+  fail "Gateway $gateway is not Programmed: $(kubectl get gateway --namespace "$check_namespace" "$gateway" --output jsonpath='{.status.conditions}')"
+address="$(kubectl get gateway --namespace "$check_namespace" "$gateway" --output jsonpath='{.status.addresses[0].value}')"
+[ -n "$address" ] || fail "Gateway $gateway is Programmed without an address"
+in_a_pool "$address" || fail "Gateway $gateway got $address, outside every CiliumLoadBalancerIPPool"
+check_that_the_address_is_on_the_kind_network "$address"
+printf 'Gateway %s got %s from the CiliumLoadBalancerIPPool\n' "$gateway" "$address"
+
+lease="cilium-l2announce-$check_namespace.cilium-gateway-$gateway"
+until holder="$(kubectl get lease --namespace "$NAMESPACE" "$lease" --output jsonpath='{.spec.holderIdentity}' 2>/dev/null)" && [ -n "$holder" ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "no node holds the L2 announcement lease $lease of $address"
+  sleep "$poll_seconds"
+done
+printf '%s announces %s over L2\n' "$holder" "$address"
+
+until response="$(http_head_from_the_node_network "http://$address/" 2>&1)" && grep -qiE "^location: http://$redirect_hostname(:80)?/" <<<"$response"; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "Gateway $gateway does not answer on $address with its redirect: $response"
+  sleep "$poll_seconds"
+done
+printf 'Gateway %s answers on %s: %s\n' "$gateway" "$address" "$(head -n 1 <<<"$response" | tr -d '\r')"

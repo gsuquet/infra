@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, then its sources/values-<target>.yaml and sources/values-<availability>.yaml when present, then the values of the cluster file, then gitops.* (cluster with the IDs of its GitHub App from github-apps/, tenants, pipelines with the GitHub App of each stage). Refuses the render when a stage with merge: auto waits for an upstream whose GitHub App another cluster names"
+#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, passed as a values file so that its key: null removes a subchart default on every cluster, then its sources/values-<target>.yaml and sources/values-<availability>.yaml when present, then the values of the cluster file, then gitops.* (cluster with the IDs of its GitHub App from github-apps/, tenants, pipelines with the GitHub App of each stage). Refuses the render when a stage with merge: auto waits for an upstream whose GitHub App another cluster names"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
@@ -185,7 +185,7 @@ render_component() {
   manifest="$work/manifest.yaml"
   COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$cluster_file" > "$cluster_overrides"
 
-  for layer in "$chart/values-$target.yaml" "$chart/values-$availability.yaml"; do
+  for layer in "$chart/values.yaml" "$chart/values-$target.yaml" "$chart/values-$availability.yaml"; do
     if [ -f "$layer" ]; then
       values_in_merge_order+=(--values "$layer")
     fi

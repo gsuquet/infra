@@ -1,6 +1,7 @@
 ---
 hello:
   greeting: Hello
+  removedByTheUmbrellaDefaults: null
 layers:
   defaultsOnly: defaults
   upToTarget: defaults

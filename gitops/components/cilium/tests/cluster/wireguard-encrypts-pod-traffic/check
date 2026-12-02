@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=cilium-check-wireguard
+image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+port=8080
+payload_mebibytes=8
+payload_bytes=$((payload_mebibytes * 1024 * 1024))
+wireguard_device=cilium_wg0
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+agent_on() {
+  kubectl get pods --namespace "$NAMESPACE" --selector k8s-app=cilium --field-selector "spec.nodeName=$1" \
+    --output jsonpath='{.items[0].metadata.name}'
+}
+
+agent() {
+  kubectl exec --namespace "$NAMESPACE" "$1" --container cilium-agent -- "${@:2}"
+}
+
+check_that_every_agent_runs_wireguard_without_node_encryption() {
+  local nodes peers agents agent_pod encryption
+  nodes="$(kubectl get nodes --output name | grep -c .)"
+  peers=$((nodes - 1))
+  agents="$(kubectl get pods --namespace "$NAMESPACE" --selector k8s-app=cilium --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
+  [ "$(grep -c . <<<"$agents")" -eq "$nodes" ] || fail "$(grep -c . <<<"$agents") Cilium agents for $nodes nodes"
+  while IFS= read -r agent_pod; do
+    encryption="$(agent "$agent_pod" cilium-dbg status | grep '^Encryption:')" || fail "$agent_pod: cilium-dbg status reports no encryption"
+    [[ "$encryption" == *"Wireguard"* && "$encryption" == *"$wireguard_device"* ]] || fail "$agent_pod: expected WireGuard on $wireguard_device, got: $encryption"
+    [[ "$encryption" == *"Peers: $peers)"* ]] || fail "$agent_pod: expected $peers WireGuard peers, got: $encryption"
+    [[ "$encryption" != *"NodeEncryption: Enabled"* ]] || fail "$agent_pod: node-to-node encryption is on, expected pod-to-pod only: $encryption"
+    printf '%s: %s\n' "$agent_pod" "$encryption"
+  done <<<"$agents"
+}
+
+schedulable_nodes() {
+  kubectl get nodes --output json | jq -r '.items[]
+    | select((.spec.unschedulable // false | not)
+      and ([.spec.taints // [] | .[] | select(.effect == "NoSchedule" or .effect == "NoExecute")] | length == 0))
+    | .metadata.name'
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+pod() {
+  local name="$1" node="$2" command="$3"
+  cat <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $name
+  namespace: $check_namespace
+  labels:
+    app.kubernetes.io/name: $name
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: $node
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: $name
+      image: $image
+      command: ["sh", "-c", "$command"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+EOF
+}
+
+wireguard_received_bytes() {
+  agent "$1" cat "/sys/class/net/$wireguard_device/statistics/rx_bytes"
+}
+
+check_that_pod_traffic_between_two_nodes_goes_through_wireguard() {
+  local nodes server_node client_node server_agent server_ip before after received
+  nodes="$(schedulable_nodes)"
+  if [ "$(grep -c . <<<"$nodes")" -lt 2 ]; then
+    printf '%s schedulable node(s): no pod traffic between nodes to check\n' "$(grep -c . <<<"$nodes")"
+    return 0
+  fi
+  server_node="$(sed -n 1p <<<"$nodes")"
+  client_node="$(sed -n 2p <<<"$nodes")"
+  server_agent="$(agent_on "$server_node")"
+
+  delete_the_check_namespace
+  trap delete_the_check_namespace EXIT
+  kubectl create namespace "$check_namespace" >/dev/null
+  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
+  pod server "$server_node" "nc -l -p $port > /dev/null" | kubectl apply --filename - >/dev/null
+  kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" pod/server >/dev/null
+  server_ip="$(kubectl get pod --namespace "$check_namespace" server --output jsonpath='{.status.podIP}')"
+
+  before="$(wireguard_received_bytes "$server_agent")"
+  pod client "$client_node" "dd if=/dev/zero bs=1048576 count=$payload_mebibytes 2> /dev/null | nc -w 5 $server_ip $port" |
+    kubectl apply --filename - >/dev/null
+  kubectl wait --namespace "$check_namespace" --for=jsonpath='{.status.phase}'=Succeeded --timeout="$(remaining_seconds)s" pod/client >/dev/null ||
+    fail "the client pod on $client_node did not send $payload_mebibytes MiB to the server pod on $server_node: $(kubectl logs --namespace "$check_namespace" client 2>&1 | tail -n 5)"
+  after="$(wireguard_received_bytes "$server_agent")"
+  received=$((after - before))
+  [ "$received" -ge "$payload_bytes" ] ||
+    fail "$server_node received $received bytes on $wireguard_device while a pod on $client_node sent $payload_bytes bytes to a pod on it: pod traffic between nodes bypasses WireGuard"
+  printf '%s received %s bytes on %s while a pod on %s sent %s bytes to a pod on it\n' \
+    "$server_node" "$received" "$wireguard_device" "$client_node" "$payload_bytes"
+}
+
+check_that_every_agent_runs_wireguard_without_node_encryption
+check_that_pod_traffic_between_two_nodes_goes_through_wireguard
