@@ -1,0 +1,11 @@
+---
+# Source: cert-manager/templates/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    network.infra.gsuquet.com/policy: default-deny
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

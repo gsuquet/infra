@@ -1,0 +1,6 @@
+cascadeDelete: false
+repoURL: https://github.com/gsuquet/gitops-platform.git
+targetRevision: main
+tenantsRepoURL: https://github.com/gsuquet/gitops-tenants.git
+tenantsTargetRevision: main
+

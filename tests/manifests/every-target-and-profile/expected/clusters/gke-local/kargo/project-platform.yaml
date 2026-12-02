@@ -1,0 +1,8 @@
+---
+# Source: kargo/templates/project.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Project
+metadata:
+  name: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"

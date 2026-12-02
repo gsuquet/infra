@@ -91,7 +91,7 @@
     },
     {
       "dependencyDashboardApproval": true,
-      "description": "Gateway API (mise tool github:kubernetes-sigs/gateway-api): its own PR, after approval on the Dependency Dashboard, because it follows the release the pinned Cilium supports. Tags carry a v prefix that mise versions do not. CI fails until mise run vendor:gateway-api rewrites the vendored files",
+      "description": "Gateway API (mise tool github:kubernetes-sigs/gateway-api): its own PR, after approval on the Dependency Dashboard, because it follows the release the pinned Cilium supports. Tags carry a v prefix that mise versions do not. CI fails until mise run vendor:gateway-api rewrites the vendored files and mise run manifests:test --update rewrites the expected renders that carry their bundle-version label",
       "extractVersion": "^v(?<version>.+)$",
       "groupName": "gateway api",
       "groupSlug": "gateway-api",
@@ -99,6 +99,12 @@
         "kubernetes-sigs/gateway-api"
       ],
       "semanticCommitScope": "gitops"
+    },
+    {
+      "description": "Helm charts of the catalog (Chart.yaml dependencies): CI fails until mise run manifests:test --update rewrites tests/manifests/every-target-and-profile/expected/hardening/ when the bump changes the replicas, resources, security contexts or other settings it digests",
+      "matchManagers": [
+        "helmv3"
+      ]
     },
     {
       "dependencyDashboardApproval": true,

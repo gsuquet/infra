@@ -149,7 +149,7 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 |---|---|
 | `cluster:kubeconfig` refuses a `kind-<cluster>` entry | It points elsewhere than a local kind endpoint: rename it, or pass `--force`. |
 | The kubeconfig lists deleted kind clusters | `mise run cluster:kubeconfig --prune` removes and prints the `kind-*` entries that `kind get clusters` no longer lists; the previous file stays in `<file>.bak`. |
-| A Gateway API bump from Renovate fails CI | Run `mise run vendor:gateway-api` on its branch and push: the Renovate runner runs no post-upgrade command. |
+| A Renovate chart or Gateway API bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API), then `manifests:test --update`: Renovate runs no post-upgrade command. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `github-app.pem` existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |
 | An Application stays OutOfSync on a CRD removed upstream | Argo CD never deletes a CRD: delete it by hand once no resource of its kind remains. |
