@@ -117,10 +117,11 @@ remaining_seconds() {
 
 application_problems() {
   local applications
-  applications="$("$kubectl_command" get applications --all-namespaces --output json)" || {
+  applications="$("$kubectl_command" get applications.argoproj.io --all-namespaces --output json)" || {
     echo "kubectl could not list the Applications"
     return 0
   }
+  jq -e '.items | type == "array"' <<< "$applications" > /dev/null 2>&1 || return 1
   jq -r --arg enabled "$components" '
     [.items[] | {name: .metadata.name, sync: (.status.sync.status // "Unknown"), health: (.status.health.status // "Unknown")}] as $applications
     | ($enabled | split("\n") | map(select(. != "")))[] as $component
@@ -135,7 +136,7 @@ wait_for_the_applications() {
   local problems problem
   while true; do
     problems="$(application_problems)" || {
-      log_error "the Applications cannot be read: kubectl get applications returned no Application list"
+      log_error "the Applications cannot be read: kubectl get applications.argoproj.io returned no Application list"
       return 1
     }
     [ -n "$problems" ] || return 0
@@ -167,7 +168,7 @@ check_pod_security() {
 }
 
 workloads_of() {
-  "$kubectl_command" get application --namespace "$ARGOCD_NAMESPACE" "$1" --output json \
+  "$kubectl_command" get applications.argoproj.io --namespace "$ARGOCD_NAMESPACE" "$1" --output json \
     | jq -r '.status.resources // [] | .[]
       | select(.group == "apps" and (.kind == "Deployment" or .kind == "StatefulSet"))
       | "\(.kind | ascii_downcase) \(.namespace) \(.name)"'
@@ -255,7 +256,9 @@ run_component_check() {
 
 workers() {
   "$kubectl_command" get nodes --output json \
-    | jq -r --arg label "$control_plane_label" '.items[] | select(.metadata.labels | has($label) | not) | .metadata.name'
+    | jq -r --arg label "$control_plane_label" '.items[]
+      | select((.metadata.labels // {} | has($label) | not) and (.spec.unschedulable // false | not))
+      | .metadata.name'
 }
 
 drained_node=""
@@ -264,18 +267,18 @@ uncordon_the_drained_node() {
 }
 trap uncordon_the_drained_node EXIT
 
-ready_replicas_shortfall_of() {
+replicas_shortfall_of() {
   "$kubectl_command" get "$1" --namespace "$2" "$3" --output json \
-    | jq -r 'select((.status.readyReplicas // 0) < (.spec.replicas // 1)) | "\(.status.readyReplicas // 0) of \(.spec.replicas // 1)"'
+    | jq -r --arg field "$4" 'select((.status[$field] // 0) < (.spec.replicas // 1)) | "\(.status[$field] // 0) of \(.spec.replicas // 1)"'
 }
 
-wait_for_the_ready_replicas_of() {
-  local kind="$1" namespace="$2" name="$3" shortfall
+wait_for_the_replicas_of() {
+  local kind="$1" namespace="$2" name="$3" field="$4" shortfall
   while true; do
-    shortfall="$(ready_replicas_shortfall_of "$kind" "$namespace" "$name")" || return 1
+    shortfall="$(replicas_shortfall_of "$kind" "$namespace" "$name" "$field")" || return 1
     [ -n "$shortfall" ] || return 0
     if [ "$SECONDS" -ge "$deadline" ]; then
-      log_error "$kind/$name in $namespace has $shortfall replicas ready"
+      log_error "$kind/$name in $namespace has $shortfall $field"
       return 1
     fi
     sleep "$poll_seconds"
@@ -289,11 +292,13 @@ update_strategy_of() {
 wait_for_the_workload() {
   local kind="$1" namespace="$2" name="$3" strategy
   strategy="$(update_strategy_of "$kind" "$namespace" "$name")" || return 1
-  if [ "$strategy" = OnDelete ]; then
-    wait_for_the_ready_replicas_of "$kind" "$namespace" "$name"
-  else
-    "$kubectl_command" rollout status --namespace "$namespace" --timeout="$(remaining_seconds)s" "$kind/$name"
+  if [ "$strategy" != OnDelete ]; then
+    "$kubectl_command" rollout status --namespace "$namespace" --timeout="$(remaining_seconds)s" "$kind/$name" || return 1
   fi
+  case "$kind" in
+    deployment) wait_for_the_replicas_of "$kind" "$namespace" "$name" availableReplicas ;;
+    *) wait_for_the_replicas_of "$kind" "$namespace" "$name" readyReplicas ;;
+  esac
 }
 
 wait_for_the_workloads_of_the_enabled_components() {
@@ -318,7 +323,7 @@ check_drain() {
   nodes="$(workers)" || return 1
   count="$(grep -c . <<< "$nodes" || true)"
   if [ "$count" -lt "$minimum_workers_to_drain" ]; then
-    log_warn "drain: skipped, $cluster has $count worker(s), the drain needs at least $minimum_workers_to_drain"
+    log_warn "drain: skipped, $cluster has $count schedulable worker(s), the drain needs at least $minimum_workers_to_drain"
     return 2
   fi
   drained_node="$(head -n 1 <<< "$nodes")"

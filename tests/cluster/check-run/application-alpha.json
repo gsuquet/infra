@@ -13,6 +13,12 @@
       },
       {
         "group": "apps",
+        "kind": "Deployment",
+        "name": "alpha-idle",
+        "namespace": "alpha"
+      },
+      {
+        "group": "apps",
         "kind": "StatefulSet",
         "name": "alpha-store",
         "namespace": "alpha"

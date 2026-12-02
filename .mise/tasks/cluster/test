@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 workers or after a failed check, drains, uncordons, then waits for the workloads (ready replicas for an OnDelete StatefulSet), uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and down and --prune remove only stale kind entries. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig and cluster:down against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, and down and --prune remove only stale kind entries. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -95,14 +95,24 @@ STUB
 #!/usr/bin/env bash
 set -euo pipefail
 fixtures="$CLUSTER_CHECK_FIXTURES"
+drained() { grep -q '^drain ' "$CLUSTER_CHECK_CALLS"; }
+after_the_drain_or() {
+  if [ -n "$1" ] && drained; then printf '%s' "$1"; else printf '%s' "$2"; fi
+}
 printf '%s\n' "$*" >> "$CLUSTER_CHECK_CALLS"
 case "$*" in
-  "get applications "*) cat "$fixtures/applications/${CLUSTER_CHECK_APPLICATIONS:-healthy.json}" ;;
-  "get application "*) cat "$fixtures/application-alpha.json" ;;
+  "get applications.argoproj.io --all-namespaces "*)
+    cat "$fixtures/applications/$(after_the_drain_or "${CLUSTER_CHECK_APPLICATIONS_AFTER_THE_DRAIN:-}" "${CLUSTER_CHECK_APPLICATIONS:-healthy.json}")"
+    ;;
+  "get applications.argoproj.io --namespace argocd alpha "*) cat "$fixtures/application-alpha${CLUSTER_CHECK_APPLICATION:-}.json" ;;
   "get namespace alpha "*) cat "$fixtures/namespaces/${CLUSTER_CHECK_NAMESPACE:-restricted}.json" ;;
-  "get deployment --namespace alpha alpha "*) cat "$fixtures/workloads/deployment-alpha${CLUSTER_CHECK_DEPLOYMENT:-}.json" ;;
-  "get statefulset --namespace alpha alpha-store "*) cat "$fixtures/workloads/statefulset-alpha-store${CLUSTER_CHECK_STATEFULSET:-}.json" ;;
+  "get deployment --namespace alpha alpha "*)
+    cat "$fixtures/workloads/deployment-alpha$(after_the_drain_or "${CLUSTER_CHECK_DEPLOYMENT_AFTER_THE_DRAIN:-}" "${CLUSTER_CHECK_DEPLOYMENT:-}").json"
+    ;;
+  "get deployment --namespace alpha alpha-idle "*) cat "$fixtures/workloads/deployment-alpha-idle.json" ;;
+  "get statefulset --namespace "*" alpha-store "*) cat "$fixtures/workloads/statefulset-alpha-store${CLUSTER_CHECK_STATEFULSET:-}.json" ;;
   "get poddisruptionbudgets --namespace alpha "*) cat "$fixtures/pdbs/${CLUSTER_CHECK_PDBS:-alpha}.json" ;;
+  "get poddisruptionbudgets --namespace other "*) cat "$fixtures/pdbs/none.json" ;;
   "get nodes "*) cat "$fixtures/nodes/$CLUSTER_CHECK_NODES.json" ;;
   "rollout status "*) exit "${CLUSTER_CHECK_ROLLOUT_STATUS:-0}" ;;
   "drain "*) exit "${CLUSTER_CHECK_DRAIN_STATUS:-0}" ;;
@@ -147,7 +157,7 @@ STUB
     "passed: applications" "passed: pod-security alpha" "passed: availability alpha" \
     "alpha: statefulset/alpha-store in alpha skipped, it runs a single replica: It holds a single on-disk store." \
     "alpha: singleReplicaWorkloads names deployment/ghost, which its Application does not track in alpha" \
-    "passed: alpha/answers" "drain: skipped, $cluster has 1 worker(s), the drain needs at least 2"
+    "passed: alpha/answers" "drain: skipped, $cluster has 1 schedulable worker(s), the drain needs at least 2"
 
   if run_cluster_check "two workers" two-workers 0 1 "passed: drain"; then
     local calls="$run_work/two workers.calls" drain uncordon rollout ready
@@ -189,7 +199,31 @@ STUB
     "alpha: deployment/alpha in alpha is not ready after the drain" "failed: drain"
   case_env=(CLUSTER_CHECK_STATEFULSET=-not-ready)
   run_cluster_check "an OnDelete StatefulSet not ready after the drain" two-workers 1 1 \
-    "statefulset/alpha-store in alpha has 0 of 1 replicas ready" "alpha: statefulset/alpha-store in alpha is not ready after the drain"
+    "statefulset/alpha-store in alpha has 0 of 1 readyReplicas" "alpha: statefulset/alpha-store in alpha is not ready after the drain"
+  case_env=(CLUSTER_CHECK_APPLICATIONS=out-of-sync-and-degraded.json)
+  run_cluster_check "an OutOfSync and Degraded Application" one-worker 1 0 \
+    "alpha: Application OutOfSync and Degraded" "failed: applications"
+  case_env=(CLUSTER_CHECK_APPLICATIONS=without-alpha.json)
+  run_cluster_check "no Application of an enabled component" one-worker 1 0 "alpha: no Application" "failed: applications"
+  case_env=(CLUSTER_CHECK_DEPLOYMENT=-not-ready)
+  run_cluster_check "fewer ready replicas than replicas" one-worker 1 0 \
+    "alpha: deployment/alpha in alpha has 1 of 2 replicas ready" "failed: availability alpha"
+  case_env=(CLUSTER_CHECK_PDBS=other-selector)
+  run_cluster_check "a PodDisruptionBudget that selects other pods" one-worker 1 0 \
+    "alpha: deployment/alpha in alpha has no PodDisruptionBudget" "failed: availability alpha"
+  case_env=(CLUSTER_CHECK_APPLICATION=-store-elsewhere)
+  run_cluster_check "a single-replica entry for a workload in another namespace" one-worker 1 0 \
+    "alpha: statefulset/alpha-store in other runs 1 replica(s), expected at least 2" \
+    "alpha: singleReplicaWorkloads names statefulset/alpha-store, which its Application does not track in alpha"
+  case_env=(CLUSTER_CHECK_APPLICATIONS_AFTER_THE_DRAIN=synced-and-degraded.json)
+  run_cluster_check "Applications degraded after the drain" two-workers 1 1 \
+    "alpha: Application Synced and Degraded" "failed: drain"
+  case_env=(CLUSTER_CHECK_DEPLOYMENT_AFTER_THE_DRAIN=-unavailable)
+  run_cluster_check "a Deployment not available after the drain" two-workers 1 1 \
+    "deployment/alpha in alpha has 1 of 2 availableReplicas" "alpha: deployment/alpha in alpha is not ready after the drain"
+  case_env=()
+  run_cluster_check "a cordoned worker" two-workers-one-cordoned 0 0 \
+    "drain: skipped, $cluster has 1 schedulable worker(s), the drain needs at least 2"
   [ "$run_failures" -eq 0 ]
 }
 

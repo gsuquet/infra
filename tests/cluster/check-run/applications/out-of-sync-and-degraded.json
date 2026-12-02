@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "name": "alpha",
+        "namespace": "argocd"
+      },
+      "status": {
+        "health": {
+          "status": "Degraded"
+        },
+        "sync": {
+          "status": "OutOfSync"
+        }
+      }
+    }
+  ]
+}

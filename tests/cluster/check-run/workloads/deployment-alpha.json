@@ -17,6 +17,7 @@
     }
   },
   "status": {
+    "availableReplicas": 2,
     "readyReplicas": 2
   }
 }
