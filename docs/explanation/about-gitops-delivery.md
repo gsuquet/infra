@@ -48,6 +48,13 @@ other `values-*` file that is not `values-<target or profile>.yaml`, since no re
 list whole and deletes a key set to `null`, so a later layer that extends a list repeats it. Templates read the
 profile as `gitops.cluster.profile`.
 
+`manifests:test` generates one cluster for each target and profile of the cluster schema, enabling every component
+that lists the target, then renders it, validates it with kubeconform and compares it with
+`tests/manifests/every-target-and-profile/expected/`, so a layer is tested before any cluster uses it. The comparison
+leaves out the files of each component's `charts/` and `crds/`, which change with every upstream release; kubeconform
+still validates them. `cluster-values.yaml` beside `expected/` holds the values every cluster must set, such as the
+Argo CD GitHub App IDs.
+
 **Render.** `manifests:render` writes one folder per component, one file per resource, and a `source` file that
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
 

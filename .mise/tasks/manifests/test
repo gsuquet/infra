@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject, then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding every tenant of gitops/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare them without the files of charts/ and crds/ of each component with its expected/; then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -9,7 +9,7 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
 source .mise/tasks/_lib/test-cases.sh
 
-require argocd diff grep helm kubectl openssl yq
+require argocd diff grep helm jsonschema kubectl openssl yq
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -80,15 +80,23 @@ cp -R "$rendered" "$rendered_without_the_applications"
 rm -rf "${rendered_without_the_applications:?}"/clusters/*/"$applications_component"
 mise run manifests:validate --source "$fixture" --out "$rendered_without_the_applications"
 
+drop_the_files_of_the_upstream_charts_and_crds() {
+  local component_folder component
+  for component_folder in "$@"; do
+    component="$(basename "$component_folder")"
+    {
+      find "$component_folder" -type f -name '*.yaml' \
+        -exec grep -lE -- "^# Source: $component/(charts|crds)/" {} + || true
+    } | while IFS= read -r upstream_file; do
+      rm -- "$upstream_file"
+    done
+  done
+}
+
 rendered_without_the_upstream_charts="$work/rendered-without-upstream-charts"
 cp -R "$rendered" "$rendered_without_the_upstream_charts"
 for component in $catalog_components_added_to_the_host_cluster; do
-  {
-    find "$rendered_without_the_upstream_charts/clusters/$host_cluster/$component" -type f -name '*.yaml' \
-      -exec grep -lF -- "# Source: $component/charts/" {} + || true
-  } | while IFS= read -r upstream_file; do
-    rm -- "$upstream_file"
-  done
+  drop_the_files_of_the_upstream_charts_and_crds "$rendered_without_the_upstream_charts/clusters/$host_cluster/$component"
 done
 
 kargo_chart_settings() {
@@ -160,6 +168,88 @@ if [ "$changed_files" != "$expected_changed_files" ] || [ "$changed_lines" != "$
 fi
 log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads:"
 printf '%s\n' "$changed_lines" >&2
+
+catalog=gitops/components
+tenant_catalog=gitops/tenants
+real_clusters=gitops
+generated_case=every-target-and-profile
+generated_root="$work/$generated_case/gitops"
+generated_rendered="$work/$generated_case/rendered"
+generated_rendered_without_the_upstream_charts="$work/$generated_case/rendered-without-upstream-charts"
+generated_expected="$test_cases/$generated_case/expected"
+values_of_every_generated_cluster="$test_cases/$generated_case/cluster-values.yaml"
+
+components_of_the_catalog_for_target() {
+  local component_file
+  for component_file in "$catalog"/*/component.yaml; do
+    TARGET="$1" yq -e '.targets | any_c(. == strenv(TARGET))' "$component_file" > /dev/null 2>&1 \
+      && basename "$(dirname "$component_file")"
+  done
+  return 0
+}
+
+newest_kubernetes_version_of_the_real_clusters() {
+  local versions
+  versions="$(cluster_files "$real_clusters" | xargs yq -N '.kubernetesVersion')"
+  if [ -z "$versions" ]; then
+    log_error "$real_clusters has no cluster to take the Kubernetes version of the generated clusters from"
+    return 1
+  fi
+  sort -V <<< "$versions" | tail -n 1
+}
+
+check_that_the_cluster_values_name_catalog_components() {
+  local component unknown=0
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    if [ ! -f "$catalog/$component/component.yaml" ]; then
+      log_error "$values_of_every_generated_cluster: '$component' is not a component of $catalog"
+      unknown=1
+    fi
+  done < <(yq 'keys | .[]' "$values_of_every_generated_cluster")
+  return "$unknown"
+}
+
+write_the_generated_cluster() {
+  local target="$1" profile="$2" kubernetes_version="$3" tenants="$4" cluster="$1-$2" cluster_file component
+  cluster_file="$generated_root/clusters/$cluster/cluster.yaml"
+  mkdir -p "$(dirname "$cluster_file")"
+  CLUSTER="$cluster" TARGET="$target" PROFILE="$profile" VERSION="$kubernetes_version" TENANTS="$tenants" \
+    yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "Cluster" | .name = strenv(CLUSTER)
+      | .target = strenv(TARGET) | .profile = strenv(PROFILE) | .kubernetesVersion = strenv(VERSION)
+      | .components = [] | .tenants = (strenv(TENANTS) | split(" ") | map(select(. != "")))' > "$cluster_file"
+  while IFS= read -r component; do
+    [ -n "$component" ] || continue
+    COMPONENT="$component" VALUES="$values_of_every_generated_cluster" \
+      yq -i '.components += [{"name": strenv(COMPONENT), "values": (load(strenv(VALUES)) | .[strenv(COMPONENT)] // {})}]' "$cluster_file"
+  done < <(components_of_the_catalog_for_target "$target")
+  CLUSTER="$cluster" yq -i '.stages += [{"cluster": strenv(CLUSTER), "promote": true}]' "$generated_root/promotion/default.yaml"
+}
+
+generate_a_cluster_for_each_target_and_profile() {
+  local target profile kubernetes_version tenants
+  check_that_the_cluster_values_name_catalog_components
+  kubernetes_version="$(newest_kubernetes_version_of_the_real_clusters)"
+  tenants="$(find "$tenant_catalog" -maxdepth 1 -type f -name '*.yaml' -exec basename {} .yaml \; | LC_ALL=C sort | tr '\n' ' ')"
+  mkdir -p "$generated_root/promotion"
+  cp -R "$catalog" "$generated_root/components"
+  cp -R "$tenant_catalog" "$generated_root/tenants"
+  yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "PromotionPipeline" | .stages = []' > "$generated_root/promotion/default.yaml"
+  for target in $(yq -r '.properties.target.enum[]' "$cluster_schema"); do
+    for profile in $(yq -r '.properties.profile.enum[]' "$cluster_schema"); do
+      write_the_generated_cluster "$target" "$profile" "$kubernetes_version" "$tenants"
+    done
+  done
+  jsonschema validate "$cluster_schema" "$generated_root/clusters"
+  jsonschema validate schemas/promotion.schema.json "$generated_root/promotion"
+  log_info "Generated one cluster for each target and profile of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
+}
+
+generate_a_cluster_for_each_target_and_profile
+mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered"
+mise run manifests:validate --source "$generated_root" --out "$generated_rendered"
+cp -R "$generated_rendered" "$generated_rendered_without_the_upstream_charts"
+drop_the_files_of_the_upstream_charts_and_crds "$generated_rendered_without_the_upstream_charts"/clusters/*/*/
 
 notifications_fixtures="$notifications_tests/applications"
 expected_notifications="$notifications_tests/expected"
@@ -308,10 +398,11 @@ log_info "$notifications_trigger, the templates each condition sends, their stat
 cat "$templates_of_each_condition" >&2
 
 if [ "${usage_update:-false}" = "true" ]; then
-  rm -rf "$expected" "$expected_notifications"
+  rm -rf "$expected" "$expected_notifications" "$generated_expected"
   cp -R "$rendered_without_the_upstream_charts" "$expected"
   cp -R "$rendered_notifications" "$expected_notifications"
-  log_info "$expected and $expected_notifications replaced with the render of the fixtures"
+  cp -R "$generated_rendered_without_the_upstream_charts" "$generated_expected"
+  log_info "$expected, $expected_notifications and $generated_expected replaced with the render of the fixtures"
   exit 0
 fi
 
@@ -320,6 +411,12 @@ if ! diff -r "$expected" "$rendered_without_the_upstream_charts"; then
   exit 1
 fi
 log_info "The render of the fixture matches $expected"
+
+if ! diff -r "$generated_expected" "$generated_rendered_without_the_upstream_charts"; then
+  log_error "The render of the generated clusters differs from $generated_expected (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
+  exit 1
+fi
+log_info "The render of the generated clusters, without the upstream charts, matches $generated_expected"
 
 if ! diff -r "$expected_notifications" "$rendered_notifications"; then
   log_error "argocd-notifications-cm or its triggers differ from $expected_notifications (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
@@ -370,7 +467,7 @@ for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
 done
 
 cases_not_rejected=0
-rejection_cases="$(rejection_cases_of "$test_cases" "$render_case")" || cases_not_rejected=$((cases_not_rejected + 1))
+rejection_cases="$(rejection_cases_of "$test_cases" "$render_case" "$generated_case")" || cases_not_rejected=$((cases_not_rejected + 1))
 while IFS= read -r case_folder; do
   [ -n "$case_folder" ] || continue
   case_name="$(basename "$case_folder")"
