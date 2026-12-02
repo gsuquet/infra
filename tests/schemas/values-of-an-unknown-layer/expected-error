@@ -1,1 +1,1 @@
-values-dev.yaml: 'dev' is neither a profile (local production) nor a target of
+values-dev.yaml: 'dev' is neither an availability (single-node highly-available) nor a target of

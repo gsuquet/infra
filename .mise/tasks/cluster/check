@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on the production profile the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then a node drain when the cluster has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, PROFILE, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; a non-zero exit fails it. The drain evicts the pods of one worker under the PodDisruptionBudgets within the deadline, uncordons it, then waits for the workloads and the Applications; it is skipped when an earlier check failed. Fails naming each failed check and its component"
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on a highly-available cluster the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then, on a highly-available cluster, a node drain when it has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; a non-zero exit fails it. The drain evicts the pods of one worker under the PodDisruptionBudgets within the deadline, uncordons it, then waits for the workloads and the Applications; it is skipped when an earlier check failed. Fails naming each failed check and its component"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
 #USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
@@ -23,8 +23,8 @@ poll_seconds=5
 control_plane_label=node-role.kubernetes.io/control-plane
 pod_security_label_prefix=pod-security.kubernetes.io/
 minimum_workers_to_drain=2
-minimum_production_replicas=2
-availability_profile=production
+minimum_highly_available_replicas=2
+highly_available=highly-available
 kubectl_command="${KUBECTL:-kubectl}"
 
 [ -f "$cluster_file" ] || {
@@ -38,7 +38,7 @@ case "$timeout" in
     ;;
 esac
 
-profile="$(profile_of "$cluster_file")"
+availability="$(availability_of "$cluster_file")"
 target="$(target_of "$cluster_file")"
 components="$(yq '.components // [] | .[].name' "$cluster_file")"
 
@@ -77,11 +77,11 @@ plan() {
     fi
   done
   for component in $components; do
-    if [ "$profile" = "$availability_profile" ]; then
+    if [ "$availability" = "$highly_available" ]; then
       single_replica_workloads="$(component_field_or_fail "$component" singleReplicaWorkloads '.singleReplicaWorkloads // [] | map((.kind | downcase) + "/" + .name) | join(" ")')" || return 1
-      plan_line run availability "$component" "profile $profile${single_replica_workloads:+, single replica allowed: $single_replica_workloads}"
+      plan_line run availability "$component" "$availability${single_replica_workloads:+, single replica allowed: $single_replica_workloads}"
     else
-      plan_line skip availability "$component" "profile $profile"
+      plan_line skip availability "$component" "$availability"
     fi
   done
   for component in $components; do
@@ -90,7 +90,11 @@ plan() {
       [ -z "$folder" ] || plan_line run check "$component" "$(basename "$folder")"
     done <<< "$folders"
   done
-  plan_line run drain - "when the cluster has at least $minimum_workers_to_drain workers"
+  if [ "$availability" = "$highly_available" ]; then
+    plan_line run drain - "when the cluster has at least $minimum_workers_to_drain workers"
+  else
+    plan_line skip drain - "$availability"
+  fi
   return "$malformed"
 }
 
@@ -184,7 +188,7 @@ availability_problem_of() {
     echo "the PodDisruptionBudgets of $namespace cannot be listed"
     return 0
   }
-  jq -r --argjson pdbs "$pdbs" --argjson minimum "$minimum_production_replicas" --arg workload "$kind/$name in $namespace" '
+  jq -r --argjson pdbs "$pdbs" --argjson minimum "$minimum_highly_available_replicas" --arg workload "$kind/$name in $namespace" '
     def selects($labels):
       (.matchLabels // {} | to_entries | all(.value == $labels[.key]))
       and (.matchExpressions // [] | all(
@@ -249,7 +253,7 @@ check_availability() {
 run_component_check() {
   local component="$1" check="$2" namespace
   namespace="$(component_field "$component" '.namespace')" || return 1
-  CLUSTER="$cluster" PROFILE="$profile" TARGET="$target" COMPONENT="$component" \
+  CLUSTER="$cluster" AVAILABILITY="$availability" TARGET="$target" COMPONENT="$component" \
     COMPONENT_DIR="$catalog/$component" NAMESPACE="$namespace" CHECK_TIMEOUT_SECONDS="$(remaining_seconds)" \
     "$catalog/$component/tests/cluster/$check/check" < /dev/null
 }

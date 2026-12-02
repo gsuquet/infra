@@ -4,5 +4,5 @@ hello:
 layers:
   defaultsOnly: defaults
   upToTarget: defaults
-  upToProfile: defaults
+  upToAvailability: defaults
   upToCluster: defaults

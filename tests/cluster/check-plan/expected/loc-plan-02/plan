@@ -1,8 +1,8 @@
 run applications - alpha gamma
 run pod-security alpha alpha enforce=restricted warn=baseline
 run pod-security gamma gamma enforce=baseline
-skip availability alpha profile local
-skip availability gamma profile local
+skip availability alpha single-node
+skip availability gamma single-node
 run check alpha answers
 run check alpha ready
-run drain - when the cluster has at least 2 workers
+skip drain - single-node

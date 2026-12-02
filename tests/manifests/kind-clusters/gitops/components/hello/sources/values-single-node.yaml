@@ -1,0 +1,4 @@
+---
+layers:
+  upToAvailability: single-node
+  upToCluster: single-node

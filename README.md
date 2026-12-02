@@ -75,7 +75,7 @@ mise run manifests:render --cluster loc-kind-01
    [values layers](docs/explanation/about-gitops-delivery.md#how-it-works):
 
     ```text
-    gitops/clusters/<cluster>/cluster.yaml   target, profile, components and tenants of one cluster
+    gitops/clusters/<cluster>/cluster.yaml   target, availability, components and tenants of one cluster
     gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads)
                                              and sources/ (Helm chart, values)
     gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
@@ -130,8 +130,9 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-loc-kind-01`
     or kubectx. `cluster:down` removes it.
 
-    `loc-kind-01` runs the local profile on one node. `loc-kind-02` runs the production profile on one control
-    plane and two workers, so its `cluster:check` also drains a worker once every earlier check passes. Docker runs
+    `loc-kind-01` is `single-node`. `loc-kind-02` is `highly-available` on one control plane and two workers, so
+    its `cluster:check` also checks replicas and PodDisruptionBudgets and drains a worker once every earlier check
+    passes. Docker runs
     one of them at a time: `mise run cluster:down loc-kind-01` before `cluster:up loc-kind-02`, and the reverse.
 
 3. Promote a merged commit to a cluster. `promote` opens a gitops-platform pull request that changes one `source`
@@ -189,7 +190,7 @@ tests/<name>/<case>/                     input and expected output of a case tha
 gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
 gitops/components/<c>/tests/cluster/<check>/check
                                          executable that cluster:check runs on a cluster that enables <c>, from
-                                         the repository root, stdin /dev/null, with CLUSTER, PROFILE, TARGET,
+                                         the repository root, stdin /dev/null, with CLUSTER, AVAILABILITY, TARGET,
                                          COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS
                                          (what is left of --timeout) set; non-zero fails
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run

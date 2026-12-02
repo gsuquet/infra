@@ -1,1 +1,1 @@
-values-local.yml: a values layer is named values-<target or profile>.yaml, so no render reads it
+values-single-node.yml: a values layer is named values-<target or availability>.yaml, so no render reads it

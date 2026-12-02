@@ -4,7 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: loc-kind-01
 target: kind
-profile: local
+availability: single-node
 kubernetesVersion: 1.37.0
 components:
   - name: gateway-api

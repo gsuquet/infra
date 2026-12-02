@@ -1,0 +1,33 @@
+---
+# Source: kargo/templates/stages.yaml
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: kind-ha--cert-manager
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: cert-manager
+      sources:
+        direct: true
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            kind: ClusterPromotionTask
+            name: promote-platform-component
+          vars:
+            - name: cluster
+              value: kind-ha
+            - name: component
+              value: cert-manager
+            - name: merge
+              value: manual
+            - name: deployedStatusContext
+              value: deployed/kind-ha/cert-manager
+            - name: deployedStatusCreator
+              value: "gsuquet-clusters[bot]"

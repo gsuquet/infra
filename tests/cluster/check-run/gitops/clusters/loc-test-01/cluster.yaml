@@ -3,7 +3,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: loc-test-01
 target: kind
-profile: production
+availability: highly-available
 kubernetesVersion: 1.37.0
 components:
   - name: alpha

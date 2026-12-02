@@ -1,5 +1,5 @@
 ---
 layers:
   upToTarget: kind
-  upToProfile: kind
+  upToAvailability: kind
   upToCluster: kind

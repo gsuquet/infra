@@ -2,5 +2,5 @@
 layers:
   defaultsOnly: talos
   upToTarget: talos
-  upToProfile: talos
+  upToAvailability: talos
   upToCluster: talos

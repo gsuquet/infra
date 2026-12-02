@@ -4,7 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: kind-host
 target: kind
-profile: production
+availability: highly-available
 kubernetesVersion: 1.35.0
 components:
   - name: hello

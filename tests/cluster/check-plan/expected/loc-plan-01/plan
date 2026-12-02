@@ -2,9 +2,9 @@ run applications - alpha beta gamma
 run pod-security alpha alpha enforce=restricted warn=baseline
 skip pod-security beta declares no podSecurity
 run pod-security gamma gamma enforce=baseline
-run availability alpha profile production, single replica allowed: deployment/alpha-notifier statefulset/alpha-store
-run availability beta profile production
-run availability gamma profile production
+run availability alpha highly-available, single replica allowed: deployment/alpha-notifier statefulset/alpha-store
+run availability beta highly-available
+run availability gamma highly-available
 run check alpha answers
 run check alpha ready
 run check beta crds

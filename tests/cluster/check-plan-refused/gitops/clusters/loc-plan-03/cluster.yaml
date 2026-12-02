@@ -4,7 +4,7 @@ kind: Cluster
 name: loc-plan-03
 target: kind
 kubernetesVersion: 1.37.0
-profile: local
+availability: single-node
 components:
   - name: broken
 tenants: []

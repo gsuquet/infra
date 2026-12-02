@@ -12,7 +12,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/component.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/components/<name>/component.yaml: one entry of the component catalog. The Helm source is the umbrella chart in sources/, with the default values in sources/values.yaml, the settings of one target in sources/values-<target>.yaml and the capacity of one profile in sources/values-<profile>.yaml.",
+  "description": "gitops/components/<name>/component.yaml: one entry of the component catalog. The Helm source is the umbrella chart in sources/, with the default values in sources/values.yaml, the settings of one target in sources/values-<target>.yaml and the capacity of one availability in sources/values-<availability>.yaml.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
@@ -63,7 +63,7 @@
       "type": "object"
     },
     "singleReplicaWorkloads": {
-      "description": "Workloads of the component, in its namespace, that run one replica on every profile, because they cannot run more. On the production profile, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track in the component's namespace. schemas:check rejects a kind and name declared twice.",
+      "description": "Workloads of the component, in its namespace, that run one replica on every availability, because they cannot run more. On a highly-available cluster, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track in the component's namespace. schemas:check rejects a kind and name declared twice.",
       "items": {
         "additionalProperties": false,
         "properties": {

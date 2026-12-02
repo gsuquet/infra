@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: kind-single-node
+target: kind
+availability: single-node
+kubernetesVersion: 1.34.0
+components: []
+tenants: []

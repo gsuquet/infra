@@ -4,7 +4,7 @@ kind: Cluster
 name: loc-plan-05
 target: kind
 kubernetesVersion: 1.37.0
-profile: production
+availability: highly-available
 components:
   - name: garbled
 tenants: []
