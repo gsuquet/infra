@@ -174,7 +174,7 @@ real_clusters=gitops
 generated_case=every-target-and-profile
 generated_root="$work/$generated_case/gitops"
 generated_rendered="$work/$generated_case/rendered"
-generated_rendered_without_the_upstream_charts="$work/$generated_case/rendered-without-upstream-charts"
+generated_compared_tree="$work/$generated_case/compared"
 generated_expected="$test_cases/$generated_case/expected"
 values_of_every_generated_cluster="$test_cases/$generated_case/cluster-values.yaml"
 tenants_of_every_generated_cluster="$test_cases/$generated_case/tenants"
@@ -190,13 +190,21 @@ components_of_the_catalog_for_target() {
 }
 
 newest_kubernetes_version_of_the_real_clusters() {
-  local versions
-  versions="$(cluster_files "$real_clusters" | xargs yq -N '.kubernetesVersion')"
+  local cluster_file version versions=""
+  while IFS= read -r cluster_file; do
+    [ -n "$cluster_file" ] || continue
+    version="$(yq '.kubernetesVersion // ""' "$cluster_file")" || return 1
+    if [ -z "$version" ]; then
+      log_error "$cluster_file: has no kubernetesVersion for the generated clusters"
+      return 1
+    fi
+    versions+="$version"$'\n'
+  done < <(cluster_files "$real_clusters")
   if [ -z "$versions" ]; then
-    log_error "$real_clusters has no cluster to take the Kubernetes version of the generated clusters from"
+    log_error "$real_clusters has no cluster file to take the Kubernetes version of the generated clusters from"
     return 1
   fi
-  sort -V <<< "$versions" | tail -n 1
+  sort -V <<< "${versions%$'\n'}" | tail -n 1
 }
 
 check_that_the_cluster_values_name_catalog_components() {
@@ -286,6 +294,7 @@ hardening_digest_of_the_cluster() {
       + ((.metadata.labels // {}) | to_entries | map(select(.key | test("^pod-security\\.kubernetes\\.io/")) | .key + "=" + .value)
         | (select(length > 0) | join(" ")) // "no pod-security label")'
   for component_folder in "$rendered_cluster"/*/; do
+    compgen -G "$component_folder*.yaml" > /dev/null || continue
     namespace="$(yq '.namespace' "$root/components/$(basename "$component_folder")/component.yaml")" || return 1
     for expression in "$pod_settings" "$container_settings" "$autoscalers" "$disruption_budgets" "$pod_security_labels"; do
       NAMESPACE="$namespace" yq -N "$expression" "$component_folder"*.yaml || return 1
@@ -312,15 +321,15 @@ drop_the_stages_of_the_other_clusters() {
 
 generate_a_cluster_for_each_target_and_profile
 mise run manifests:render --source "$generated_root" --commit "$commit_in_the_expected_source_files" --out "$generated_rendered" \
-  --values-out "$generated_rendered_without_the_upstream_charts/values"
+  --values-out "$generated_compared_tree/values"
 mise run manifests:validate --source "$generated_root" --out "$generated_rendered"
-cp -R "$generated_rendered/clusters" "$generated_rendered_without_the_upstream_charts/clusters"
-drop_the_files_of_the_upstream_charts_and_crds "$generated_rendered_without_the_upstream_charts"/clusters/*/*/
-drop_the_stages_of_the_other_clusters "$generated_rendered_without_the_upstream_charts/values" "$generated_rendered_without_the_upstream_charts"/clusters/*
-mkdir -p "$generated_rendered_without_the_upstream_charts/hardening"
+cp -R "$generated_rendered/clusters" "$generated_compared_tree/clusters"
+drop_the_files_of_the_upstream_charts_and_crds "$generated_compared_tree"/clusters/*/*/
+drop_the_stages_of_the_other_clusters "$generated_compared_tree/values" "$generated_compared_tree"/clusters/*
+mkdir -p "$generated_compared_tree/hardening"
 for generated_cluster in "$generated_rendered"/clusters/*; do
   hardening_digest_of_the_cluster "$generated_root" "$generated_cluster" \
-    > "$generated_rendered_without_the_upstream_charts/hardening/$(basename "$generated_cluster").txt"
+    > "$generated_compared_tree/hardening/$(basename "$generated_cluster").txt"
 done
 
 notifications_fixtures="$notifications_tests/applications"
@@ -473,7 +482,7 @@ if [ "${usage_update:-false}" = "true" ]; then
   rm -rf "$expected" "$expected_notifications" "$generated_expected"
   cp -R "$rendered_without_the_upstream_charts" "$expected"
   cp -R "$rendered_notifications" "$expected_notifications"
-  cp -R "$generated_rendered_without_the_upstream_charts" "$generated_expected"
+  cp -R "$generated_compared_tree" "$generated_expected"
   log_info "$expected, $expected_notifications and $generated_expected replaced with the render of the fixtures"
   exit 0
 fi
@@ -484,7 +493,7 @@ if ! diff -r "$expected" "$rendered_without_the_upstream_charts"; then
 fi
 log_info "The render of the fixture matches $expected"
 
-if ! diff -r "$generated_expected" "$generated_rendered_without_the_upstream_charts"; then
+if ! diff -r "$generated_expected" "$generated_compared_tree"; then
   log_error "The render of the generated clusters differs from $generated_expected (<: expected, >: rendered). Run 'mise run manifests:test --update' if the change is intended."
   exit 1
 fi
