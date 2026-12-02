@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Open a gsuquet/gitops-platform pull request that sets the source file of a component of a cluster to an infra commit of origin/main, once the upstream stages of its promotion pipeline have deployed that commit for the soak time"
+#MISE description="Open a gsuquet/gitops-platform pull request that sets the source file of a component of a cluster to an infra commit of origin/main, once the upstream stages of its promotion pipeline have deployed that commit for the soak time, as told by statuses that the GitHub App each upstream names on infra origin/main created"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster: a stage of the component's promotion pipeline, with gitops/clusters/<cluster>/cluster.yaml at the promoted commit"
 #USAGE arg "<component>" help="Component enabled in that cluster.yaml"
@@ -109,12 +109,22 @@ statuses_during_the_stays_in() {
   done < "$1" | jq -s '.'
 }
 
+github_app_of_the_upstream() {
+  local upstream="$1" cluster_file="$work/$1.cluster.yaml" schema="$work/cluster.schema.json"
+  git show "origin/main:gitops/clusters/$upstream/cluster.yaml" > "$cluster_file" 2> /dev/null \
+    || refuse "upstream '$upstream' has no gitops/clusters/$upstream/cluster.yaml on infra origin/main"
+  git show "origin/main:$cluster_schema" > "$schema" 2> /dev/null \
+    || refuse "infra origin/main has no $cluster_schema"
+  github_app_of "$cluster_file" "$schema" || refuse "cannot tell the GitHub App of upstream '$upstream' on infra origin/main"
+}
+
 verdict_on_the_deployed_statuses() {
-  local upstream="$1" statuses="$2" platform_commits="$3" open_stay="$4"
+  local upstream="$1" statuses="$2" platform_commits="$3" open_stay="$4" github_app
+  github_app="$(github_app_of_the_upstream "$upstream")" || exit 1
   jq -r \
     --argjson open_stay "$open_stay" \
     --arg context "deployed/$upstream/$component" \
-    --arg creator "gsuquet-cluster-${upstream}[bot]" \
+    --arg creator "${github_app}[bot]" \
     --arg where "on the $platform_commits $gitops_platform commit(s) where clusters/$upstream/$component/source is $short_commit" \
     --argjson soak "$soak_seconds" '
     def duration: "\(. / 3600 | floor)h\(. % 3600 / 60 | floor)m\(. % 60)s";

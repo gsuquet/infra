@@ -1,4 +1,4 @@
-{{- $githubApp := .Values.githubApp | default dict }}
+{{- $githubApp := .Values.gitops.cluster.githubApp | default dict }}
 {{- $platformComponent := "app.spec.project == 'platform'" }}
 {{- $finishedAndReconciledSince := "app.status.operationState != nil and app.status.operationState.syncResult != nil and app.status.operationState.phase in ['Succeeded', 'Failed', 'Error'] and app.status.reconciledAt > app.status.operationState.finishedAt" }}
 {{- $syncRevisionIsACommit := "app.status.sync.revision matches '^[0-9a-f]{40}$'" }}
@@ -14,8 +14,8 @@ data:
   context: |
     cluster: {{ .Values.gitops.cluster.name }}
   service.github: |
-    appID: {{ required "githubApp.appID: the numeric App ID of gsuquet-cluster-<cluster>, not the client ID, set in the cluster file" $githubApp.appID | int64 }}
-    installationID: {{ required "githubApp.installationID: the numeric ID of its installation on gsuquet/gitops-platform, set in the cluster file" $githubApp.installationID | int64 }}
+    appID: {{ required "gitops.cluster.githubApp.appID: the numeric App ID, not the client ID, of the GitHub App of the cluster, set by manifests:render from github-apps/<app>.yaml" $githubApp.appID | int64 }}
+    installationID: {{ required "gitops.cluster.githubApp.installationID: the numeric ID of the installation of that App on gsuquet/gitops-platform, set by manifests:render from github-apps/<app>.yaml" $githubApp.installationID | int64 }}
     privateKey: $github-privateKey
   subscriptions: |
     - recipients:

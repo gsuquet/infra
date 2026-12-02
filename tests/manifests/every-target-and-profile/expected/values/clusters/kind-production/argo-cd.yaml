@@ -28,7 +28,4 @@ argo-cd:
       create: false
     secret:
       create: false
-githubApp:
-  appID: 1234567
-  installationID: 76543210
 

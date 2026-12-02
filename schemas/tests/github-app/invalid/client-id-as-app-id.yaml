@@ -1,0 +1,6 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: GitHubApp
+name: gsuquet-clusters
+appID: Iv23liZZlMpMMLnBxa0z
+installationID: 187245733

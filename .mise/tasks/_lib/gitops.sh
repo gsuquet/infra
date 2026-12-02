@@ -76,9 +76,38 @@ profile_of() {
   printf '%s\n' "$profile"
 }
 
+github_app_of() {
+  local schema="${2:-$cluster_schema}" app
+  app="$(yq '.githubApp // ""' "$1")" || return 1
+  if [ -z "$app" ]; then
+    app="$(yq -r '.properties.githubApp.default // ""' "$schema")" || {
+      log_error "$schema: cannot read the default GitHub App"
+      return 1
+    }
+  fi
+  if [ -z "$app" ]; then
+    log_error "$1: names no githubApp, and $schema has no default"
+    return 1
+  fi
+  printf '%s\n' "$app"
+}
+
+github_app_file() {
+  printf '%s/github-apps/%s.yaml\n' "$1" "$2"
+}
+
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort
+}
+
+cluster_and_github_app_of_each_cluster() {
+  local cluster_file github_app
+  while IFS= read -r cluster_file; do
+    [ -n "$cluster_file" ] || continue
+    github_app="$(github_app_of "$cluster_file")" || return 1
+    printf '%s %s\n' "$(yq '.name' "$cluster_file")" "$github_app"
+  done < <(cluster_files "$1")
 }
 
 for_each_gitops_root() {

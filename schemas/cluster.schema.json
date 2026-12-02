@@ -26,7 +26,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/cluster.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/clusters/<cluster>/cluster.yaml: the target and profile of the cluster, the catalog components it enables with their value overrides, and the tenants it hosts.",
+  "description": "gitops/clusters/<cluster>/cluster.yaml: the target and profile of the cluster, the GitHub App it posts its deployed statuses as, the catalog components it enables with their value overrides, and the tenants it hosts.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
@@ -48,6 +48,13 @@
       },
       "type": "array"
     },
+    "githubApp": {
+      "default": "gsuquet-clusters",
+      "description": "GitHub App (gitops/github-apps/<githubApp>.yaml) as which the cluster's Argo CD posts its deployed/<cluster>/<component> statuses. Omitted means the shared App gsuquet-clusters. A cluster needs its own App, conventionally gsuquet-cluster-<name>, when it is the upstream of a stage with merge: auto: schemas:check fails if another cluster names the same App, since any cluster holding that key could vouch for it.",
+      "maxLength": 34,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
     "kind": {
       "const": "Cluster"
     },
@@ -57,7 +64,7 @@
       "type": "string"
     },
     "name": {
-      "description": "Cluster name. Must be equal to the folder name, and to the Terraform root in clusters/<name>/. At most 18 characters, so that its GitHub App gsuquet-cluster-<name> fits GitHub's 34-character limit on App names.",
+      "description": "Cluster name. Must be equal to the folder name, and to the Terraform root in clusters/<name>/. At most 18 characters, so that the App a cluster gets when it needs its own, gsuquet-cluster-<name>, fits GitHub's 34-character limit on App names.",
       "maxLength": 18,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"

@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/talos-production/gateway-api
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-talos-production[bot]"
+              value: "gsuquet-clusters[bot]"

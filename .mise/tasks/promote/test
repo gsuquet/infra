@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run promote offline on the gitops/ of each case of tests/promote/, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by its own App, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
+#MISE description="Run promote offline on the gitops/ of each case of tests/promote/, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by the App its cluster file names on infra origin/main and by no other, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/promote/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -87,12 +87,14 @@ write_the_signing_configs() {
 create_the_infra_repository() {
   mkdir -p "$infra"
   cp -R "$fixture" "$infra/gitops"
+  mkdir -p "$infra/$(dirname "$cluster_schema")"
+  cp "$cluster_schema" "$infra/$cluster_schema"
   ln -s "$PWD/.mise" "$infra/.mise"
   git init --quiet --initial-branch main "$infra"
   printf '.mise\n' >> "$infra/.git/info/exclude"
   mkdir -p "$infra/gitops/clusters/stage-d"
   yq '.name = "stage-d"' "$fixture/clusters/stage-a/cluster.yaml" > "$infra/gitops/clusters/stage-d/cluster.yaml"
-  git_as_the_test "$infra" add gitops
+  git_as_the_test "$infra" add gitops "$cluster_schema"
   git_as_the_test "$infra" commit --quiet --message "an older commit with a cluster outside the pipeline"
   git_as_the_test "$infra" rm --quiet -r gitops/clusters/stage-d
   git_as_the_test "$infra" commit --quiet --message "the commit promoted to stage-a"
@@ -293,13 +295,15 @@ create_the_gitops_platform_repository
 verified_commit='{"sha": "0", "commit": {"message": "x", "verification": {"verified": true, "reason": "valid", "signature": "x"}}}'
 argo_cd=deployed/stage-a/argo-cd
 cert_manager=deployed/stage-a/cert-manager
-stage_a_app='gsuquet-cluster-stage-a[bot]'
+stage_a_app="$(github_app_of "$fixture/clusters/stage-a/cluster.yaml")[bot]"
+stage_b_app="$(github_app_of "$fixture/clusters/stage-b/cluster.yaml")[bot]"
+stage_c_app="$(github_app_of "$fixture/clusters/stage-c/cluster.yaml")[bot]"
 
 check_refuses "no status" "$(statuses_of_the_case none < /dev/null)" \
   "no $argo_cd success by $stage_a_app" stage-b argo-cd --to "$promoted_commit"
 
-check_refuses "a status by another cluster's App" \
-  "$(status "$platform_commit_later" "$argo_cd" success 'gsuquet-cluster-stage-b[bot]' 120 | statuses_of_the_case another-app)" \
+check_refuses "a status by the App of another cluster, the shared default App of stage-b" \
+  "$(status "$platform_commit_later" "$argo_cd" success "$stage_b_app" 120 | statuses_of_the_case another-app)" \
   "only 1 status(es) by other creators" stage-b argo-cd --to "$promoted_commit"
 
 check_refuses "a status younger than the soak" \
@@ -385,7 +389,7 @@ platform_of_the_case="$failed_then_promoted_again" check_promotes "a stay ended 
   "kept 2h20m" stage-b argo-cd --to "$promoted_commit"
 
 waiting=stage-a check_refuses "two upstreams, the first waiting" \
-  "$(status "$platform_commit_later" deployed/stage-c/trust-manager success 'gsuquet-cluster-stage-c[bot]' 120 | statuses_of_the_case first-upstream-waiting)" \
+  "$(status "$platform_commit_later" deployed/stage-c/trust-manager success "$stage_c_app" 120 | statuses_of_the_case first-upstream-waiting)" \
   "stage-c: deployed/stage-c/trust-manager success" stage-b trust-manager --to "$promoted_commit"
 
 waiting=stage-c check_refuses "two upstreams, the second waiting" \
@@ -398,7 +402,7 @@ waiting="stage-a stage-c" check_refuses "two upstreams, both waiting" "$(statuse
 check_promotes "two upstreams, both deployed" \
   "$({
     status "$platform_commit_later" deployed/stage-a/trust-manager success "$stage_a_app" 120
-    status "$platform_commit_later" deployed/stage-c/trust-manager success 'gsuquet-cluster-stage-c[bot]' 120
+    status "$platform_commit_later" deployed/stage-c/trust-manager success "$stage_c_app" 120
   } | statuses_of_the_case both-upstreams-deployed)" \
   "merge:     auto" stage-b trust-manager --to "$promoted_commit"
 
@@ -461,8 +465,21 @@ verification_failures=2 check_opens_the_pull_request "two failed verification ca
 
 check_refuses_unsigned "an unsigned promotion commit" "promote/stage-a/cert-manager/${newest_commit:0:7}" stage-a cert-manager
 
+yq -i 'del(.githubApp)' "$infra/gitops/clusters/stage-a/cluster.yaml"
+git_as_the_test "$infra" add gitops/clusters/stage-a/cluster.yaml
+git_as_the_test "$infra" commit --quiet --message "stage-a moves to the default App"
+git_as_the_test "$infra" push --quiet origin main
+
+check_promotes "a status by the default App, once stage-a names no App on infra main" \
+  "$(status "$platform_commit_later" "$argo_cd" success "$stage_b_app" 120 | statuses_of_the_case default-app-of-the-upstream)" \
+  "$argo_cd success by $stage_b_app" stage-b argo-cd --to "$promoted_commit"
+
+check_refuses "a status by the former App of stage-a, once stage-a names no App on infra main" \
+  "$(status "$platform_commit_later" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case former-app-of-the-upstream)" \
+  "only 1 status(es) by other creators" stage-b argo-cd --to "$promoted_commit"
+
 if [ "$failures" -gt 0 ]; then
   log_error "$failures promote case(s) failed"
   exit 1
 fi
-log_info "promote waits until each upstream kept the commit deployed, by its own App, for the soak in one stay, then opens a signed pull request and enables auto-merge only for merge: auto"
+log_info "promote waits until each upstream kept the commit deployed, by the App it names, for the soak in one stay, then opens a signed pull request and enables auto-merge only for merge: auto"

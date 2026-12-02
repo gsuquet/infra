@@ -1,5 +1,2 @@
 ---
-argo-cd:
-  githubApp:
-    appID: 1234567
-    installationID: 76543210
+{}

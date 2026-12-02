@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that schemas:check accepts the promotion pipelines of tests/promote/three-stages/gitops, the case of promote:test that it reads as a shared fixture, and rejects copies that name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
+#MISE description="Check that schemas:check accepts the promotion pipelines of tests/promote/three-stages/gitops, the case of promote:test that it reads as a shared fixture, whose upstreams of merge: auto stages have their own GitHub App, and a copy whose upstream shares the default App before manual merges only, and rejects copies that put such an upstream on the App of another cluster, name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -83,6 +83,18 @@ component_not_enabled="$(copy_of_the_fixture component-not-enabled)"
 yq -i 'del(.components[] | select(.name == "cert-manager"))' "$component_not_enabled/clusters/stage-b/cluster.yaml"
 check_fails "a component pipeline naming a cluster without the component" "$component_not_enabled" \
   "stage 'stage-b' does not enable the component 'cert-manager'"
+
+upstream_on_a_shared_app="$(copy_of_the_fixture upstream-on-a-shared-app)"
+yq -i 'del(.githubApp)' "$upstream_on_a_shared_app/clusters/stage-a/cluster.yaml"
+check_fails "a stage with merge: auto after an upstream on the App of other clusters" "$upstream_on_a_shared_app" \
+  "stage 'stage-b' merges automatically after 'stage-a', whose GitHub App 'gsuquet-clusters' is also the App of stage-b"
+
+upstream_on_a_shared_app_with_manual_merges="$(copy_of_the_fixture upstream-on-a-shared-app-with-manual-merges)"
+yq -i 'del(.githubApp)' "$upstream_on_a_shared_app_with_manual_merges/clusters/stage-a/cluster.yaml"
+for pipeline in "$upstream_on_a_shared_app_with_manual_merges"/promotion/*.yaml; do
+  yq -i 'del(.stages[].merge)' "$pipeline"
+done
+check_passes "an upstream on the App of other clusters, before manual merges only" "$upstream_on_a_shared_app_with_manual_merges"
 
 no_default="$(copy_of_the_fixture no-default)"
 rm "$no_default/promotion/default.yaml"

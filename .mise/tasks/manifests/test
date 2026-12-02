@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and profile of schemas/cluster.schema.json, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-profile/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-profile/tenants/, on the default GitHub App of tests/manifests/every-target-and-profile/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-profile/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -178,6 +178,7 @@ generated_compared_tree="$work/$generated_case/compared"
 generated_expected="$test_cases/$generated_case/expected"
 values_of_every_generated_cluster="$test_cases/$generated_case/cluster-values.yaml"
 tenants_of_every_generated_cluster="$test_cases/$generated_case/tenants"
+github_apps_of_every_generated_cluster="$test_cases/$generated_case/github-apps"
 
 components_of_the_catalog_for_target() {
   local component_file supports_the_target
@@ -244,6 +245,7 @@ generate_a_cluster_for_each_target_and_profile() {
   mkdir -p "$generated_root/promotion"
   cp -R "$catalog" "$generated_root/components"
   cp -R "$tenants_of_every_generated_cluster" "$generated_root/tenants"
+  cp -R "$github_apps_of_every_generated_cluster" "$generated_root/github-apps"
   yq -n '.apiVersion = "infra.gsuquet.com/v1alpha1" | .kind = "PromotionPipeline" | .stages = []' > "$generated_root/promotion/default.yaml"
   for target in $(yq -r '.properties.target.enum[]' "$cluster_schema"); do
     for profile in $(yq -r '.properties.profile.enum[]' "$cluster_schema"); do
@@ -253,6 +255,7 @@ generate_a_cluster_for_each_target_and_profile() {
   jsonschema validate "$cluster_schema" "$generated_root/clusters"
   jsonschema validate schemas/promotion.schema.json "$generated_root/promotion"
   jsonschema validate schemas/tenant.schema.json "$generated_root/tenants"
+  jsonschema validate schemas/github-app.schema.json "$generated_root/github-apps"
   log_info "Generated one cluster for each target and profile of $cluster_schema, enabling every component of $catalog that lists its target: $(cluster_files "$generated_root" | xargs -n 1 dirname | xargs -n 1 basename | tr '\n' ' ')"
 }
 
@@ -347,15 +350,15 @@ printf 'apiVersion: v2\nname: argo-cd\nversion: 0.0.0\n' > "$notifications_chart
 cp "$argocd_sources/values.yaml" "$argocd_sources/values.schema.json" "$notifications_chart/"
 cp "$argocd_sources/templates/argocd-notifications-cm.yaml" "$notifications_chart/templates/"
 
-render_the_notifications_cm_with_values() {
+render_the_notifications_cm_with_github_app() {
   local values="$work/notifications-values.yaml"
-  printf 'gitops:\n  cluster:\n    name: %s\n%s\n' "$cluster" "$1" > "$values"
+  CLUSTER="$cluster" GITHUB_APP="$1" yq -n '.gitops.cluster.name = strenv(CLUSTER) | .gitops.cluster.githubApp = (strenv(GITHUB_APP) | from_yaml)' > "$values"
   helm template argo-cd "$notifications_chart" --namespace argocd --values "$values"
 }
 
 notifications_cm_rejects_with() {
-  local reason="$1" expected_error="$2" values="$3" error
-  if render_the_notifications_cm_with_values "$values" > /dev/null 2> "$work/notifications-cm.log"; then
+  local reason="$1" expected_error="$2" github_app="$3" error
+  if render_the_notifications_cm_with_github_app "$github_app" > /dev/null 2> "$work/notifications-cm.log"; then
     log_error "argocd-notifications-cm rendered with $reason"
     exit 1
   fi
@@ -368,19 +371,19 @@ notifications_cm_rejects_with() {
   log_info "argocd-notifications-cm rejects $reason: $error"
 }
 
-notifications_cm_rejects_with "a client ID as appID" "'/githubApp/appID': got string, want integer" \
-  "$(printf 'githubApp:\n  appID: %s\n  installationID: %s' "$client_id" "$fixture_installation_id")"
-notifications_cm_rejects_with "appID 0" "'/githubApp/appID': minimum: got 0, want 1" \
-  "$(printf 'githubApp:\n  appID: 0\n  installationID: %s' "$fixture_installation_id")"
-notifications_cm_rejects_with "no appID" "githubApp.appID: the numeric App ID" \
-  "$(printf 'githubApp:\n  installationID: %s' "$fixture_installation_id")"
-notifications_cm_rejects_with "no installationID" "githubApp.installationID: the numeric ID" \
-  "$(printf 'githubApp:\n  appID: %s' "$fixture_app_id")"
-notifications_cm_rejects_with "githubApp: null" "githubApp.appID: the numeric App ID" "githubApp: null"
+notifications_cm_rejects_with "a client ID as appID" "'/gitops/cluster/githubApp/appID': got string, want integer" \
+  "$(printf '{appID: %s, installationID: %s}' "$client_id" "$fixture_installation_id")"
+notifications_cm_rejects_with "appID 0" "'/gitops/cluster/githubApp/appID': minimum: got 0, want 1" \
+  "$(printf '{appID: 0, installationID: %s}' "$fixture_installation_id")"
+notifications_cm_rejects_with "no appID" "gitops.cluster.githubApp.appID: the numeric App ID" \
+  "$(printf '{installationID: %s}' "$fixture_installation_id")"
+notifications_cm_rejects_with "no installationID" "gitops.cluster.githubApp.installationID: the numeric ID" \
+  "$(printf '{appID: %s}' "$fixture_app_id")"
+notifications_cm_rejects_with "no githubApp" "gitops.cluster.githubApp.appID: the numeric App ID" "null"
 
 notifications_cm="$rendered_notifications/argocd-notifications-cm.yaml"
-render_the_notifications_cm_with_values \
-  "$(printf 'githubApp:\n  appID: %s\n  installationID: %s' "$fixture_app_id" "$fixture_installation_id")" \
+render_the_notifications_cm_with_github_app \
+  "$(printf '{name: gsuquet-clusters, appID: %s, installationID: %s}' "$fixture_app_id" "$fixture_installation_id")" \
   > "$notifications_cm"
 
 offline_kubeconfig="$work/offline-kubeconfig"

@@ -30,8 +30,11 @@ nothing.
 The root Application posts nothing: `argo-cd-apps` labels it `infra.gsuquet.com/root-application: "true"`, and the
 default subscription selects `infra.gsuquet.com/root-application!=true`.
 
-Each cluster signs in as its own GitHub App `gsuquet-cluster-<cluster>`, so a status names the cluster that posted
-it, and a reader counts only the statuses created by `gsuquet-cluster-<cluster>[bot]`.
+Argo CD signs in as the GitHub App that `githubApp` of the cluster file names, `gsuquet-clusters` by default,
+shared by every cluster that names none. Its App ID and installation ID live once in `gitops/github-apps/<app>.yaml`;
+`manifests:render` sets them as `gitops.cluster.githubApp`, and `cluster:bootstrap` reads its key from
+`~/.config/infra/github-apps/<app>.pem`. A reader, `promote` or Kargo, counts a `deployed/<cluster>/<component>`
+status only when `<app>[bot]` of the App that cluster names created it.
 
 ## Why it works this way
 
@@ -46,6 +49,12 @@ so the gate sees the failure on the commit it is scoring instead of on an older 
 **Some commits get no status.** A commit that leaves a Synced component unchanged gets a status only when it is
 `main` HEAD at a reconcile. Commits that land between two reconciles get none; the gate scores stays, not single
 commits, so it does not need them.
+
+**One shared App by default.** The context names the cluster, and one App installed only on gitops-platform is one
+key to create, rotate and keep, whatever the number of clusters. The cost: every cluster holding that key can post the
+statuses of any other. That is harmless while a person merges each promotion, so a cluster needs its own App only
+when it is the upstream of a stage with `merge: auto`, where its statuses alone merge a promotion. `schemas:check`
+refuses such a stage while another cluster names the upstream's App, and refuses two App files with the same App ID.
 
 **The root is excluded** because it mirrors its children's health on a long-lived revision: its statuses would
 prove nothing about a component.
@@ -70,4 +79,4 @@ exclusion is checked on the render instead.
 ## Related
 
 * [About promotion](about-promotion.md): how the gate scores these statuses.
-* [About GitOps delivery](about-gitops-delivery.md): where the GitHub App key comes from.
+* [About GitOps delivery](about-gitops-delivery.md): where the GitHub App IDs and key come from.

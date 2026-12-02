@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant and promotion pipeline file, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or a profile other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -41,7 +41,7 @@ check_the_schemas() {
 run_the_schema_tests() {
   local schema output
   log_info "Running the schema tests"
-  for schema in cluster component promotion tenant; do
+  for schema in cluster component github-app promotion tenant; do
     if [ -d "schemas/tests/$schema/valid" ]; then
       validate "$schema" "schemas/tests/$schema/valid" || true
     fi
@@ -128,6 +128,22 @@ check_tenants() {
   done
 }
 
+check_github_apps() {
+  local root="$1" file name duplicate
+  for file in "$root"/github-apps/*.yaml; do
+    [ -f "$file" ] || continue
+    validate github-app "$file" || continue
+    name="$(yq '.name' "$file")"
+    [ "$name" = "$(basename "$file" .yaml)" ] || fail "$file: name '$name' must be the file name '$(basename "$file" .yaml)'"
+  done
+  while IFS= read -r duplicate; do
+    [ -n "$duplicate" ] || continue
+    fail "$root/github-apps: the GitHub Apps $duplicate share an appID, so each could post the statuses of the others"
+  done < <(for file in "$root"/github-apps/*.yaml; do
+    [ -f "$file" ] && yq -o=json -I=0 '{"name": .name, "appID": .appID}' "$file"
+  done | jq -rs 'map(select(.appID != null)) | group_by(.appID)[] | select(length > 1) | map(.name) | join(", ")')
+}
+
 check_baseline_components_are_enabled() {
   local catalog="$1" file="$2" target="$3" component
   for component in "$catalog"/*/component.yaml; do
@@ -139,7 +155,7 @@ check_baseline_components_are_enabled() {
 }
 
 check_cluster() {
-  local root="$1" file="$2" catalog="$1/components" dir name target component tenant
+  local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app
   dir="$(dirname "$file")"
   validate cluster "$file" || return 0
   name="$(yq '.name' "$file")"
@@ -163,6 +179,13 @@ check_cluster() {
   done < <(yq '.components[].name' "$file")
 
   check_baseline_components_are_enabled "$catalog" "$file" "$target"
+
+  github_app="$(github_app_of "$file")" || {
+    fail "$file: cannot tell its GitHub App"
+    return 0
+  }
+  [ -f "$(github_app_file "$root" "$github_app")" ] \
+    || fail "$file: GitHub App '$github_app' has no $(github_app_file "$root" "$github_app")"
 
   while IFS= read -r tenant; do
     [ -n "$tenant" ] || continue
@@ -244,6 +267,20 @@ check_the_stages_of_the_enabled_components() {
   done < <(yq '.components[].name' "$file")
 }
 
+check_that_auto_merges_trust_an_app_of_their_upstream_alone() {
+  local root="$1" file="$2" github_apps stage upstream github_app others
+  github_apps="$(cluster_and_github_app_of_each_cluster "$root" 2> /dev/null)" || return 0
+  # shellcheck disable=SC2016
+  while read -r stage upstream; do
+    [ -n "$upstream" ] || continue
+    github_app="$(UPSTREAM="$upstream" awk '$1 == ENVIRON["UPSTREAM"] { print $2 }' <<< "$github_apps")"
+    [ -n "$github_app" ] || continue
+    others="$(UPSTREAM="$upstream" APP="$github_app" awk '$1 != ENVIRON["UPSTREAM"] && $2 == ENVIRON["APP"] { print $1 }' <<< "$github_apps")"
+    [ -z "$others" ] \
+      || fail "$file: stage '$stage' merges automatically after '$upstream', whose GitHub App '$github_app' is also the App of ${others//$'\n'/, }: give '$upstream' its own App, or set merge: manual"
+  done < <(yq '.stages[] | select(.merge == "auto") | .cluster as $stage | (.after // [])[] | $stage + " " + .' "$file")
+}
+
 check_pipelines() {
   local root="$1" file
   [ -f "$root/promotion/default.yaml" ] \
@@ -251,6 +288,7 @@ check_pipelines() {
   for file in "$root"/promotion/*.yaml; do
     [ -f "$file" ] || continue
     check_pipeline "$root" "$file"
+    check_that_auto_merges_trust_an_app_of_their_upstream_alone "$root" "$file"
   done
   while IFS= read -r file; do
     check_the_stages_of_the_enabled_components "$root" "$file"
@@ -309,6 +347,7 @@ check_gitops_root() {
   log_info "Checking $root"
   check_catalog "$root/components"
   check_tenants "$root"
+  check_github_apps "$root"
   while IFS= read -r file; do
     check_cluster "$root" "$file"
   done < <(cluster_files "$root")

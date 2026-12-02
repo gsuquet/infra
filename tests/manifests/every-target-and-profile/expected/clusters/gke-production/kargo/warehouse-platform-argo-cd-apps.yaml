@@ -19,6 +19,7 @@ spec:
           - "glob:gitops/components/*/component.yaml"
           - "gitops/tenants"
           - "gitops/promotion"
+          - "gitops/github-apps"
           - ".mise/tasks/manifests/render"
           - ".mise/tasks/_lib/gitops.sh"
           - "schemas/cluster.schema.json"

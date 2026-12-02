@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/kind-production/cert-manager
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-kind-production[bot]"
+              value: "gsuquet-clusters[bot]"

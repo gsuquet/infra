@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/gke-local/kargo
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-gke-local[bot]"
+              value: "gsuquet-clusters[bot]"

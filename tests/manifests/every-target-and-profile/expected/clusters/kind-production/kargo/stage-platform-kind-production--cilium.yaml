@@ -30,4 +30,4 @@ spec:
             - name: deployedStatusContext
               value: deployed/kind-production/cilium
             - name: deployedStatusCreator
-              value: "gsuquet-cluster-kind-production[bot]"
+              value: "gsuquet-clusters[bot]"

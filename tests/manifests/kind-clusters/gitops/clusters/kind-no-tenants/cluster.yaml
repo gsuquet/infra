@@ -4,6 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: kind-no-tenants
 target: kind
+githubApp: gsuquet-cluster-kind-no-tenants
 kubernetesVersion: 1.35.0
 components:
   - name: hello

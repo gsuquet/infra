@@ -4,6 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
 name: stage-c
 target: kind
+githubApp: gsuquet-cluster-stage-c
 kubernetesVersion: 1.37.0
 components:
   - name: trust-manager
