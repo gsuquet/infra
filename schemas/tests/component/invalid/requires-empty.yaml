@@ -1,0 +1,10 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: kargo
+description: Kargo, with an empty list of required components.
+namespace: kargo
+baseline: false
+requires: []
+targets:
+  - kind
