@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first (each CRD waited for until Established, polling until the API server has written its status.conditions, all within TIMEOUT, a duration such as 5m or 1m30s), except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first (each CRD waited for, within one TIMEOUT, until the API server has written its status.conditions, then until Established), except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
@@ -26,21 +26,6 @@ github_app_annotation=infra.gsuquet.com/github-app
 github_app_keys="$HOME/.config/infra/github-apps"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG ROOT_APPLICATION
-
-seconds_of_the_duration() {
-  local duration="$1" seconds=0
-  [[ "$duration" =~ ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$ ]] && [ -n "$duration" ] || return 1
-  [ -z "${BASH_REMATCH[1]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[1]%h} * 3600))
-  [ -z "${BASH_REMATCH[2]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[2]%m} * 60))
-  [ -z "${BASH_REMATCH[3]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[3]%s}))
-  printf '%s\n' "$seconds"
-}
-
-timeout_seconds="$(seconds_of_the_duration "$TIMEOUT")" || {
-  log_error "TIMEOUT takes a duration in hours, minutes and seconds such as 5m or 1m30s, not '$TIMEOUT'"
-  exit 1
-}
-crd_conditions_poll_seconds=1
 
 if [ -n "$only" ]; then
   case " $crds_then_cni_then_argocd_then_root_application " in
@@ -120,17 +105,7 @@ namespaces_priority_classes_and_crds='.kind == "Namespace" or .kind == "Priority
 left_to_argocd_until_their_crd_exists='(.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | test("(^|,) *SkipDryRunOnMissingResource=true *(,|$)"))'
 
 wait_until_established() {
-  local crd="$1" deadline=$((SECONDS + timeout_seconds)) left
-  until [ -n "$("$kubectl_command" get "crd/$crd" --output=jsonpath='{.status.conditions}')" ]; do
-    [ "$SECONDS" -lt "$deadline" ] || {
-      log_error "crd/$crd: the API server wrote no status.conditions within $TIMEOUT"
-      exit 1
-    }
-    sleep "$crd_conditions_poll_seconds"
-  done
-  left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=0
-  "$kubectl_command" wait --for=condition=Established --timeout="${left}s" "crd/$crd"
+  "$kubectl_command" wait --for='jsonpath={.status.conditions[*].type}' --for=condition=Established --timeout="$TIMEOUT" "crd/$1"
 }
 
 apply_and_roll_out() {
