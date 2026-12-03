@@ -162,6 +162,7 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 | The kubeconfig lists deleted kind clusters | `mise run cluster:kubeconfig --prune` removes and prints the `kind-*` entries that `kind get clusters` no longer lists; the previous file stays in `<file>.bak`. |
 | `cilium/gateway-answers-on-a-pool-address` reports an address outside the kind Docker network | The pools of the kind clusters assume that Docker gave the `kind` network 172.18.0.0/16. With no kind cluster running, recreate it: `docker network rm kind && docker network create --subnet 172.18.0.0/16 kind`. If Docker reports that the pool overlaps, remove or move the network that holds 172.18.0.0/16 (`docker network ls`, `docker network inspect`). Don't change the pool in the cluster file: every machine shares it. [#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network. |
 | A Renovate chart or Gateway API bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API), then `manifests:test --update`: Renovate runs no post-upgrade command. |
+| Logging in to Argo CD as `admin` fails with `Account admin is disabled` | The `admin` account is off unless the cluster file sets `configs.cm.admin.enabled: true` under its `argo-cd` values, as `loc-kind-01` does; to turn it on, change the cluster file, merge, and promote `argo-cd` to that cluster. Without it, use `argocd --core` or `argocd admin dashboard` (the UI) with the cluster's kubeconfig; both act with your Kubernetes permissions. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `~/.config/infra/github-apps/<app>.pem` of the cluster's App existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |
 | `schemas:check` or `manifests:render` refuses a stage with `merge: auto` after an upstream whose App another cluster names | Give the upstream its own App (Configure step 2), or set `merge: manual`: any cluster holding a shared key could post the upstream's statuses. |
@@ -191,9 +192,9 @@ tests/<name>/<case>/                     input and expected output of a case tha
 gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
 gitops/components/<c>/tests/cluster/<check>/check
                                          executable that cluster:check runs on a cluster that enables <c>, from
-                                         the repository root, stdin /dev/null, with CLUSTER, AVAILABILITY, TARGET,
-                                         COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS
-                                         (what is left of --timeout) set; non-zero fails
+                                         the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
+                                         AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
+                                         CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
 <terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
 ```
 

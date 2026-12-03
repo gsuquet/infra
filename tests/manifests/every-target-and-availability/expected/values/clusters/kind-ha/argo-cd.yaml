@@ -1,8 +1,16 @@
 argo-cd:
   applicationSet:
+    priorityClassName: platform-critical
     replicas: 0
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
   configs:
     cm:
+      admin.enabled: false
       application.resourceTrackingMethod: annotation
       resource.customizations.health.argoproj.io_Application: |
         hs = {}
@@ -17,15 +25,85 @@ argo-cd:
         return hs
     params:
       controller.diff.server.side: "true"
+    rbac:
+      policy.default: role:readonly
     secret:
       annotations:
         argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  controller:
+    priorityClassName: platform-critical
+    replicas: 1
+    resources:
+      limits:
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
   dex:
     enabled: false
   fullnameOverride: argocd
+  global:
+    topologySpreadConstraints:
+    - maxSkew: 1
+      nodeTaintsPolicy: Honor
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
   notifications:
     cm:
       create: false
+    priorityClassName: platform-critical
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 10m
+        memory: 32Mi
     secret:
       create: false
+  redis:
+    priorityClassName: platform-critical
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 32Mi
+  redisSecretInit:
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 10m
+        memory: 32Mi
+  repoServer:
+    copyutil:
+      resources:
+        limits:
+          memory: 64Mi
+        requests:
+          cpu: 10m
+          memory: 16Mi
+    pdb:
+      enabled: true
+      minAvailable: 1
+    priorityClassName: platform-critical
+    replicas: 2
+    resources:
+      limits:
+        memory: 512Mi
+      requests:
+        cpu: 20m
+        memory: 64Mi
+  server:
+    pdb:
+      enabled: true
+      minAvailable: 1
+    priorityClassName: platform-critical
+    replicas: 2
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 20m
+        memory: 64Mi
 

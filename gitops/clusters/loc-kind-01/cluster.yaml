@@ -19,6 +19,11 @@ components:
         blocks:
           - cidr: 172.18.255.200/29
   - name: argo-cd
+    values:
+      argo-cd:
+        configs:
+          cm:
+            admin.enabled: true
   - name: argo-cd-apps
   - name: cert-manager
   - name: tenants

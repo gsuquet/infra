@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+sources="$COMPONENT_DIR/sources"
+initial_admin_secret=argocd-initial-admin-secret
+disabled_message='Account admin is disabled'
+poll_seconds=1
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+work="$(mktemp -d)"
+port_forward=""
+
+clean_up() {
+  if [ -n "$port_forward" ]; then
+    kill "$port_forward" 2>/dev/null || true
+    wait "$port_forward" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap clean_up EXIT
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+admin_enabled_by_the_merged_values() {
+  local layer layers=("$sources/values.yaml")
+  for layer in "$sources/values-$TARGET.yaml" "$sources/values-$AVAILABILITY.yaml"; do
+    [ ! -f "$layer" ] || layers+=("$layer")
+  done
+  COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$CLUSTER_FILE" >"$work/cluster-values.yaml" || return 1
+  layers+=("$work/cluster-values.yaml")
+  # shellcheck disable=SC2016
+  yq eval-all '. as $i ireduce ({}; . * $i) | ."argo-cd".configs.cm."admin.enabled" | select(. == null) |= true' "${layers[@]}" || return 1
+}
+
+forwarded_port() {
+  local port
+  until port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$work/port-forward.log")" && [ -n "$port" ]; do
+    kill -0 "$port_forward" 2>/dev/null || fail "kubectl port-forward to argocd-server exited: $(cat "$work/port-forward.log")"
+    [ "$SECONDS" -lt "$deadline" ] || fail "kubectl port-forward to argocd-server forwarded no port: $(cat "$work/port-forward.log")"
+    sleep "$poll_seconds"
+  done
+  printf '%s\n' "$port"
+}
+
+log_in_as_admin() {
+  printf '%s' "$2" | jq -Rs '{username: "admin", password: .}' |
+    curl --silent --insecure --max-time "$(remaining_seconds)" \
+      --header 'Content-Type: application/json' --data @- "https://127.0.0.1:$1/api/v1/session"
+}
+
+error_of() {
+  jq -r '.error // .message // "an answer without error or message"' <<<"$1" 2>/dev/null || echo 'a non-JSON answer'
+}
+
+enabled="$(admin_enabled_by_the_merged_values)" || fail "cannot merge the argo-cd values of $CLUSTER"
+case "$enabled" in
+true | false) ;;
+*) fail "admin.enabled of the merged argo-cd values of $CLUSTER is '$enabled', neither true nor false" ;;
+esac
+
+password="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
+[ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
+
+kubectl port-forward --namespace "$NAMESPACE" service/argocd-server :443 >"$work/port-forward.log" 2>&1 &
+port_forward=$!
+port="$(forwarded_port)"
+answer="$(log_in_as_admin "$port" "$password")" || fail "argocd-server did not answer the admin login through port-forward"
+
+if [ "$enabled" = true ]; then
+  jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 ||
+    fail "the merged values of $CLUSTER enable the admin account, but its login with the password of $initial_admin_secret returned no token: $(error_of "$answer")"
+  printf 'admin logged in through port-forward with the password of %s, as the merged values of %s enable\n' "$initial_admin_secret" "$CLUSTER"
+else
+  [ "$(jq -r '.message // ""' <<<"$answer" 2>/dev/null)" = "$disabled_message" ] ||
+    fail "the merged values of $CLUSTER disable the admin account, but its login with the password of $initial_admin_secret returned: $(error_of "$answer")"
+  printf 'argocd-server refused admin with the password of %s: %s\n' "$initial_admin_secret" "$disabled_message"
+fi

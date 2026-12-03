@@ -1,0 +1,12 @@
+---
+argo-cd:
+  global:
+    topologySpreadConstraints: []
+  server:
+    replicas: 1
+    pdb:
+      enabled: false
+  repoServer:
+    replicas: 1
+    pdb:
+      enabled: false
