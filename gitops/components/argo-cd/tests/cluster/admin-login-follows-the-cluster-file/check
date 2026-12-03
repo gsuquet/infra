@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cluster_file="$COMPONENT_DIR/../../clusters/$CLUSTER/cluster.yaml"
-defaults="$COMPONENT_DIR/sources/values.yaml"
+sources="$COMPONENT_DIR/sources"
 initial_admin_secret=argocd-initial-admin-secret
 disabled_message='Account admin is disabled'
 poll_seconds=1
@@ -24,13 +23,21 @@ fail() {
   exit 1
 }
 
-admin_enabled() {
-  local enabled
-  enabled="$(COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values."argo-cd".configs.cm."admin.enabled"' "$cluster_file")"
-  if [ -z "$enabled" ] || [ "$enabled" = null ]; then
-    enabled="$(yq '."argo-cd".configs.cm."admin.enabled"' "$defaults")"
-  fi
-  printf '%s\n' "$enabled"
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+admin_enabled_by_the_merged_values() {
+  local layer layers=("$sources/values.yaml")
+  for layer in "$sources/values-$TARGET.yaml" "$sources/values-$AVAILABILITY.yaml"; do
+    [ ! -f "$layer" ] || layers+=("$layer")
+  done
+  COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$CLUSTER_FILE" >"$work/cluster-values.yaml"
+  layers+=("$work/cluster-values.yaml")
+  # shellcheck disable=SC2016
+  yq eval-all '. as $i ireduce ({}; . * $i) | ."argo-cd".configs.cm."admin.enabled"' "${layers[@]}"
 }
 
 forwarded_port() {
@@ -44,18 +51,22 @@ forwarded_port() {
 }
 
 log_in_as_admin() {
-  jq -n --arg password "$2" '{username: "admin", password: $password}' |
-    curl --silent --insecure --max-time "$((deadline - SECONDS > 0 ? deadline - SECONDS : 1))" \
+  printf '%s' "$2" | jq -Rs '{username: "admin", password: .}' |
+    curl --silent --insecure --max-time "$(remaining_seconds)" \
       --header 'Content-Type: application/json' --data @- "https://127.0.0.1:$1/api/v1/session"
 }
 
-enabled="$(admin_enabled)"
+error_of() {
+  jq -r '.error // .message // "an answer without error or message"' <<<"$1" 2>/dev/null || echo 'a non-JSON answer'
+}
+
+enabled="$(admin_enabled_by_the_merged_values)"
 case "$enabled" in
 true | false) ;;
-*) fail "admin.enabled of the argo-cd values of $cluster_file or $defaults is '$enabled', neither true nor false" ;;
+*) fail "admin.enabled of the merged argo-cd values of $CLUSTER is '$enabled', neither true nor false" ;;
 esac
 
-password="$(kubectl get secret --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
+password="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
 [ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
 
 kubectl port-forward --namespace "$NAMESPACE" service/argocd-server :443 >"$work/port-forward.log" 2>&1 &
@@ -65,10 +76,10 @@ answer="$(log_in_as_admin "$port" "$password")" || fail "argocd-server did not a
 
 if [ "$enabled" = true ]; then
   jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 ||
-    fail "$cluster_file enables the admin account, but its login with the password of $initial_admin_secret returned no token: $answer"
-  printf 'admin logged in through port-forward with the password of %s, as %s enables\n' "$initial_admin_secret" "$cluster_file"
+    fail "the merged values of $CLUSTER enable the admin account, but its login with the password of $initial_admin_secret returned no token: $(error_of "$answer")"
+  printf 'admin logged in through port-forward with the password of %s, as the merged values of %s enable\n' "$initial_admin_secret" "$CLUSTER"
 else
   [ "$(jq -r '.message // ""' <<<"$answer" 2>/dev/null)" = "$disabled_message" ] ||
-    fail "$cluster_file leaves the admin account disabled, but its login with the password of $initial_admin_secret returned: $answer"
+    fail "the merged values of $CLUSTER disable the admin account, but its login with the password of $initial_admin_secret returned: $(error_of "$answer")"
   printf 'argocd-server refused admin with the password of %s: %s\n' "$initial_admin_secret" "$disabled_message"
 fi

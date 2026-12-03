@@ -20,8 +20,8 @@ singleReplicaWorkloads:
   - kind: Deployment
     name: argocd-notifications-controller
     reason: >-
-      Every replica would send each notification, so each deployed status
-      would be posted twice.
+      The chart fixes its replicas at 1, and every replica would send each
+      notification, so each deployed status would be posted twice.
 targets:
   - kind
   - talos

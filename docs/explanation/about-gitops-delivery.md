@@ -43,21 +43,28 @@ above the addresses Docker gives the nodes: the pools of the kind clusters assum
 block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
 and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`.
 
-**Argo CD.** Argo CD stays private: reach it with `kubectl port-forward` or `argocd --core`, never through a Gateway
-route. Its defaults disable the `admin` account and set `policy.default: role:readonly`, and no account holds
-`role:admin`, so the UI and API grant read access only; a cluster that needs the `admin` account, such as
-`loc-kind-01`, sets `configs.cm.admin.enabled: true` under the `argo-cd` values of its cluster file. On a highly
-available cluster, the application controller, the repo-server and the server run 2 replicas, each with a
-PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so
-a tainted control plane is not counted as an empty node. The 2 controllers share the clusters by shard: with one
-cluster, one controller reconciles every Application, and a drain or a crash pauses reconciliation until its pod is
-back, while the other server keeps serving. Redis runs one replica everywhere: it is a cache, and its highly available
-mode needs 3 nodes with one replica on each. The notifications controller runs one replica too, since each replica
-would post every deployed status. `argocd` enforces Pod Security `restricted`. Every Argo CD pod has CPU and memory
-requests, a memory limit and no CPU limit, and the `platform-critical` PriorityClass, which `argo-cd` renders on every
-cluster for the platform controllers, Argo CD, cert-manager and Kargo. The `argocd-redis-secret-init` Job is the
-exception: Argo CD runs it as a PreSync hook, before the sync that would create the PriorityClass on a cluster that
-lacks it.
+**Argo CD.** Argo CD stays private, never behind a Gateway route. Its defaults disable the `admin` account and set
+`policy.default: role:readonly`: with no SSO and no local account, no one logs in to the UI or the API, and
+`role:readonly` caps any account added later. Operators use `argocd --core` or `argocd admin dashboard`, which skip
+Argo CD's RBAC and act with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as
+`loc-kind-01`, sets `configs.cm.admin.enabled: true` under the `argo-cd` values of its cluster file; that account then
+holds `role:admin` through Argo CD's built-in policy, reached with `kubectl port-forward`. On a highly available
+cluster, the application controller, the repo-server and the server run 2 replicas, each with a PodDisruptionBudget of
+`minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a tainted control
+plane is not counted as an empty node. The 2 controllers share the clusters by shard: with one cluster, one controller
+reconciles every Application, and a drain or a crash pauses reconciliation until its pod is back, while the other
+server keeps serving. A drain leaves both replicas of each pair on the remaining worker: once the node is back,
+`kubectl -n argocd rollout restart deployment/argocd-server deployment/argocd-repo-server` spreads them again. Redis
+runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica on each. The
+notifications controller runs one replica too, since each replica would post every deployed status. `argocd` enforces
+Pod Security `restricted`. Every Argo CD pod has CPU and memory requests, a memory limit and no CPU limit, and the
+`platform-critical` PriorityClass, which `argo-cd` renders on every cluster for the platform controllers, Argo CD,
+cert-manager and Kargo. The class lives in `argo-cd` because it is the only baseline component on every target that
+`cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps
+it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job is the exception: Argo CD runs it as a
+PreSync hook, before the sync that would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a
+cluster before any component that uses `platform-critical`: otherwise that component's new pods are refused admission
+and its Application stays Progressing until `argo-cd` arrives.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
@@ -113,13 +120,13 @@ tenant Applications and the root Application take the wave after the highest com
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
 gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium, and
 Argo CD once CoreDNS is ready, each with its Namespaces, PriorityClasses and CRDs first, then the AppProjects and the
-root Application. It leaves to Argo CD the resources
-annotated `SkipDryRunOnMissingResource=true`, whose CRD a controller of the same render installs once it runs, such as
-the Cilium LB IPAM pool and L2 announcement policy; `manifests:validate` skips them too, since no render holds their
-CRD. It also creates `argocd-notifications-secret` from `~/.config/infra/github-apps/<app>.pem`, outside Argo CD, where
-`<app>` is the `infra.gsuquet.com/github-app` annotation of the `argocd-notifications-cm` it applies, so the key always
-matches the IDs that ConfigMap holds. Argo CD adopts the rest from gitops-platform and installs every other component.
-For a kind cluster, `cluster:up` passes `--allow-unmerged`, which renders this checkout instead of reading `main`.
+root Application. It leaves to Argo CD the resources annotated `SkipDryRunOnMissingResource=true`, whose CRD a
+controller of the same render installs once it runs, such as the Cilium LB IPAM pool and L2 announcement policy;
+`manifests:validate` skips them too, since no render holds their CRD. It also creates `argocd-notifications-secret`
+from `~/.config/infra/github-apps/<app>.pem`, outside Argo CD, where `<app>` is the `infra.gsuquet.com/github-app`
+annotation of the `argocd-notifications-cm` it applies, so the key always matches the IDs that ConfigMap holds. Argo
+CD adopts the rest from gitops-platform and installs every other component. For a kind cluster, `cluster:up` passes
+`--allow-unmerged`, which renders this checkout instead of reading `main`.
 
 ## Why it works this way
 
