@@ -3,6 +3,8 @@ set -euo pipefail
 
 sources="$COMPONENT_DIR/sources"
 initial_admin_secret=argocd-initial-admin-secret
+argocd_secret=argocd-secret
+argocd_cm=argocd-cm
 disabled_message='Account admin is disabled'
 poll_seconds=1
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
@@ -60,11 +62,44 @@ error_of() {
   jq -r '.error // .message // "an answer without error or message"' <<<"$1" 2>/dev/null || echo 'a non-JSON answer'
 }
 
+parsed_bool() {
+  jq -r --arg key "$2" '.data // {} | if has($key) then .[$key] as $value | ($value | if IN("0", "f", "F", "false", "FALSE", "False") then "false" elif IN("1", "t", "T", "true", "TRUE", "True") then "true" else "invalid" end) + " " + ($value | @json) else "unset" end' <<<"$1"
+}
+
 enabled="$(admin_enabled_by_the_merged_values)" || fail "cannot merge the argo-cd values of $CLUSTER"
 case "$enabled" in
 true | false) ;;
 *) fail "admin.enabled of the merged argo-cd values of $CLUSTER is '$enabled', neither true nor false" ;;
 esac
+
+initial_secret_name="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --ignore-not-found --output name)" ||
+  fail "cannot read $initial_admin_secret in $NAMESPACE"
+
+if [ -z "$initial_secret_name" ]; then
+  [ "$enabled" = false ] ||
+    fail "the merged values of $CLUSTER enable the admin account, but $initial_admin_secret is absent from $NAMESPACE: argocd-server creates it at startup only while admin is enabled and has no password"
+  cm="$(kubectl get configmap --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_cm" --output json)" ||
+    fail "cannot read $argocd_cm in $NAMESPACE"
+  refused="the merged values of $CLUSTER disable the admin account, but $argocd_cm in $NAMESPACE"
+  admin_enabled="$(parsed_bool "$cm" admin.enabled)"
+  case "${admin_enabled%% *}" in
+  false) ;;
+  unset) fail "$refused leaves admin.enabled unset, which Argo CD reads as enabled" ;;
+  *) fail "$refused sets admin.enabled to ${admin_enabled#* }, which Argo CD reads as enabled" ;;
+  esac
+  accounts_admin_enabled="$(parsed_bool "$cm" accounts.admin.enabled)"
+  case "${accounts_admin_enabled%% *}" in
+  unset) accounts_admin_state="leaves accounts.admin.enabled unset" ;;
+  false) accounts_admin_state="sets accounts.admin.enabled to ${accounts_admin_enabled#* }" ;;
+  true) fail "$refused sets accounts.admin.enabled to ${accounts_admin_enabled#* }, which overrides admin.enabled and enables admin" ;;
+  *) fail "$refused sets accounts.admin.enabled to ${accounts_admin_enabled#* }, which Argo CD cannot parse, so every login fails" ;;
+  esac
+  hash="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_secret" --output go-template='{{if and .data (index .data "admin.password")}}present{{else}}absent{{end}}')" ||
+    fail "cannot read $argocd_secret in $NAMESPACE"
+  printf 'admin is disabled without a login to prove it: %s is absent, %s sets admin.enabled to %s and %s, and the admin password hash in %s is %s\n' \
+    "$initial_admin_secret" "$argocd_cm" "${admin_enabled#* }" "$accounts_admin_state" "$argocd_secret" "$hash"
+  exit 0
+fi
 
 password="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
 [ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
