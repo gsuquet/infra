@@ -239,9 +239,11 @@ jobs:
           restore-keys: |
             helm-${{ runner.os }}-
 
-      - name: Diff the rendered manifests of the merge commit against its base into the job summary
+      - name: Diff the rendered manifests of the merge commit against its base under the pull request head
+        env:
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          mise run manifests:diff --base HEAD^1 --max-chars 60000 \
+          mise run manifests:diff --base HEAD^1 --head-name "${PULL_REQUEST_HEAD:0:7}" --max-chars 60000 \
             | tee "$RUNNER_TEMP/manifests-diff.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post the diff as the pull request comment, edited in place on each push
@@ -252,6 +254,22 @@ jobs:
         run: |
           gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" \
             --body-file "$RUNNER_TEMP/manifests-diff.md" --edit-last --create-if-none
+
+      - name: Replace the pull request comment with the failed head and a link to this run
+        if: failure() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          cat > "$RUNNER_TEMP/manifests-diff-failed.md" << EOF
+          ### Rendered manifests: render failed at \`${PULL_REQUEST_HEAD:0:7}\`
+
+          No diff for this head: the error is in [the manifests-diff job of this run]($run_url).
+          EOF
+          gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" \
+            --body-file "$RUNNER_TEMP/manifests-diff-failed.md" --edit-last --create-if-none
 
   yaml:
     name: yaml

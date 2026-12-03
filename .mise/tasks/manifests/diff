@@ -3,6 +3,7 @@
 #MISE dir="{{config_root}}"
 #USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side with its own tasks, for example origin/main"
 #USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side with its own tasks (committed content only)"
+#USAGE flag "--head-name <name>" help="Name of the head side in the heading, for example the pull request head that --head merges (default: the short --head commit)"
 #USAGE flag "--max-chars <n>" help="Leave out the diff of the components past this many characters of Markdown (default: no limit)"
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -14,6 +15,7 @@ require git helm yq
 
 base_rev="${usage_base:?--base is required}"
 head_rev="${usage_head:-HEAD}"
+head_name="${usage_head_name:-}"
 max_chars="${usage_max_chars:-0}"
 noise_labels='^ *(helm\.sh/chart|app\.kubernetes\.io/version): '
 
@@ -107,7 +109,7 @@ while IFS= read -r component; do
   sections+="$section"
 done < <(cluster_and_component_dirs)
 
-printf '### Rendered manifests: `%s` → `%s`\n\n' "$base_short" "$head_short"
+printf '### Rendered manifests: `%s` → `%s`\n\n' "$base_short" "${head_name:-$head_short}"
 if [ -z "$summary" ]; then
   printf 'No rendered manifest changes.\n'
   exit 0
