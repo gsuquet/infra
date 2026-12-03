@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Destroy a cluster with Terraform, delete its kubeconfig, and remove its kind-<cluster> entries from the global kubeconfig even when the destroy fails"
+#MISE description="Destroy a cluster with Terraform, then delete its kubeconfig and remove its kind-<cluster> entries from the global kubeconfig; a failed destroy keeps both"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Destroy without the Terraform approval prompt"
@@ -16,13 +16,9 @@ root="$(cluster_root "${usage_cluster:?}")"
 kubeconfig="$(cluster_kubeconfig "$usage_cluster" 2> /dev/null)" || kubeconfig=""
 destroy=(destroy -input=false)
 [ "${usage_yes:-false}" = "true" ] && destroy+=(-auto-approve)
-destroyed=true
-"$terraform_command" -chdir="$root" "${destroy[@]}" || destroyed=false
-removed=true
-mise run cluster:kubeconfig --remove "$usage_cluster" || removed=false
-if [ "$destroyed" = "true" ] && [ -n "$kubeconfig" ]; then rm -f "$kubeconfig"; fi
-[ "$destroyed" = "true" ] || {
-  log_error "terraform destroy failed: $root keeps its kubeconfig; mise run cluster:kubeconfig $usage_cluster merges it again"
+"$terraform_command" -chdir="$root" "${destroy[@]}" || {
+  log_error "terraform destroy failed: $root keeps its kubeconfig and the global kubeconfig keeps kind-$usage_cluster; run it again, with --yes outside a terminal"
   exit 1
 }
-[ "$removed" = "true" ] || exit 1
+if [ -n "$kubeconfig" ]; then rm -f "$kubeconfig"; fi
+mise run cluster:kubeconfig --remove "$usage_cluster"

@@ -129,7 +129,7 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 
     `cluster:up` adds the cluster to your kubeconfig (the first file of `KUBECONFIG`, else `~/.kube/config`) as the
     context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-loc-kind-01`
-    or kubectx. `cluster:down` removes it.
+    or kubectx. `cluster:down` removes it once Terraform destroyed the cluster, and keeps it when the destroy fails.
 
     `loc-kind-01` is `single-node`. `loc-kind-02` is `highly-available` on one control plane and two workers, so its
     `cluster:check` also checks replicas and PodDisruptionBudgets and drains a worker once every earlier check

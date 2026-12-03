@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down and --prune remove only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -503,22 +503,22 @@ merged_global() {
   run_task "$work/$1.merge.log" cluster:kubeconfig "$cluster" || failed "$1" "setup merge refused" "$work/$1.merge.log"
 }
 
-check_down_removes_the_entries() {
-  local label="$1" case="$2" destroy_status="$3" log="$work/$2.log" down_status=0 expected_status expected_kubeconfig
+check_down_removes_the_entries_only_after_the_destroy() {
+  local label="$1" case="$2" destroy_status="$3" log="$work/$2.log" down_status=0 expected_status expected_kubeconfig expected_entries entries
   merged_global "$case"
   CLUSTER_TEST_DESTROY_STATUS="$destroy_status" run_task "$log" cluster:down "$cluster" || down_status=1
   if [ "$destroy_status" -eq 0 ]; then
-    expected_status=0 expected_kubeconfig=deleted
+    expected_status=0 expected_kubeconfig=deleted expected_entries=0 entries=removed
   else
-    expected_status=1 expected_kubeconfig=kept
+    expected_status=1 expected_kubeconfig=kept expected_entries=3 entries=kept
   fi
   expect_equal "$label" "the exit status" "$down_status" "$expected_status" "$log" \
-    && expect_equal "$label" "the entries named $entry" "$(entries_named "$global" "$entry")" 0 "$log" \
+    && expect_equal "$label" "the entries named $entry" "$(entries_named "$global" "$entry")" "$expected_entries" "$log" \
     && expect_equal "$label" "the current context" "$(field "$global" '.current-context')" other "$log" \
     && expect_untouched_except "$label" "$fixtures/global.yaml" "$entry" "$log" \
     && expect_equal "$label" "the mode" "$(mode_of "$global" 600)" 600 "$log" \
     && expect_equal "$label" "clusters/$cluster/kubeconfig" "$([ -e "$infra/clusters/$cluster/kubeconfig" ] && echo kept || echo deleted)" "$expected_kubeconfig" "$log" \
-    && log_info "$label: $entry removed, other entries kept, local kubeconfig $expected_kubeconfig, exit $down_status"
+    && log_info "$label: $entry $entries, other entries kept, local kubeconfig $expected_kubeconfig, exit $down_status"
 }
 
 check_remove_unsets_the_removed_current_context() {
@@ -622,8 +622,8 @@ check_refuses "a $entry context on another cluster" other-context \
 check_force_replaces_a_remote_entry
 check_writes_only_the_first_path_of_kubeconfig
 check_follows_a_symlinked_global_kubeconfig
-check_down_removes_the_entries "cluster:down" down 0
-check_down_removes_the_entries "cluster:down after a failed destroy" down-failed 1
+check_down_removes_the_entries_only_after_the_destroy "cluster:down" down 0
+check_down_removes_the_entries_only_after_the_destroy "cluster:down after a failed destroy" down-failed 1
 check_remove_unsets_the_removed_current_context
 check_prunes_the_stale_kind_entries
 check_up_refuses_while_another_kind_cluster_of_this_repository_runs
