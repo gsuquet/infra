@@ -74,4 +74,6 @@ cert-manager:
       nodeTaintsPolicy: Honor
       topologyKey: kubernetes.io/hostname
       whenUnsatisfiable: DoNotSchedule
+ciliumNetworkPolicies:
+  enabled: false
 
