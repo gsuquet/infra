@@ -177,7 +177,8 @@ requests, and the head side those of the pull request. Both use the tools pinned
 the merge commit in CI. The comment heading names the base commit and the pull request head
 it was rendered from, so a comment older than the last push names an older head. The diff and the job fail when
 either side fails to render, with the render error in the job log; the comment then says that the render failed at
-that head, with a link to the run.
+that head, with a link to the run. When another step of the job fails, the comment keeps the diff of an older head,
+which its heading names.
 
 **Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
 `cilium`, `cert-manager` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The

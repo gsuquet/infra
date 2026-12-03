@@ -240,6 +240,7 @@ jobs:
             helm-${{ runner.os }}-
 
       - name: Diff the rendered manifests of the merge commit against its base under the pull request head
+        id: diff
         env:
           PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -256,7 +257,9 @@ jobs:
             --body-file "$RUNNER_TEMP/manifests-diff.md" --edit-last --create-if-none
 
       - name: Replace the pull request comment with the failed head and a link to this run
-        if: failure() && github.event.pull_request.head.repo.full_name == github.repository
+        if: >-
+          failure() && steps.diff.outcome == 'failure'
+          && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}

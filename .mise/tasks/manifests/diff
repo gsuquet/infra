@@ -3,7 +3,7 @@
 #MISE dir="{{config_root}}"
 #USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side with its own tasks, for example origin/main"
 #USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side with its own tasks (committed content only)"
-#USAGE flag "--head-name <name>" help="Name of the head side in the heading, for example the pull request head that --head merges (default: the short --head commit)"
+#USAGE flag "--head-name <name>" help="Name of the head side in the heading and in the hint for the diffs left out for size, for example the pull request head that --head merges (default: the short --head commit)"
 #USAGE flag "--max-chars <n>" help="Leave out the diff of the components past this many characters of Markdown (default: no limit)"
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -118,5 +118,5 @@ printf 'Changes to the `helm.sh/chart` and `app.kubernetes.io/version` labels al
 printf '| Cluster | Component | Added files | Changed files | Removed files | Lines |\n|---|---|---|---|---|---|\n%s\n' "$summary"
 printf '%s' "$sections"
 if [ "$left_out" -gt 0 ]; then
-  printf '%s component diff(s) left out for size: run `mise run manifests:diff --base %s --head %s` for every diff.\n' "$left_out" "$base_short" "$head_short"
+  printf '%s component diff(s) left out for size: run `mise run manifests:diff --base %s --head %s` for every diff.\n' "$left_out" "$base_short" "${head_name:-$head_short}"
 fi
