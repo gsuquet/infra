@@ -1,0 +1,1 @@
+gitops/clusters/loc-kind-01/cluster.yaml: the cilium loadBalancerIPPool block 172.018.255.200/29 is neither an IPv4 CIDR nor an IPv4 start and stop, without leading zeros
