@@ -260,8 +260,9 @@ write_promotion_pipelines() {
 }
 
 write_gitops_values() {
-  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file availability github_app github_app_file missing
+  local root="$1" cluster_file="$2" output="$3" component tenant tenant_file availability github_app github_app_file missing sync_wave
   availability="$(availability_of "$cluster_file")" || return 1
+  sync_wave="$(default_sync_wave)" || return 1
   github_app="$(github_app_of "$cluster_file")" || return 1
   missing="$(missing_github_app_file "$root" "$github_app")"
   if [ -n "$missing" ]; then
@@ -275,8 +276,8 @@ write_gitops_values() {
       | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
-    COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" \
-      yq -i '.gitops.cluster.components += [load(strenv(CATALOG)) | {"name": strenv(COMPONENT), "namespace": .namespace, "syncWave": (.syncWave // 1)}]' "$output"
+    COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" DEFAULT="$sync_wave" \
+      yq -i '.gitops.cluster.components += [load(strenv(CATALOG)) | {"name": strenv(COMPONENT), "namespace": .namespace, "syncWave": (.syncWave // env(DEFAULT))}]' "$output"
   done < <(yq '.components[].name' "$cluster_file")
   while IFS= read -r tenant; do
     [ -n "$tenant" ] || continue

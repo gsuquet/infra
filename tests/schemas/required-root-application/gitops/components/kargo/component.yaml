@@ -1,0 +1,12 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: kargo
+description: Kargo, which requires the root Application.
+namespace: kargo
+baseline: false
+requires:
+  - argo-cd-apps
+syncWave: 3
+targets:
+  - kind

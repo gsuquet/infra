@@ -15,7 +15,7 @@ require jq jsonschema yq
 kind_local_path_provisioner_namespace=local-path-storage
 test_cases=tests/schemas
 cluster_test_fixtures=tests/cluster
-default_sync_wave="$(yq '.properties.syncWave.default' schemas/component.schema.json)"
+sync_wave_by_default="$(default_sync_wave)"
 deliberately_invalid_cluster_test_fixtures="tests/cluster/check-plan-refused/gitops/components/garbled/component.yaml"
 
 failures=0
@@ -89,13 +89,16 @@ check_the_values_layers() {
 }
 
 sync_wave_of() {
-  DEFAULT="$default_sync_wave" yq '.syncWave // env(DEFAULT)' "$1"
+  local wave
+  wave="$(DEFAULT="$sync_wave_by_default" yq '.syncWave // env(DEFAULT)' "$1" 2> /dev/null)" || return 1
+  [[ "$wave" =~ ^([0-9]+)(\.0+)?$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
 check_the_required_components() {
   local catalog="$1" file="$2" name required required_file target wave required_wave
   name="$(yq '.name' "$file")"
-  wave="$(sync_wave_of "$file")"
+  wave="$(sync_wave_of "$file")" || wave=""
   while IFS= read -r required; do
     [ -n "$required" ] || continue
     required_file="$catalog/$required/component.yaml"
@@ -103,13 +106,17 @@ check_the_required_components() {
       fail "$file: component '$name' requires itself"
       continue
     fi
+    if [ "$required" = "$ROOT_APPLICATION" ]; then
+      fail "$file: component '$name' requires '$ROOT_APPLICATION', the root Application, which syncs after every component and holds their Applications"
+      continue
+    fi
     if [ ! -f "$required_file" ]; then
       fail "$file: component '$name' requires '$required', which is not in the catalog ($required_file)"
       continue
     fi
-    if required_wave="$(sync_wave_of "$required_file" 2> /dev/null)" && [[ "$required_wave" =~ ^[0-9]+$ ]]; then
+    if [ -n "$wave" ] && required_wave="$(sync_wave_of "$required_file")"; then
       [ "$wave" -gt "$required_wave" ] \
-        || fail "$file: component '$name' (syncWave $wave) requires '$required' (syncWave $required_wave), so it must take a later syncWave to sync after it"
+        || fail "$file: component '$name' (syncWave $wave) requires '$required' (syncWave $required_wave), so it must take a later syncWave to sync after it (a cycle in requires is refused this way)"
     fi
     while IFS= read -r target; do
       [ -n "$target" ] || continue

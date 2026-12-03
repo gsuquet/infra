@@ -1,0 +1,1 @@
+kargo/component.yaml: component 'kargo' requires 'argo-cd-apps', the root Application

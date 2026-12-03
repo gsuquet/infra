@@ -63,7 +63,7 @@
       "type": "object"
     },
     "requires": {
-      "description": "Catalog components that this component needs on its cluster, such as cert-manager for a chart that renders Certificates. schemas:check rejects a required component that is not in the catalog, does not list every target of this one or has a syncWave no earlier than this one, even a baseline one, which also rejects a cycle of requires, and a cluster that enables this component without each required one.",
+      "description": "Catalog components that this component needs on its cluster, such as cert-manager for a chart that renders Certificates. schemas:check rejects a required component that is not in the catalog, does not list every target of this one or has a syncWave no earlier than this one, even a baseline one, which also rejects a cycle of requires, argo-cd-apps, the root Application that syncs after every component, and a cluster that enables this component without each required one.",
       "items": {
         "maxLength": 53,
         "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",

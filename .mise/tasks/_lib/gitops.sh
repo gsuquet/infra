@@ -48,6 +48,18 @@ existing_gitops_roots() {
 }
 
 cluster_schema=schemas/cluster.schema.json
+component_schema=schemas/component.schema.json
+export ROOT_APPLICATION="argo-cd-apps"
+
+default_sync_wave() {
+  local wave
+  wave="$(yq '.properties.syncWave.default' "$component_schema")" || return 1
+  [[ "$wave" =~ ^[0-9]+$ ]] || {
+    log_error "$component_schema: the syncWave default '$wave' is not an integer"
+    return 1
+  }
+  printf '%s\n' "$wave"
+}
 
 target_of() {
   local target
