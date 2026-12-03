@@ -43,6 +43,20 @@ above the addresses Docker gives the nodes: the pools of the kind clusters assum
 block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
 and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`.
 
+**High availability.** On a highly available cluster, every platform controller runs 2 replicas, with a
+PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a
+tainted control plane is not counted as an empty node, and `matchLabelKeys: [pod-template-hash]`, so a rollout counts
+only the pods of the new revision. The exception is a controller that shards its work by cluster, such as Argo CD's
+application controller: a second replica would idle. A component names each workload that runs one replica, with its
+reason, in `singleReplicaWorkloads` of its `component.yaml`, and the replica check of `cluster:check` skips it. A drain
+leaves both replicas of each spread pair on the remaining worker: once the node is back, `kubectl -n <namespace> rollout
+restart deployment` spreads them again. Whatever the availability, every platform pod has CPU and memory requests, a
+memory limit and no CPU limit, and the platform controllers use the `platform-critical` PriorityClass in namespaces that
+enforce Pod Security `restricted`. Cilium is the exception: it runs in `kube-system`, the only `privileged` namespace,
+keeps `system-node-critical` for its agents and `system-cluster-critical` for its operator, and spreads its operator
+replicas by the chart's pod anti-affinity instead of a topology spread. Kargo is not hardened yet: it follows the rule
+with [#125](https://github.com/gsuquet/infra/issues/125).
+
 **Argo CD.** Argo CD stays private, never behind a Gateway route. Its defaults disable the `admin` account and set
 `policy.default: role:readonly`: with no SSO and no local account, no one logs in to the UI or the API, and
 `role:readonly` is the floor every authenticated account gets: an account added later reads everything, and gets more
@@ -55,13 +69,13 @@ single controller shard and never moves it to another replica, so with one clust
 A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
 serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
 on each. The notifications controller runs one replica too, since each replica would post every deployed status.
-`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and Kargo. The class
-lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
-exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
-deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
-would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a cluster before any component that uses
-`platform-critical`: otherwise that component's new pods are refused admission and its Application goes Progressing,
-then Degraded, until `argo-cd` arrives.
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD and cert-manager, and for Kargo
+with [#125](https://github.com/gsuquet/infra/issues/125). The class lives in `argo-cd` because it is the only baseline
+component on every target that `cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo;
+`Prune=false,Delete=false` keeps it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job runs
+without it: Argo CD runs it as a PreSync hook, before the sync that would create the PriorityClass on a cluster that
+lacks it. Promote `argo-cd` to a cluster before any component that uses `platform-critical`: otherwise that component's
+new pods are refused admission and its Application goes Progressing, then Degraded, until `argo-cd` arrives.
 
 **cert-manager.** The controller, the webhook and the cainjector follow the high availability rule; the chart passes
 each spread through unchanged, so `values.yaml` gives each one a `labelSelector` on its `app.kubernetes.io/component`.
@@ -80,18 +94,6 @@ whoever may create a Certificate gets any name, or a CA, from `cluster-ca` until
 [#149](https://github.com/gsuquet/infra/issues/149). `cluster:check` gets a certificate from `cluster-ca` in a throwaway
 namespace and verifies it against the CA with `openssl`. Let's Encrypt issuers wait for External Secrets
 ([#45](https://github.com/gsuquet/infra/issues/45)).
-
-**High availability.** On a highly available cluster, every platform controller runs 2 replicas, with a
-PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a
-tainted control plane is not counted as an empty node, and `matchLabelKeys: [pod-template-hash]`, so a rollout counts
-only the pods of the new revision. The exception is a controller that shards its work by cluster, such as Argo CD's
-application controller: a second replica would idle. A component names each workload that runs one replica, with its
-reason, in `singleReplicaWorkloads` of its `component.yaml`, and the replica check of `cluster:check` skips it. A drain
-leaves both replicas of each pair on the remaining worker: once the node is back, `kubectl -n <namespace> rollout
-restart deployment` spreads them again. Whatever the availability, every platform pod has CPU and memory requests, a
-memory limit and no CPU limit; the platform controllers use the `platform-critical` PriorityClass and their namespaces
-enforce Pod Security `restricted`, except Cilium, which keeps `system-cluster-critical` and runs in `kube-system`, the
-only `privileged` namespace.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
