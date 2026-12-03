@@ -68,6 +68,22 @@ PreSync hook, before the sync that would create the PriorityClass on a cluster t
 cluster before any component that uses `platform-critical`: otherwise that component's new pods are refused admission
 and its Application goes Progressing, then Degraded, until `argo-cd` arrives.
 
+**cert-manager.** On a highly available cluster, the controller, the webhook and the cainjector each run 2 replicas
+with a PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets
+`nodeTaintsPolicy: Honor`; the chart adds no label selector to a spread, so each one selects its own pods. The
+controller and the cainjector elect a leader: the second replica stands by and takes over when the leader goes,
+instead of sharing the work. The webhook has no leader: both replicas answer the API server, which calls it on every
+cert-manager resource. See the High Availability section of cert-manager's
+[best practice](https://cert-manager.io/docs/installation/best-practice/), which also suggests 3 webhooks; 2 keep it
+answering through a drain and follow the rule of every platform controller. `cert-manager` enforces Pod Security
+`restricted`, and every pod has CPU and memory requests, a memory limit, no CPU limit and the `platform-critical`
+PriorityClass. On every cluster, the `self-signed` ClusterIssuer signs the `cluster-ca` Certificate, a CA of one year
+renewed 30 days before it expires, and the `cluster-ca` ClusterIssuer issues certificates from it. Sync waves keep
+the order: the Deployments first, the CA Certificate once the webhook answers, the CA ClusterIssuer once the
+Certificate is Ready. A renewal gives the CA a new key, so certificates issued before it chain to the old CA until
+cert-manager renews them. `cluster:check` gets a certificate from `cluster-ca` in a throwaway namespace. Let's Encrypt
+issuers wait for External Secrets ([#45](https://github.com/gsuquet/infra/issues/45)).
+
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
 

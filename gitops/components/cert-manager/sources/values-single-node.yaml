@@ -1,0 +1,16 @@
+---
+cert-manager:
+  replicaCount: 1
+  podDisruptionBudget:
+    enabled: false
+  topologySpreadConstraints: []
+  webhook:
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []
+  cainjector:
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []

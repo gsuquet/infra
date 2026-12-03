@@ -1,9 +1,45 @@
 cert-manager:
+  cainjector:
+    podDisruptionBudget:
+      enabled: false
+      minAvailable: 1
+    replicaCount: 1
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
+    topologySpreadConstraints: []
   crds:
     enabled: true
   global:
     leaderElection:
       namespace: cert-manager
+    priorityClassName: platform-critical
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+  replicaCount: 1
+  resources:
+    limits:
+      memory: 256Mi
+    requests:
+      cpu: 20m
+      memory: 64Mi
   startupapicheck:
     enabled: false
+  topologySpreadConstraints: []
+  webhook:
+    podDisruptionBudget:
+      enabled: false
+      minAvailable: 1
+    replicaCount: 1
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 10m
+        memory: 32Mi
+    topologySpreadConstraints: []
 

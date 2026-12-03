@@ -5,9 +5,12 @@ kind: Component
 name: cert-manager
 description: >-
   cert-manager and its CRDs, installed by Argo CD after the wave-1
-  Applications are Healthy.
+  Applications are Healthy, with the cluster-ca ClusterIssuer, a CA that the
+  self-signed ClusterIssuer creates on every cluster.
 namespace: cert-manager
 baseline: true
+podSecurity:
+  enforce: restricted
 syncWave: 2
 targets:
   - kind
