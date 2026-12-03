@@ -3,9 +3,21 @@ set -euo pipefail
 
 cluster_file="$COMPONENT_DIR/../../clusters/$CLUSTER/cluster.yaml"
 defaults="$COMPONENT_DIR/sources/values.yaml"
-session="/api/v1/namespaces/$NAMESPACE/services/https:argocd-server:https/proxy/api/v1/session"
 initial_admin_secret=argocd-initial-admin-secret
 disabled_message='Account admin is disabled'
+poll_seconds=1
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+work="$(mktemp -d)"
+port_forward=""
+
+clean_up() {
+  if [ -n "$port_forward" ]; then
+    kill "$port_forward" 2>/dev/null || true
+    wait "$port_forward" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap clean_up EXIT
 
 fail() {
   printf '%s\n' "$*" >&2
@@ -21,28 +33,42 @@ admin_enabled() {
   printf '%s\n' "$enabled"
 }
 
-log_in_as_admin_with() {
-  jq -n --arg password "$1" '{username: "admin", password: $password}' |
-    kubectl create --raw "$session" --request-timeout="${CHECK_TIMEOUT_SECONDS}s" -f - 2>&1
+forwarded_port() {
+  local port
+  until port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$work/port-forward.log")" && [ -n "$port" ]; do
+    kill -0 "$port_forward" 2>/dev/null || fail "kubectl port-forward to argocd-server exited: $(cat "$work/port-forward.log")"
+    [ "$SECONDS" -lt "$deadline" ] || fail "kubectl port-forward to argocd-server forwarded no port: $(cat "$work/port-forward.log")"
+    sleep "$poll_seconds"
+  done
+  printf '%s\n' "$port"
 }
 
-initial_admin_password() {
-  kubectl get secret --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d
+log_in_as_admin() {
+  jq -n --arg password "$2" '{username: "admin", password: $password}' |
+    curl --silent --insecure --max-time "$((deadline - SECONDS > 0 ? deadline - SECONDS : 1))" \
+      --header 'Content-Type: application/json' --data @- "https://127.0.0.1:$1/api/v1/session"
 }
 
-case "$(admin_enabled)" in
-true)
-  password="$(initial_admin_password)" || fail "$CLUSTER enables the admin account, but $initial_admin_secret in $NAMESPACE holds no password to log in with"
-  answer="$(log_in_as_admin_with "$password")" || fail "$CLUSTER enables the admin account, but logging in as admin failed: $answer"
-  jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 || fail "logging in as admin returned no token: $answer"
-  printf 'admin logged in to argocd-server, as %s enables\n' "$cluster_file"
-  ;;
-false)
-  if answer="$(log_in_as_admin_with "$(openssl rand -hex 16)")"; then
-    fail "$CLUSTER disables the admin account, but logging in as admin returned: $answer"
-  fi
-  grep -qF -- "$disabled_message" <<<"$answer" || fail "logging in as admin failed without '$disabled_message': $answer"
-  printf 'argocd-server refused admin: %s\n' "$disabled_message"
-  ;;
-*) fail "admin.enabled of the argo-cd values of $cluster_file or $defaults is neither true nor false" ;;
+enabled="$(admin_enabled)"
+case "$enabled" in
+true | false) ;;
+*) fail "admin.enabled of the argo-cd values of $cluster_file or $defaults is '$enabled', neither true nor false" ;;
 esac
+
+password="$(kubectl get secret --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
+[ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
+
+kubectl port-forward --namespace "$NAMESPACE" service/argocd-server :443 >"$work/port-forward.log" 2>&1 &
+port_forward=$!
+port="$(forwarded_port)"
+answer="$(log_in_as_admin "$port" "$password")" || fail "argocd-server did not answer the admin login through port-forward"
+
+if [ "$enabled" = true ]; then
+  jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 ||
+    fail "$cluster_file enables the admin account, but its login with the password of $initial_admin_secret returned no token: $answer"
+  printf 'admin logged in through port-forward with the password of %s, as %s enables\n' "$initial_admin_secret" "$cluster_file"
+else
+  [ "$(jq -r '.message // ""' <<<"$answer" 2>/dev/null)" = "$disabled_message" ] ||
+    fail "$cluster_file leaves the admin account disabled, but its login with the password of $initial_admin_secret returned: $answer"
+  printf 'argocd-server refused admin with the password of %s: %s\n' "$initial_admin_secret" "$disabled_message"
+fi
