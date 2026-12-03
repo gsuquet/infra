@@ -34,10 +34,10 @@ admin_enabled_by_the_merged_values() {
   for layer in "$sources/values-$TARGET.yaml" "$sources/values-$AVAILABILITY.yaml"; do
     [ ! -f "$layer" ] || layers+=("$layer")
   done
-  COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$CLUSTER_FILE" >"$work/cluster-values.yaml"
+  COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$CLUSTER_FILE" >"$work/cluster-values.yaml" || return 1
   layers+=("$work/cluster-values.yaml")
   # shellcheck disable=SC2016
-  yq eval-all '. as $i ireduce ({}; . * $i) | ."argo-cd".configs.cm."admin.enabled"' "${layers[@]}"
+  yq eval-all '. as $i ireduce ({}; . * $i) | ."argo-cd".configs.cm."admin.enabled" | select(. == null) |= true' "${layers[@]}" || return 1
 }
 
 forwarded_port() {
@@ -60,7 +60,7 @@ error_of() {
   jq -r '.error // .message // "an answer without error or message"' <<<"$1" 2>/dev/null || echo 'a non-JSON answer'
 }
 
-enabled="$(admin_enabled_by_the_merged_values)"
+enabled="$(admin_enabled_by_the_merged_values)" || fail "cannot merge the argo-cd values of $CLUSTER"
 case "$enabled" in
 true | false) ;;
 *) fail "admin.enabled of the merged argo-cd values of $CLUSTER is '$enabled', neither true nor false" ;;
