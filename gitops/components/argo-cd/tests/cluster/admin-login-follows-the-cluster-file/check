@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cluster_file="$COMPONENT_DIR/../../clusters/$CLUSTER/cluster.yaml"
+defaults="$COMPONENT_DIR/sources/values.yaml"
+session="/api/v1/namespaces/$NAMESPACE/services/https:argocd-server:https/proxy/api/v1/session"
+initial_admin_secret=argocd-initial-admin-secret
+disabled_message='Account admin is disabled'
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+admin_enabled() {
+  local enabled
+  enabled="$(COMPONENT="$COMPONENT" yq '.components[] | select(.name == strenv(COMPONENT)) | .values."argo-cd".configs.cm."admin.enabled"' "$cluster_file")"
+  if [ -z "$enabled" ] || [ "$enabled" = null ]; then
+    enabled="$(yq '."argo-cd".configs.cm."admin.enabled"' "$defaults")"
+  fi
+  printf '%s\n' "$enabled"
+}
+
+log_in_as_admin_with() {
+  jq -n --arg password "$1" '{username: "admin", password: $password}' |
+    kubectl create --raw "$session" --request-timeout="${CHECK_TIMEOUT_SECONDS}s" -f - 2>&1
+}
+
+initial_admin_password() {
+  kubectl get secret --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d
+}
+
+case "$(admin_enabled)" in
+true)
+  password="$(initial_admin_password)" || fail "$CLUSTER enables the admin account, but $initial_admin_secret in $NAMESPACE holds no password to log in with"
+  answer="$(log_in_as_admin_with "$password")" || fail "$CLUSTER enables the admin account, but logging in as admin failed: $answer"
+  jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 || fail "logging in as admin returned no token: $answer"
+  printf 'admin logged in to argocd-server, as %s enables\n' "$cluster_file"
+  ;;
+false)
+  if answer="$(log_in_as_admin_with "$(openssl rand -hex 16)")"; then
+    fail "$CLUSTER disables the admin account, but logging in as admin returned: $answer"
+  fi
+  grep -qF -- "$disabled_message" <<<"$answer" || fail "logging in as admin failed without '$disabled_message': $answer"
+  printf 'argocd-server refused admin: %s\n' "$disabled_message"
+  ;;
+*) fail "admin.enabled of the argo-cd values of $cluster_file or $defaults is neither true nor false" ;;
+esac
