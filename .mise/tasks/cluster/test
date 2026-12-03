@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down and --prune remove only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs: it waits for each CRD to be Established whether the API server writes its status.conditions at once or after the first poll, fails once TIMEOUT runs out when it never writes them, and refuses a TIMEOUT that is not a duration. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down and --prune remove only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -227,6 +227,130 @@ STUB
   [ "$run_failures" -eq 0 ]
 }
 
+bootstrap_work=""
+remove_the_bootstrap_work() {
+  [ -z "$bootstrap_work" ] || rm -rf "$bootstrap_work"
+}
+
+check_the_bootstrap_of() {
+  local case="$1" infra stubs gitops_platform bootstrap_failures=0
+  local cluster=loc-test-01
+  bootstrap_work="$(mktemp -d)"
+  trap remove_the_bootstrap_work EXIT
+  infra="$bootstrap_work/infra"
+  stubs="$bootstrap_work/bin"
+  gitops_platform="$bootstrap_work/gitops-platform"
+  mkdir -p "$infra/clusters/$cluster" "$stubs"
+  ln -s "$PWD/.mise" "$infra/.mise"
+  : > "$infra/clusters/$cluster/main.tf"
+  : > "$infra/clusters/$cluster/kubeconfig"
+  cp -R "$case/gitops-platform" "$gitops_platform"
+  git -C "$gitops_platform" init --quiet --initial-branch=main
+  git -C "$gitops_platform" add --all
+  git -C "$gitops_platform" -c user.name=cluster-test -c user.email=cluster-test@example.com \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --quiet --message "rendered clusters"
+  cat > "$stubs/terraform" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$2 $3" = "output -raw" ] || exit 1
+printf './kubeconfig'
+STUB
+  cat > "$stubs/kubectl" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$CLUSTER_TEST_KUBECTL_CALLS"
+conditions_written() {
+  local crd
+  crd="$(grep -o 'crd/[^ ]*' <<< "$*")"
+  [ "$(grep -cF -- "$crd" "$CLUSTER_TEST_KUBECTL_CALLS")" -gt "$CLUSTER_TEST_CRD_CALLS_WITHOUT_CONDITIONS" ]
+}
+case "$*" in
+  "get application --namespace argocd argo-cd-apps") exit 1 ;;
+  "rollout status --namespace kube-system --selector k8s-app=kube-dns "*) ;;
+  "apply --server-side "*) cat > /dev/null ;;
+  "get crd/"*" --output=jsonpath={.status.conditions}")
+    if conditions_written "$*"; then printf '[{"status":"True","type":"Established"}]'; fi
+    ;;
+  "wait --for=condition=Established --timeout="*" crd/"*)
+    conditions_written "$*" || {
+      printf 'error: .status.conditions accessor error: <nil> is of the type <nil>, expected []interface{}\n' >&2
+      exit 1
+    }
+    ;;
+  *)
+    printf 'kubectl stub: unexpected call: %s\n' "$*" >&2
+    exit 2
+    ;;
+esac
+STUB
+  chmod +x "$stubs/terraform" "$stubs/kubectl"
+
+  crd_calls_of() {
+    grep -F -- "crd/$2" "$1" | sed -E 's/--timeout=[0-9]+s/--timeout=<left>s/' || true
+  }
+
+  expect_the_crd_calls() {
+    local label="$1" calls="$2" polls="$3" crd expected
+    for crd in applicationsets.argoproj.io appprojects.argoproj.io; do
+      expected="$(
+        for _ in $(seq "$polls"); do printf 'get crd/%s --output=jsonpath={.status.conditions}\n' "$crd"; done
+        printf 'wait --for=condition=Established --timeout=<left>s crd/%s\n' "$crd"
+      )"
+      if [ "$(crd_calls_of "$calls" "$crd")" != "$expected" ]; then
+        diff <(crd_calls_of "$calls" "$crd") <(printf '%s\n' "$expected") >&2 || true
+        log_error "$label: crd/$crd is not polled $polls time(s) for its conditions, then waited for until Established"
+        bootstrap_failures=$((bootstrap_failures + 1))
+        return 1
+      fi
+    done
+    log_info "$label: each CRD polled $polls time(s) for its conditions, then waited for until Established"
+  }
+
+  run_cluster_bootstrap() {
+    local label="$1" timeout="$2" calls_without_conditions="$3" expected_status="$4" log calls status=0 started expected missing=""
+    shift 4
+    log="$bootstrap_work/$label.log"
+    calls="$bootstrap_work/$label.calls"
+    : > "$calls"
+    started="$SECONDS"
+    env TIMEOUT="$timeout" CLUSTER_TEST_KUBECTL_CALLS="$calls" CLUSTER_TEST_CRD_CALLS_WITHOUT_CONDITIONS="$calls_without_conditions" \
+      GITOPS_PLATFORM_URL="file://$gitops_platform" TERRAFORM="$stubs/terraform" KUBECTL="$stubs/kubectl" \
+      MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
+      mise -C "$infra" run cluster:bootstrap "$cluster" > "$log" 2>&1 < /dev/null || status=$?
+    elapsed=$((SECONDS - started))
+    for expected in "$@"; do
+      grep -qF -- "$expected" "$log" || missing+=" '$expected'"
+    done
+    if [ "$status" -ne "$expected_status" ] || [ -n "$missing" ]; then
+      cat "$log" >&2
+      log_error "$label: exit $status, expected exit $expected_status${missing:+, missing$missing}"
+      bootstrap_failures=$((bootstrap_failures + 1))
+      return 1
+    fi
+    log_info "$label: exit $status in ${elapsed}s, $*"
+  }
+
+  local elapsed
+  local label
+  for label in "CRD conditions written at once:0" "CRD conditions not written at the first poll:1"; do
+    if run_cluster_bootstrap "${label%:*}" 30s "${label##*:}" 0 "$cluster bootstrapped: Argo CD now owns it"; then
+      expect_the_crd_calls "${label%:*}" "$bootstrap_work/${label%:*}.calls" "$((${label##*:} + 1))" || true
+    fi
+  done
+  if run_cluster_bootstrap "CRD conditions never written" 2s 1000000 1 \
+    "crd/applicationsets.argoproj.io: the API server wrote no status.conditions within 2s"; then
+    if grep -q '^wait ' "$bootstrap_work/CRD conditions never written.calls" || [ "$elapsed" -lt 2 ] || [ "$elapsed" -gt 10 ]; then
+      log_error "CRD conditions never written: failed after ${elapsed}s, expected after the TIMEOUT of 2s, within 10s, without waiting on the CRD"
+      bootstrap_failures=$((bootstrap_failures + 1))
+    else
+      log_info "CRD conditions never written: failed after ${elapsed}s, once the TIMEOUT of 2s ran out, without waiting on the CRD"
+    fi
+  fi
+  run_cluster_bootstrap "a TIMEOUT that is not a duration" "5 minutes" 0 1 \
+    "TIMEOUT takes a duration in hours, minutes and seconds such as 5m or 1m30s, not '5 minutes'" || true
+  [ "$bootstrap_failures" -eq 0 ]
+}
+
 if [ -z "${usage_case:-}" ]; then
   component_checks=()
   while IFS= read -r folder; do component_checks+=("$folder"); done < <(component_checks_of_the_catalog || true)
@@ -244,9 +368,13 @@ case "$(basename "$fixtures")" in
     check_the_run_of "$fixtures"
     exit
     ;;
+  bootstrap)
+    check_the_bootstrap_of "$fixtures"
+    exit
+    ;;
   kubeconfig) ;;
   *)
-    log_error "$fixtures: cluster:test runs the cases check-plan, check-plan-refused, check-run and kubeconfig only"
+    log_error "$fixtures: cluster:test runs the cases bootstrap, check-plan, check-plan-refused, check-run and kubeconfig only"
     exit 1
     ;;
 esac

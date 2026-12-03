@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first, except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first (each CRD waited for until Established, polling until the API server has written its status.conditions, all within TIMEOUT, a duration such as 5m or 1m30s), except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
@@ -18,7 +18,7 @@ cluster="${usage_cluster:?}"
 only="${usage_only:-}"
 force="${usage_force:-false}"
 TIMEOUT="${TIMEOUT:-5m}"
-gitops_platform_url=https://github.com/gsuquet/gitops-platform.git
+gitops_platform_url="${GITOPS_PLATFORM_URL:-https://github.com/gsuquet/gitops-platform.git}"
 gitops_platform_branch=main
 crds_then_cni_then_argocd_then_root_application="gateway-api cilium argo-cd argo-cd-apps"
 argocd_field_manager=argocd-controller
@@ -26,6 +26,21 @@ github_app_annotation=infra.gsuquet.com/github-app
 github_app_keys="$HOME/.config/infra/github-apps"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG ROOT_APPLICATION
+
+seconds_of_the_duration() {
+  local duration="$1" seconds=0
+  [[ "$duration" =~ ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$ ]] && [ -n "$duration" ] || return 1
+  [ -z "${BASH_REMATCH[1]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[1]%h} * 3600))
+  [ -z "${BASH_REMATCH[2]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[2]%m} * 60))
+  [ -z "${BASH_REMATCH[3]}" ] || seconds=$((seconds + 10#${BASH_REMATCH[3]%s}))
+  printf '%s\n' "$seconds"
+}
+
+timeout_seconds="$(seconds_of_the_duration "$TIMEOUT")" || {
+  log_error "TIMEOUT takes a duration in hours, minutes and seconds such as 5m or 1m30s, not '$TIMEOUT'"
+  exit 1
+}
+crd_conditions_poll_seconds=1
 
 if [ -n "$only" ]; then
   case " $crds_then_cni_then_argocd_then_root_application " in
@@ -98,11 +113,25 @@ apply_as_argocd_or_fail_when_none_selected() {
   documents="$(yq "select($selection)" "$@")"
   [ -n "$documents" ] || return 1
   printf '%s\n' "$documents" \
-    | kubectl apply --server-side --field-manager="$argocd_field_manager" --force-conflicts -f -
+    | "$kubectl_command" apply --server-side --field-manager="$argocd_field_manager" --force-conflicts -f -
 }
 
 namespaces_priority_classes_and_crds='.kind == "Namespace" or .kind == "PriorityClass" or .kind == "CustomResourceDefinition"'
 left_to_argocd_until_their_crd_exists='(.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | test("(^|,) *SkipDryRunOnMissingResource=true *(,|$)"))'
+
+wait_until_established() {
+  local crd="$1" deadline=$((SECONDS + timeout_seconds)) left
+  until [ -n "$("$kubectl_command" get "crd/$crd" --output=jsonpath='{.status.conditions}')" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || {
+      log_error "crd/$crd: the API server wrote no status.conditions within $TIMEOUT"
+      exit 1
+    }
+    sleep "$crd_conditions_poll_seconds"
+  done
+  left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=0
+  "$kubectl_command" wait --for=condition=Established --timeout="${left}s" "crd/$crd"
+}
 
 apply_and_roll_out() {
   local component="$1" files crd workloads workload namespace
@@ -115,7 +144,7 @@ apply_and_roll_out() {
 
   if apply_as_argocd_or_fail_when_none_selected "$namespaces_priority_classes_and_crds" "${files[@]}"; then
     for crd in $(yq -N 'select(.kind == "CustomResourceDefinition") | .metadata.name' "${files[@]}"); do
-      kubectl wait --for=condition=Established --timeout="$TIMEOUT" "crd/$crd"
+      wait_until_established "$crd"
     done
   fi
 
@@ -124,14 +153,14 @@ apply_and_roll_out() {
   workloads="$(yq -N 'select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet") | (.kind | downcase) + "/" + .metadata.name + " " + (.metadata.namespace // "default")' "${files[@]}")"
   [ -n "$workloads" ] || return 0
   while read -r workload namespace; do
-    kubectl rollout status --namespace "$namespace" --timeout="$TIMEOUT" "$workload"
+    "$kubectl_command" rollout status --namespace "$namespace" --timeout="$TIMEOUT" "$workload"
   done <<< "$workloads"
-  kubectl wait --for=condition=Ready --timeout="$TIMEOUT" nodes --all
+  "$kubectl_command" wait --for=condition=Ready --timeout="$TIMEOUT" nodes --all
 }
 
 wait_for_cluster_dns() {
   log_info "cluster DNS: the kube-dns Deployment of kube-system (CoreDNS)"
-  kubectl rollout status --namespace kube-system --selector k8s-app=kube-dns --timeout="$TIMEOUT" deployment
+  "$kubectl_command" rollout status --namespace kube-system --selector k8s-app=kube-dns --timeout="$TIMEOUT" deployment
 }
 
 apply_the_appprojects_then_the_root_application() {
@@ -168,11 +197,11 @@ create_the_notifications_secret_from_the_github_app_private_key() {
     return 0
   }
   log_info "argocd-notifications-secret from $github_app_private_key, outside Argo CD"
-  kubectl create secret generic argocd-notifications-secret \
+  "$kubectl_command" create secret generic argocd-notifications-secret \
     --namespace "$ARGOCD_NAMESPACE" \
     --from-file=github-privateKey="$github_app_private_key" \
     --dry-run=client --output=yaml \
-    | kubectl apply --server-side --field-manager=cluster-bootstrap -f -
+    | "$kubectl_command" apply --server-side --field-manager=cluster-bootstrap -f -
 }
 
 for component in $components_to_apply; do
