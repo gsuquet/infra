@@ -37,7 +37,8 @@ and runs Dataplane V2.
 node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options
 in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is enforced: strict
 ingress mode (`encryption.strictMode.ingress.enabled`) is on whatever the availability, so each node drops the pod
-traffic of another node that did not arrive through WireGuard, on the node network or in plain VXLAN alike
+traffic of another node that did not arrive through WireGuard, on the node network or in plain VXLAN alike, on the
+interfaces Cilium manages: a Talos node with another pod-routable interface sets Cilium's `devices`
 ([Transparent Encryption](https://docs.cilium.io/en/v1.20/security/network/encryption/)). It covers pod-to-pod traffic
 only: traffic from a node or its host-network pods, such as the API server's calls to a webhook, which arrive as
 `remote-node`, still crosses unencrypted, and strict mode lets it in. Strict mode needs WireGuard already running on

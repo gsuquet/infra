@@ -8,7 +8,7 @@ datagrams=3
 plaintext_native=plaintext-native
 plaintext_vxlan=plaintext-vxlan
 through_wireguard=through-wireguard
-unencrypted_drop_reason="Traffic is unencrypted"
+unencrypted_drop_reason=UNENCRYPTED_TRAFFIC
 default_vxlan_port=8472
 poll_seconds=2
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
@@ -104,11 +104,15 @@ spec:
 EOF
 }
 
+agent_clock() {
+  agent "$1" date -u +%Y-%m-%dT%H:%M:%SZ
+}
+
 unencrypted_drops() {
-  agent "$1" cilium-dbg metrics list --output json |
-    jq --arg reason "$unencrypted_drop_reason" '[.[]
-      | select(.name == "cilium_drop_count_total" and .labels.reason == $reason and .labels.direction == "INGRESS")
-      | .value] | add // 0 | floor'
+  local server_agent="$1" source_ip="$2" server_ip="$3" since="$4"
+  agent "$server_agent" hubble observe --since "$since" --from-ip "$source_ip" --to-ip "$server_ip" \
+    --protocol udp --to-port "$port" --verdict DROPPED --output json |
+    jq -s --arg reason "$unencrypted_drop_reason" '[.[] | select(.flow.drop_reason_desc == $reason)] | length'
 }
 
 server_log() {
@@ -159,16 +163,16 @@ cilium_config() {
 }
 
 wait_for_the_drops() {
-  local server_agent="$1" server_node="$2" expected="$3" before="$4" dropped
+  local server_agent="$1" server_node="$2" source_ip="$3" server_ip="$4" since="$5" expected="$6" how="$7" dropped
   while true; do
     check_that_no_plaintext_reached_the_server "$server_node"
-    dropped=$(($(unencrypted_drops "$server_agent") - before))
+    dropped="$(unencrypted_drops "$server_agent" "$source_ip" "$server_ip" "$since")"
     [ "$dropped" -lt "$expected" ] || {
       printf '%s\n' "$dropped"
       return 0
     }
     [ "$SECONDS" -lt "$deadline" ] ||
-      fail "$server_agent counted $dropped drops for '$unencrypted_drop_reason' while $expected unencrypted datagrams were sent to a pod on its node"
+      fail "Hubble on $server_agent shows $dropped of the $expected UDP datagrams from $source_ip to $server_ip:$port $how dropped with $unencrypted_drop_reason"
     sleep "$poll_seconds"
   done
 }
@@ -193,7 +197,7 @@ wait_for_the_traffic_through_wireguard() {
 }
 
 check_that_unencrypted_pod_traffic_between_two_nodes_is_dropped() {
-  local nodes server_node client_node server_node_ip server_agent server_ip client_ip client_identity vxlan_port before dropped
+  local nodes server_node client_node server_node_ip server_agent server_ip client_ip client_identity vxlan_port since routed dropped
   nodes="$(schedulable_nodes)"
   if [ "$(grep -c . <<<"$nodes")" -lt 2 ]; then
     printf '%s schedulable node(s): no pod traffic between nodes, so none to drop unencrypted\n' "$(grep -c . <<<"$nodes")"
@@ -227,16 +231,18 @@ check_that_unencrypted_pod_traffic_between_two_nodes_is_dropped() {
     sleep "$poll_seconds"
   done
 
-  before="$(unencrypted_drops "$server_agent")"
+  since="$(agent_clock "$server_agent")"
   send_plaintext_from_the_node_network "$client_ip" "$server_ip" "$server_node_ip" ||
     fail "could not send plaintext datagrams from the node network to $server_ip"
+  routed="$(wait_for_the_drops "$server_agent" "$server_node" "$client_ip" "$server_ip" "$since" "$datagrams" "routed to $server_node_ip")"
   send_plaintext_vxlan "$client_ip" "$client_identity" "$server_ip" "$server_node_ip" "$vxlan_port" ||
     fail "could not send plaintext VXLAN datagrams to $server_node_ip:$vxlan_port"
-  dropped="$(wait_for_the_drops "$server_agent" "$server_node" $((2 * datagrams)) "$before")"
+  dropped="$(wait_for_the_drops "$server_agent" "$server_node" "$client_ip" "$server_ip" "$since" $((2 * datagrams)) "routed to $server_node_ip, then in VXLAN,")"
   wait_for_the_traffic_through_wireguard "$client_node" "$server_node" "$server_ip"
   check_that_no_plaintext_reached_the_server "$server_node"
-  printf '%s dropped %s datagrams (%s) from %s, the address of the client pod on %s: %s sent from the node network to %s, %s in VXLAN with its identity %s\n' \
-    "$server_agent" "$dropped" "$unencrypted_drop_reason" "$client_ip" "$client_node" "$datagrams" "$server_node_ip" "$datagrams" "$client_identity"
+  printf 'Hubble on %s shows %s UDP datagrams from %s, the address of the client pod on %s, to %s:%s dropped with %s: %s of %s routed to %s, %s of %s in VXLAN with its identity %s\n' \
+    "$server_agent" "$dropped" "$client_ip" "$client_node" "$server_ip" "$port" "$unencrypted_drop_reason" \
+    "$routed" "$datagrams" "$server_node_ip" "$((dropped - routed))" "$datagrams" "$client_identity"
   printf 'the server pod on %s received only what the client pod on %s sent through WireGuard\n' "$server_node" "$client_node"
 }
 
