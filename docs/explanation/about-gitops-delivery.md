@@ -35,15 +35,25 @@ and runs Dataplane V2.
 
 **Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and leaves
 node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options
-in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is opportunistic: strict
-mode is off, so Cilium does not drop unencrypted pod traffic; enforcing it is
-[#143](https://github.com/gsuquet/infra/issues/143). Gateways, and every other LoadBalancer Service, get an address from
+in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is enforced: strict
+ingress mode (`encryption.strictMode.ingress.enabled`) is on whatever the availability, so each node drops the pod
+traffic of another node that did not arrive through WireGuard, on the node network or in plain VXLAN alike, on the
+interfaces Cilium manages: a Talos node with another pod-routable interface sets Cilium's `devices`
+([Transparent Encryption](https://docs.cilium.io/en/v1.20/security/network/encryption/)). It covers pod-to-pod traffic
+only: traffic from a node or its host-network pods, such as the API server's calls to a webhook, which arrive as
+`remote-node`, still crosses unencrypted, and strict mode lets it in. Strict mode needs WireGuard already running on
+every node: in the same agent rollout as WireGuard, an agent that has restarted drops the pod traffic of the nodes that
+have not. Gateways, and every other LoadBalancer Service, get an address from
 the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, which the render
 requires, and a node announces it over L2 (ARP). On kind, the pool lies in the subnet of the `kind` Docker network,
 above the addresses Docker gives the nodes: the pools of the kind clusters assume that Docker gave it 172.18.0.0/16
 ([#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network). Each kind cluster has its own
 block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
-and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`.
+and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`. On
+kind, it also sends datagrams to a pod from a container on the node network, with the address of a pod of another node,
+once routed to the node and once in VXLAN with that pod's identity, and checks that the node drops them as `Traffic is
+unencrypted` while the same pod's datagrams through WireGuard arrive. On Talos, which has no such host, the check
+only reads that every agent runs strict ingress mode.
 
 **High availability.** On a highly available cluster, every platform controller runs 2 replicas, with a
 PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a
