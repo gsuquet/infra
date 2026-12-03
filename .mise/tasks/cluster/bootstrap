@@ -12,7 +12,7 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/_lib.sh
 source .mise/tasks/cluster/_lib.sh
 
-require kubectl yq git terraform
+require "$kubectl_command" yq git "$terraform_command"
 
 cluster="${usage_cluster:?}"
 only="${usage_only:-}"
