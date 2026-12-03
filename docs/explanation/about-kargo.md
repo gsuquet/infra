@@ -10,8 +10,10 @@ host prerequisites of [#93](https://github.com/gsuquet/infra/issues/93).
 `kargo` installs the Kargo chart without the admin account and without the Argo CD and Argo Rollouts integrations;
 Dex stays off and the external webhook server on, as the chart defaults. It is enabled only on the cluster that
 hosts Kargo, which must also enable `cert-manager`: `kargo` lists it in `requires`, so `schemas:check` refuses a
-cluster without it and a `kargo` target that cert-manager does not support. For each component enabled on a cluster, it
-takes the component's pipeline with only the stages whose cluster enables it, and renders, in the Project `platform`:
+cluster without it, a `kargo` target that cert-manager does not support, and a `kargo` `syncWave` not later than
+cert-manager's: `kargo` takes wave 3 and cert-manager wave 2, so cert-manager is Healthy before Kargo syncs. For each
+component enabled on a cluster, it takes the component's pipeline with only the stages whose cluster enables it, and
+renders, in the Project `platform`:
 
 * one **Warehouse** per component on infra `main`, polled every 24 hours and on the GitHub webhook, whose include
   paths are the render inputs: the component folder with its values layers, every `cluster.yaml` and

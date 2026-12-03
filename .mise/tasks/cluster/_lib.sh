@@ -1,6 +1,5 @@
 # shellcheck shell=bash
 
-ROOT_APPLICATION="argo-cd-apps"
 ARGOCD_NAMESPACE="argocd"
 terraform_command="${TERRAFORM:-terraform}"
 kubectl_command="${KUBECTL:-kubectl}"

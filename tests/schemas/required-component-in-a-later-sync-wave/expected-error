@@ -1,0 +1,1 @@
+kargo/component.yaml: component 'kargo' (syncWave 2) requires 'cert-manager' (syncWave 3), so it must take a later syncWave

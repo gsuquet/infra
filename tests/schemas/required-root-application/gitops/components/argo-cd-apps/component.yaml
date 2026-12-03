@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: argo-cd-apps
+description: The root Application, in the default sync wave.
+namespace: argocd
+baseline: false
+targets:
+  - kind

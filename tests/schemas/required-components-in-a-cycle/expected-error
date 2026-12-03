@@ -1,0 +1,1 @@
+cert-manager/component.yaml: component 'cert-manager' (syncWave 1) requires 'kargo' (syncWave 1), so it must take a later syncWave to sync after it (a cycle in requires is refused this way)

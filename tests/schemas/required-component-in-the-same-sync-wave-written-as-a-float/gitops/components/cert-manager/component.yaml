@@ -1,0 +1,10 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: cert-manager
+description: cert-manager, in the sync wave of kargo.
+namespace: cert-manager
+baseline: false
+syncWave: 2.0
+targets:
+  - kind

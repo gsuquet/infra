@@ -1,0 +1,11 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: cert-manager
+description: cert-manager, which requires kargo back.
+namespace: cert-manager
+baseline: false
+requires:
+  - kargo
+targets:
+  - kind
