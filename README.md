@@ -207,7 +207,7 @@ gitops/components/<c>/tests/cluster/<check>/check
 Each pull request that changes GitOps files gets one comment, updated on each push, with the diff of the rendered
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally. Each revision
 renders with its own tasks, so `--base` and `--head` run the code of those revisions, and the job fails when either
-fails to render.
+fails to render. The comment names the pull request head it describes, or the head that failed to render.
 Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).

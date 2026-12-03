@@ -25,7 +25,6 @@ pod_security_label_prefix=pod-security.kubernetes.io/
 minimum_workers_to_drain=2
 minimum_highly_available_replicas=2
 highly_available=highly-available
-kubectl_command="${KUBECTL:-kubectl}"
 
 [ -f "$cluster_file" ] || {
   log_error "$cluster_file is missing"
