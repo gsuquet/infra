@@ -3,6 +3,7 @@ set -euo pipefail
 
 sources="$COMPONENT_DIR/sources"
 initial_admin_secret=argocd-initial-admin-secret
+argocd_secret=argocd-secret
 disabled_message='Account admin is disabled'
 poll_seconds=1
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
@@ -66,8 +67,16 @@ true | false) ;;
 *) fail "admin.enabled of the merged argo-cd values of $CLUSTER is '$enabled', neither true nor false" ;;
 esac
 
-password="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
-[ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
+admin_password_set="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_secret" --output json | jq '.data // {} | has("admin.password")')" ||
+  fail "cannot read $argocd_secret in $NAMESPACE"
+if [ "$enabled" = false ] && [ "$admin_password_set" = false ]; then
+  password="$(head -c 32 /dev/urandom | base64)"
+  without_password=true
+else
+  password="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --output jsonpath='{.data.password}' | base64 -d)"
+  [ -n "$password" ] || fail "$initial_admin_secret in $NAMESPACE holds no password to log in as admin with"
+  without_password=false
+fi
 
 kubectl port-forward --namespace "$NAMESPACE" service/argocd-server :443 >"$work/port-forward.log" 2>&1 &
 port_forward=$!
@@ -78,6 +87,10 @@ if [ "$enabled" = true ]; then
   jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 ||
     fail "the merged values of $CLUSTER enable the admin account, but its login with the password of $initial_admin_secret returned no token: $(error_of "$answer")"
   printf 'admin logged in through port-forward with the password of %s, as the merged values of %s enable\n' "$initial_admin_secret" "$CLUSTER"
+elif [ "$without_password" = true ]; then
+  jq -e '.token | length > 0' <<<"$answer" >/dev/null 2>&1 &&
+    fail "the merged values of $CLUSTER disable the admin account, which has no password in $argocd_secret, but a login with a random password returned a token"
+  printf 'argocd-server refused admin, which has no password in %s since the merged values of %s disabled it from the start: %s\n' "$argocd_secret" "$CLUSTER" "$(error_of "$answer")"
 else
   [ "$(jq -r '.message // ""' <<<"$answer" 2>/dev/null)" = "$disabled_message" ] ||
     fail "the merged values of $CLUSTER disable the admin account, but its login with the password of $initial_admin_secret returned: $(error_of "$answer")"
