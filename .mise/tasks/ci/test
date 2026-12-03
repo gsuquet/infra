@@ -5,12 +5,17 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
 require git
+
+refuse_the_case_folders_not_run_by ci:test ci
 
 changes="$PWD/.mise/tasks/ci/changes"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+changes_stderr="$work/changes.stderr"
 failures=0
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -19,19 +24,25 @@ export GIT_COMMITTER_NAME=ci-test GIT_COMMITTER_EMAIL=ci-test@example.invalid
 
 jobs_selected_by_a_commit_that_changes() {
   local file="$1" repository
-  repository="$(mktemp -d "$work/repository.XXXXXX")"
-  git -C "$repository" init --quiet
-  git -C "$repository" commit --quiet --allow-empty -m base
-  mkdir -p "$repository/$(dirname "$file")"
-  printf 'changed\n' > "$repository/$file"
-  git -C "$repository" add -- "$file"
-  git -C "$repository" commit --quiet -m change
-  (cd "$repository" && "$changes" --base HEAD^1 2> /dev/null) | sed -n 's/=true$//p' | paste -sd ' ' -
+  : > "$changes_stderr"
+  repository="$(mktemp -d "$work/repository.XXXXXX")" || return 1
+  git -C "$repository" init --quiet || return 1
+  git -C "$repository" commit --quiet --allow-empty -m base || return 1
+  mkdir -p "$repository/$(dirname "$file")" || return 1
+  printf 'changed\n' > "$repository/$file" || return 1
+  git -C "$repository" add -- "$file" || return 1
+  git -C "$repository" commit --quiet -m change || return 1
+  (cd "$repository" && "$changes" --base HEAD^1 2> "$changes_stderr" > "$repository.out") || return 1
+  sed -n 's/=true$//p' "$repository.out" | paste -sd ' ' -
 }
 
 check_selects() {
   local file="$1" expected="$2" selected
-  selected="$(jobs_selected_by_a_commit_that_changes "$file")"
+  selected="$(jobs_selected_by_a_commit_that_changes "$file")" || {
+    log_error "$file: ci:changes failed: $(cat "$changes_stderr")"
+    failures=$((failures + 1))
+    return
+  }
   if [ "$selected" = "$expected" ]; then
     log_info "$file: selects $expected"
   else
