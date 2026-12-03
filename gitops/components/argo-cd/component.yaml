@@ -12,6 +12,12 @@ baseline: true
 podSecurity:
   enforce: restricted
 singleReplicaWorkloads:
+  - kind: StatefulSet
+    name: argocd-application-controller
+    reason: >-
+      Argo CD gives each cluster to one controller shard, and this cluster
+      manages only itself, so a second replica would reconcile nothing and
+      never take over.
   - kind: Deployment
     name: argocd-redis
     reason: >-

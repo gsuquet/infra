@@ -8,11 +8,8 @@ argo-cd:
         whenUnsatisfiable: DoNotSchedule
         nodeTaintsPolicy: Honor
   controller:
-    replicas: 2
+    replicas: 1
     priorityClassName: platform-critical
-    pdb:
-      enabled: true
-      minAvailable: 1
     resources:
       requests:
         cpu: 100m

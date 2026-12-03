@@ -31,11 +31,8 @@ argo-cd:
       annotations:
         argocd.argoproj.io/sync-options: Prune=false,Delete=false
   controller:
-    pdb:
-      enabled: true
-      minAvailable: 1
     priorityClassName: platform-critical
-    replicas: 2
+    replicas: 1
     resources:
       limits:
         memory: 1Gi

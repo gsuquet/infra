@@ -49,22 +49,23 @@ and that it answers from the node network, and checks that pod traffic between t
 Argo CD's RBAC and act with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as
 `loc-kind-01`, sets `configs.cm.admin.enabled: true` under the `argo-cd` values of its cluster file; that account then
 holds `role:admin` through Argo CD's built-in policy, reached with `kubectl port-forward`. On a highly available
-cluster, the application controller, the repo-server and the server run 2 replicas, each with a PodDisruptionBudget of
-`minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a tainted control
-plane is not counted as an empty node. The 2 controllers share the clusters by shard: with one cluster, one controller
-reconciles every Application, and a drain or a crash pauses reconciliation until its pod is back, while the other
-server keeps serving. A drain leaves both replicas of each pair on the remaining worker: once the node is back,
-`kubectl -n argocd rollout restart deployment/argocd-server deployment/argocd-repo-server` spreads them again. Redis
-runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica on each. The
-notifications controller runs one replica too, since each replica would post every deployed status. `argocd` enforces
-Pod Security `restricted`. Every Argo CD pod has CPU and memory requests, a memory limit and no CPU limit, and the
-`platform-critical` PriorityClass, which `argo-cd` renders on every cluster for the platform controllers, Argo CD,
-cert-manager and Kargo. The class lives in `argo-cd` because it is the only baseline component on every target that
-`cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps
-it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job is the exception: Argo CD runs it as a
-PreSync hook, before the sync that would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a
-cluster before any component that uses `platform-critical`: otherwise that component's new pods are refused admission
-and its Application stays Progressing until `argo-cd` arrives.
+cluster, the repo-server and the server run 2 replicas, each with a PodDisruptionBudget of `minAvailable: 1` and a
+topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a tainted control plane is not counted as an
+empty node. The application controller runs one replica everywhere: Argo CD gives each managed cluster to a single
+controller shard and never moves it to another replica, so with one cluster a second controller would stay idle. A
+drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
+serving. A drain leaves both replicas of each server and repo-server pair on the remaining worker: once the node is
+back, `kubectl -n argocd rollout restart deployment/argocd-server deployment/argocd-repo-server` spreads them again.
+Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica on
+each. The notifications controller runs one replica too, since each replica would post every deployed status. `argocd`
+enforces Pod Security `restricted`. Every Argo CD pod has CPU and memory requests, a memory limit and no CPU limit,
+and the `platform-critical` PriorityClass, which `argo-cd` renders on every cluster for the platform controllers, Argo
+CD, cert-manager and Kargo. The class lives in `argo-cd` because it is the only baseline component on every target
+that `cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false`
+keeps it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job is the exception: Argo CD runs it
+as a PreSync hook, before the sync that would create the PriorityClass on a cluster that lacks it. Promote `argo-cd`
+to a cluster before any component that uses `platform-critical`: otherwise that component's new pods are refused
+admission and its Application stays Progressing until `argo-cd` arrives.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:

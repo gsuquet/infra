@@ -2,10 +2,6 @@
 argo-cd:
   global:
     topologySpreadConstraints: []
-  controller:
-    replicas: 1
-    pdb:
-      enabled: false
   server:
     replicas: 1
     pdb:
