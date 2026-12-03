@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs that model the CRD: one kubectl wait per CRD, for its status.conditions then Established within one TIMEOUT, passes whether its conditions NamesAccepted and Established are written at once or still null at the first call, and fails on a CRD never Established. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, with kind's bridge driver, IP masquerade and the MTU of the default bridge when it has one, silently when KIND_EXPERIMENTAL_DOCKER_NETWORK=kind, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another or a second IPv4 subnet, a CIDR or start and stop pool block outside the subnet, an overlap that Docker reports, naming the networks it lists that hold the subnet, another create failure, naming the full create command, and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs that model the CRD: one kubectl wait per CRD, for its status.conditions then Established within one TIMEOUT, passes whether its conditions NamesAccepted=True and Established=True are written at once or still null at the first call, and fails showing the type, status and reason of each condition on a CRD left at Established=False or whose names conflict. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, with kind's bridge driver, IP masquerade and the MTU of the default bridge when it has one, silently when KIND_EXPERIMENTAL_DOCKER_NETWORK=kind, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another or a second IPv4 subnet, a CIDR or start and stop pool block outside the subnet, an overlap that Docker reports, naming the networks it lists that hold the subnet, another create failure, naming the full create command, and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -261,9 +261,13 @@ STUB
 set -euo pipefail
 printf '%s\n' "$*" >> "$CLUSTER_TEST_KUBECTL_CALLS"
 call="$*"
-crd="${call##* crd/}"
+crd=""
+for arg in "$@"; do
+  [[ "$arg" != crd/* ]] || crd="${arg#crd/}"
+done
 conditions=null
-[ "$(grep -cF -- " crd/$crd" "$CLUSTER_TEST_KUBECTL_CALLS")" -lt "$CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL" ] \
+[ -z "$crd" ] \
+  || [ "$(grep -cF -- " crd/$crd" "$CLUSTER_TEST_KUBECTL_CALLS")" -lt "$CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL" ] \
   || conditions="$CLUSTER_TEST_CRD_CONDITIONS"
 fails() {
   printf 'error: %s\n' "$1" >&2
@@ -283,7 +287,7 @@ met() {
       ;;
     "--for=condition=Established")
       [ "$conditions" != null ] || fails '.status.conditions accessor error: <nil> is of the type <nil>, expected []interface{}'
-      [[ " $conditions " == *" Established "* ]]
+      [[ " $conditions " =~ \ Established=True[:\ ] ]]
       ;;
     *)
       printf 'kubectl stub: unexpected wait: %s\n' "$1" >&2
@@ -300,11 +304,22 @@ wait_for_each_in_order() {
     met "$for" || fails "timed out waiting for the condition on customresourcedefinitions/$crd"
   done
 }
+print_type_status_reason_message() {
+  local condition type_status
+  [ "$conditions" != null ] || return 0
+  for condition in $conditions; do
+    type_status="${condition%%:*}"
+    printf '%s\t%s\t%s\t\n' "${type_status%%=*}" "${type_status#*=}" "$([[ "$condition" != *:* ]] || printf '%s' "${condition#*:}")"
+  done
+}
 case "$call" in
   "get application --namespace argocd argo-cd-apps") exit 1 ;;
   "rollout status --namespace kube-system --selector k8s-app=kube-dns "*) ;;
   "apply --server-side "*) cat > /dev/null ;;
   "wait --for="*" --timeout="*" crd/$crd") wait_for_each_in_order "$@" ;;
+  "get crd/$crd --output=jsonpath={range .status.conditions[*]}{.type}{\"\t\"}{.status}{\"\t\"}{.reason}{\"\t\"}{.message}{\"\n\"}{end}")
+    print_type_status_reason_message
+    ;;
   *)
     printf 'kubectl stub: unexpected call: %s\n' "$*" >&2
     exit 2
@@ -352,18 +367,26 @@ STUB
   }
 
   local label conditions_from_call
-  for label in "CRD conditions NamesAccepted and Established written at once:1" \
-    "CRD conditions null at the first call, then NamesAccepted and Established:2"; do
+  for label in "CRD conditions NamesAccepted=True and Established=True written at once:1" \
+    "CRD conditions null at the first call, then NamesAccepted=True and Established=True:2"; do
     conditions_from_call="${label##*:}"
     label="${label%:*}"
-    if run_cluster_bootstrap "$label" 30s "$conditions_from_call" "NamesAccepted Established" 0 \
+    if run_cluster_bootstrap "$label" 30s "$conditions_from_call" "NamesAccepted=True Established=True" 0 \
       "$cluster bootstrapped: Argo CD now owns it"; then
       expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 30s "${crds[@]}" || true
     fi
   done
-  label="CRD conditions null, then NamesAccepted, never Established"
-  if run_cluster_bootstrap "$label" 2s 2 NamesAccepted 1 \
-    "error: timed out waiting for the condition on customresourcedefinitions/applicationsets.argoproj.io"; then
+  label="CRD conditions null, then NamesAccepted=True, Established=False"
+  if run_cluster_bootstrap "$label" 2s 2 "NamesAccepted=True Established=False:Installing" 1 \
+    "error: timed out waiting for the condition on customresourcedefinitions/applicationsets.argoproj.io" \
+    "crd/applicationsets.argoproj.io is not Established within 2s. Its conditions (type, status, reason, message):" \
+    $'NamesAccepted\tTrue\t\t' $'Established\tFalse\tInstalling\t'; then
+    expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 2s applicationsets.argoproj.io || true
+  fi
+  label="CRD names in conflict: NamesAccepted=False, Established=False"
+  if run_cluster_bootstrap "$label" 2s 1 "NamesAccepted=False:ListKindConflict Established=False:NotAccepted" 1 \
+    "crd/applicationsets.argoproj.io is not Established within 2s. Its conditions (type, status, reason, message):" \
+    $'NamesAccepted\tFalse\tListKindConflict\t' $'Established\tFalse\tNotAccepted\t'; then
     expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 2s applicationsets.argoproj.io || true
   fi
   [ "$bootstrap_failures" -eq 0 ]

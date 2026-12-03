@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first (each CRD waited for, within one TIMEOUT, until the API server has written its status.conditions, then until Established), except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
+#MISE description="Hand a new cluster over to Argo CD: apply its gateway-api, cilium and argo-cd from gitops-platform main once, Namespaces, PriorityClasses and CRDs first (each CRD waited for, within one TIMEOUT, until the API server has written its status.conditions, then until Established, or failing with its conditions), except resources annotated SkipDryRunOnMissingResource=true (Argo CD applies them once their controller has installed the CRD), then its notifications Secret from the key of the GitHub App that the infra.gsuquet.com/github-app annotation of the rendered argocd-notifications-cm names (~/.config/infra/github-apps/<app>.pem), then the root Application"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/ here and in gitops-platform"
 #USAGE flag "--force" help="Run on a cluster that is already bootstrapped: the recovery of a broken Argo CD"
@@ -104,8 +104,16 @@ apply_as_argocd_or_fail_when_none_selected() {
 namespaces_priority_classes_and_crds='.kind == "Namespace" or .kind == "PriorityClass" or .kind == "CustomResourceDefinition"'
 left_to_argocd_until_their_crd_exists='(.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | test("(^|,) *SkipDryRunOnMissingResource=true *(,|$)"))'
 
-wait_until_established() {
-  "$kubectl_command" wait --for='jsonpath={.status.conditions[0].type}' --for=condition=Established --timeout="$TIMEOUT" "crd/$1"
+crd_conditions_as_type_status_reason_message='jsonpath={range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
+
+wait_until_established_or_show_its_conditions() {
+  local conditions
+  "$kubectl_command" wait --for='jsonpath={.status.conditions[0].type}' --for=condition=Established --timeout="$TIMEOUT" "crd/$1" \
+    && return 0
+  conditions="$("$kubectl_command" get "crd/$1" --output="$crd_conditions_as_type_status_reason_message" || true)"
+  log_error "crd/$1 is not Established within $TIMEOUT. Its conditions (type, status, reason, message):"
+  printf '%s\n' "${conditions:-none written}" >&2
+  exit 1
 }
 
 apply_and_roll_out() {
@@ -119,7 +127,7 @@ apply_and_roll_out() {
 
   if apply_as_argocd_or_fail_when_none_selected "$namespaces_priority_classes_and_crds" "${files[@]}"; then
     for crd in $(yq -N 'select(.kind == "CustomResourceDefinition") | .metadata.name' "${files[@]}"); do
-      wait_until_established "$crd"
+      wait_until_established_or_show_its_conditions "$crd"
     done
   fi
 
