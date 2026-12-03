@@ -105,7 +105,7 @@ namespaces_priority_classes_and_crds='.kind == "Namespace" or .kind == "Priority
 left_to_argocd_until_their_crd_exists='(.metadata.annotations["argocd.argoproj.io/sync-options"] // "" | test("(^|,) *SkipDryRunOnMissingResource=true *(,|$)"))'
 
 wait_until_established() {
-  "$kubectl_command" wait --for='jsonpath={.status.conditions[*].type}' --for=condition=Established --timeout="$TIMEOUT" "crd/$1"
+  "$kubectl_command" wait --for='jsonpath={.status.conditions[0].type}' --for=condition=Established --timeout="$TIMEOUT" "crd/$1"
 }
 
 apply_and_roll_out() {
