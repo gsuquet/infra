@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog and supports each of its targets, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -13,6 +13,7 @@ require jq jsonschema yq
 kind_local_path_provisioner_namespace=local-path-storage
 test_cases=tests/schemas
 cluster_test_fixtures=tests/cluster
+default_sync_wave="$(yq '.properties.syncWave.default' schemas/component.schema.json)"
 deliberately_invalid_cluster_test_fixtures="tests/cluster/check-plan-refused/gitops/components/garbled/component.yaml"
 
 failures=0
@@ -85,9 +86,14 @@ check_the_values_layers() {
   done
 }
 
+sync_wave_of() {
+  DEFAULT="$default_sync_wave" yq '.syncWave // env(DEFAULT)' "$1"
+}
+
 check_the_required_components() {
-  local catalog="$1" file="$2" name required required_file target
+  local catalog="$1" file="$2" name required required_file target wave required_wave
   name="$(yq '.name' "$file")"
+  wave="$(sync_wave_of "$file")"
   while IFS= read -r required; do
     [ -n "$required" ] || continue
     required_file="$catalog/$required/component.yaml"
@@ -98,6 +104,10 @@ check_the_required_components() {
     if [ ! -f "$required_file" ]; then
       fail "$file: component '$name' requires '$required', which is not in the catalog ($required_file)"
       continue
+    fi
+    if required_wave="$(sync_wave_of "$required_file" 2> /dev/null)" && [[ "$required_wave" =~ ^[0-9]+$ ]]; then
+      [ "$wave" -gt "$required_wave" ] \
+        || fail "$file: component '$name' (syncWave $wave) requires '$required' (syncWave $required_wave), so it must take a later syncWave to sync after it"
     fi
     while IFS= read -r target; do
       [ -n "$target" ] || continue

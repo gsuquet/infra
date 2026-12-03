@@ -1,0 +1,6 @@
+---
+apiVersion: v2
+name: cert-manager
+description: Empty chart of an invalid GitOps root.
+type: application
+version: 0.1.0
