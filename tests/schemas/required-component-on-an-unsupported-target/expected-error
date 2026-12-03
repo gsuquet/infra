@@ -1,0 +1,1 @@
+kargo/component.yaml: component 'kargo' supports the target 'talos', but the component 'cert-manager' it requires does not

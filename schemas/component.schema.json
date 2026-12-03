@@ -62,6 +62,17 @@
       },
       "type": "object"
     },
+    "requires": {
+      "description": "Catalog components that this component needs on its cluster, such as cert-manager for a chart that renders Certificates. schemas:check rejects a required component that is not in the catalog or does not list every target of this one, and a cluster that enables this component without each required one.",
+      "items": {
+        "maxLength": 53,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
     "singleReplicaWorkloads": {
       "description": "Workloads of the component, in its namespace, that run one replica on every availability, because they cannot run more. On a highly-available cluster, cluster:check needs at least 2 ready replicas and a PodDisruptionBudget for each Deployment and StatefulSet that the component's Application tracks with replicas above 0, except these; it does not see the workloads an operator or a hook creates, and warns about an entry its Application does not track in the component's namespace. schemas:check rejects a kind and name declared twice.",
       "items": {

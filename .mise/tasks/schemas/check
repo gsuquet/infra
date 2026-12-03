@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog and supports each of its targets, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -85,6 +85,40 @@ check_the_values_layers() {
   done
 }
 
+check_the_required_components() {
+  local catalog="$1" file="$2" name required required_file target
+  name="$(yq '.name' "$file")"
+  while IFS= read -r required; do
+    [ -n "$required" ] || continue
+    required_file="$catalog/$required/component.yaml"
+    if [ "$required" = "$name" ]; then
+      fail "$file: component '$name' requires itself"
+      continue
+    fi
+    if [ ! -f "$required_file" ]; then
+      fail "$file: component '$name' requires '$required', which is not in the catalog ($required_file)"
+      continue
+    fi
+    while IFS= read -r target; do
+      [ -n "$target" ] || continue
+      TARGET="$target" yq -e '.targets | any_c(. == strenv(TARGET))' "$required_file" > /dev/null 2>&1 \
+        || fail "$file: component '$name' supports the target '$target', but the component '$required' it requires does not"
+    done < <(yq '.targets[]' "$file")
+  done < <(yq '.requires // [] | .[]' "$file")
+}
+
+check_the_required_components_are_enabled() {
+  local catalog="$1" file="$2" component required
+  while IFS= read -r component; do
+    [ -f "$catalog/$component/component.yaml" ] || continue
+    while IFS= read -r required; do
+      [ -n "$required" ] || continue
+      COMPONENT="$required" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$file" > /dev/null 2>&1 \
+        || fail "$file: component '$component' requires '$required', which the cluster does not enable"
+    done < <(yq '.requires // [] | .[]' "$catalog/$component/component.yaml")
+  done < <(yq '.components[].name' "$file")
+}
+
 check_catalog() {
   local catalog="$1" file dir name workload
   for file in "$catalog"/*/component.yaml; do
@@ -98,6 +132,7 @@ check_catalog() {
       [ -z "$workload" ] || fail "$file: singleReplicaWorkloads declares $workload more than once"
     done < <(yq '[.singleReplicaWorkloads // [] | .[] | .kind + "/" + .name] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "$file")
     check_the_values_layers "$file"
+    check_the_required_components "$catalog" "$file"
   done
   for dir in "$catalog"/*/; do
     [ -d "$dir" ] || continue
@@ -188,6 +223,7 @@ check_cluster() {
   done < <(yq '.components[].name' "$file")
 
   check_baseline_components_are_enabled "$catalog" "$file" "$target"
+  check_the_required_components_are_enabled "$catalog" "$file"
 
   github_app="$(github_app_of "$file")" || {
     fail "$file: cannot tell its GitHub App"

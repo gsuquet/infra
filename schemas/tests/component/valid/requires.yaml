@@ -1,0 +1,11 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: kargo
+description: Kargo, which needs cert-manager for its webhook certificates.
+namespace: kargo
+baseline: false
+requires:
+  - cert-manager
+targets:
+  - kind

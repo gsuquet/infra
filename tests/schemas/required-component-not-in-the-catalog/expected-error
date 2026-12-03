@@ -1,0 +1,1 @@
+kargo/component.yaml: component 'kargo' requires 'cert-manager', which is not in the catalog
