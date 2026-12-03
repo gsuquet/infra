@@ -1,3 +1,8 @@
+ciliumNetworkPolicies:
+  controllerHosts:
+  - github.com
+  - api.github.com
+  enabled: false
 githubWebhookReceiver:
   name: github
   secretName: github-webhook
@@ -5,8 +10,29 @@ kargo:
   api:
     adminAccount:
       enabled: false
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    replicas: 2
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 20m
+        memory: 64Mi
     rollouts:
       integrationEnabled: false
+    topologySpreadConstraints:
+    - labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: api
+          app.kubernetes.io/instance: kargo
+      matchLabelKeys:
+      - pod-template-hash
+      maxSkew: 1
+      nodeTaintsPolicy: Honor
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
   controller:
     argocd:
       integrationEnabled: false
@@ -15,8 +41,83 @@ kargo:
       name: Kargo
       signingKeySecret:
         name: kargo-git-signing-key
+    resources:
+      limits:
+        memory: 1Gi
+      requests:
+        cpu: 50m
+        memory: 128Mi
     rollouts:
       integrationEnabled: false
+  externalWebhooksServer:
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    replicas: 2
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 10m
+        memory: 32Mi
+    topologySpreadConstraints:
+    - labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: external-webhooks-server
+          app.kubernetes.io/instance: kargo
+      matchLabelKeys:
+      - pod-template-hash
+      maxSkew: 1
+      nodeTaintsPolicy: Honor
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+  garbageCollector:
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
+  global:
+    priorityClassName: platform-critical
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+  managementController:
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
+  webhooksServer:
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    replicas: 2
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
+    topologySpreadConstraints:
+    - labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: kubernetes-webhooks-server
+          app.kubernetes.io/instance: kargo
+      matchLabelKeys:
+      - pod-template-hash
+      maxSkew: 1
+      nodeTaintsPolicy: Honor
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
 promotion:
   deployedStatus:
     context: deployed/%s/%s

@@ -1,0 +1,3 @@
+---
+ciliumNetworkPolicies:
+  enabled: true

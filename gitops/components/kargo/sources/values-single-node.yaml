@@ -1,0 +1,17 @@
+---
+kargo:
+  api:
+    replicas: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []
+  webhooksServer:
+    replicas: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []
+  externalWebhooksServer:
+    replicas: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []

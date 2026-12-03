@@ -9,6 +9,23 @@ description: >-
   gitops-platform pull requests, generated from the promotion pipelines.
 namespace: kargo
 baseline: false
+requires:
+  - cert-manager
+podSecurity:
+  enforce: restricted
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: kargo-controller
+    reason: >-
+      The chart fixes its replicas at 1 with the Recreate strategy, and the
+      controller elects no leader, so a second replica would run every
+      Promotion step, such as a push or a pull request merge, twice.
+  - kind: Deployment
+    name: kargo-management-controller
+    reason: >-
+      The chart fixes its replicas at 1 with the Recreate strategy, and the
+      management controller elects no leader, so a second replica would
+      reconcile every Project and its RBAC at the same time as the first.
 syncWave: 3
 targets:
   - kind
