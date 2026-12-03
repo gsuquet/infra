@@ -367,5 +367,5 @@ jobs:
           minimum_release_age: 3d
           install_args: shellcheck shfmt
 
-      - name: Lint the mise task scripts with shellcheck and shfmt
+      - name: Lint the mise task scripts and the cluster checks with shellcheck and shfmt
         run: mise run lint:shell
