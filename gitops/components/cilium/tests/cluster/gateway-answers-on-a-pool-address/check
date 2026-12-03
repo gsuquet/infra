@@ -97,7 +97,7 @@ check_that_the_address_is_on_the_kind_network() {
     [ -n "$subnet" ] || continue
     in_cidr "$address" "$subnet" && return 0
   done <<<"$subnets"
-  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters assume 172.18.0.0/16, so with no kind cluster running, recreate it with docker network rm kind && docker network create --subnet 172.18.0.0/16 kind, and keep the pool of the cluster file; if Docker reports that the pool overlaps, remove or move the network that holds 172.18.0.0/16 (docker network ls, docker network inspect) (https://github.com/gsuquet/infra/issues/142)"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters lie in 172.18.0.0/16, which .mise/tasks/_lib/kind-network.sh declares, so with no kind cluster running, run docker network rm kind, then mise run cluster:up creates it on that subnet; keep the pool of the cluster file"
 }
 
 delete_the_check_namespace
