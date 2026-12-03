@@ -14,7 +14,7 @@ source .mise/tasks/cluster/_lib.sh
 
 kind_command="${KIND:-kind}"
 docker_command="${DOCKER:-docker}"
-require "$terraform_command" kubectl yq
+require "$terraform_command" "$kubectl_command" yq
 
 cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"

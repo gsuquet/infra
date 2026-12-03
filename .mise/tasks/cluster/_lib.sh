@@ -3,6 +3,7 @@
 ROOT_APPLICATION="argo-cd-apps"
 ARGOCD_NAMESPACE="argocd"
 terraform_command="${TERRAFORM:-terraform}"
+kubectl_command="${KUBECTL:-kubectl}"
 
 cluster_root() {
   local dir="clusters/$1"
@@ -41,7 +42,7 @@ cluster_kubeconfig() {
 }
 
 bootstrapped() {
-  kubectl get application --namespace "$ARGOCD_NAMESPACE" "$ROOT_APPLICATION" > /dev/null 2>&1
+  "$kubectl_command" get application --namespace "$ARGOCD_NAMESPACE" "$ROOT_APPLICATION" > /dev/null 2>&1
 }
 
 component_check_folders() {

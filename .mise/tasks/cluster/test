@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another IPv4 subnet, a pool block outside the subnet, an overlap that Docker reports and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs that model the CRD: one kubectl wait per CRD, for its status.conditions then Established within one TIMEOUT, passes whether the conditions are written at once or still null at the first call, and fails on a CRD never Established. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another IPv4 subnet, a pool block outside the subnet, an overlap that Docker reports and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -227,6 +227,125 @@ STUB
   [ "$run_failures" -eq 0 ]
 }
 
+bootstrap_work=""
+remove_the_bootstrap_work() {
+  [ -z "$bootstrap_work" ] || rm -rf "$bootstrap_work"
+}
+
+check_the_bootstrap_of() {
+  local case="$1" infra stubs gitops_platform bootstrap_failures=0
+  local cluster=loc-test-01 crds=(applicationsets.argoproj.io appprojects.argoproj.io)
+  bootstrap_work="$(mktemp -d)"
+  trap remove_the_bootstrap_work EXIT
+  infra="$bootstrap_work/infra"
+  stubs="$bootstrap_work/bin"
+  gitops_platform="$bootstrap_work/gitops-platform"
+  mkdir -p "$infra/clusters/$cluster" "$stubs"
+  ln -s "$PWD/.mise" "$infra/.mise"
+  : > "$infra/clusters/$cluster/main.tf"
+  : > "$infra/clusters/$cluster/kubeconfig"
+  cp -R "$case/gitops-platform" "$gitops_platform"
+  isolated_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"; }
+  isolated_git -C "$gitops_platform" init --quiet --initial-branch=main
+  isolated_git -C "$gitops_platform" add --all
+  isolated_git -C "$gitops_platform" -c user.name=cluster-test -c user.email=cluster-test@example.com \
+    commit --quiet --message "rendered clusters"
+  cat > "$stubs/terraform" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$2 $3" = "output -raw" ] || exit 1
+printf './kubeconfig'
+STUB
+  cat > "$stubs/kubectl" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$CLUSTER_TEST_KUBECTL_CALLS"
+call="$*"
+crd="${call##* crd/}"
+conditions_written() {
+  [ "$CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL" != never ] \
+    && [ "$(grep -cF -- " crd/$crd" "$CLUSTER_TEST_KUBECTL_CALLS")" -ge "$CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL" ]
+}
+established() { conditions_written && [ "$CLUSTER_TEST_CRD_ESTABLISHED" = true ]; }
+timed_out() {
+  printf 'error: timed out waiting for the condition on customresourcedefinitions/%s\n' "$crd" >&2
+  exit 1
+}
+case "$call" in
+  "get application --namespace argocd argo-cd-apps") exit 1 ;;
+  "rollout status --namespace kube-system --selector k8s-app=kube-dns "*) ;;
+  "apply --server-side "*) cat > /dev/null ;;
+  "wait --for=jsonpath={.status.conditions[*].type} --for=condition=Established --timeout="*" crd/$crd")
+    [ "$CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL" != never ] || timed_out
+    [ "$CLUSTER_TEST_CRD_ESTABLISHED" = true ] || timed_out
+    ;;
+  "wait --for=condition=Established --timeout="*" crd/$crd")
+    conditions_written || {
+      printf 'error: .status.conditions accessor error: <nil> is of the type <nil>, expected []interface{}\n' >&2
+      exit 1
+    }
+    established || timed_out
+    ;;
+  *)
+    printf 'kubectl stub: unexpected call: %s\n' "$*" >&2
+    exit 2
+    ;;
+esac
+STUB
+  chmod +x "$stubs/terraform" "$stubs/kubectl"
+
+  expect_the_crd_waits() {
+    local label="$1" calls="$2" timeout="$3" expected
+    shift 3
+    expected="$(for crd in "$@"; do
+      printf 'wait --for=jsonpath={.status.conditions[*].type} --for=condition=Established --timeout=%s crd/%s\n' "$timeout" "$crd"
+    done)"
+    if [ "$(grep '^wait .* crd/' "$calls" || true)" != "$expected" ]; then
+      diff <(grep '^wait .* crd/' "$calls" || true) <(printf '%s\n' "$expected") >&2 || true
+      log_error "$label: the CRDs are not waited for with one kubectl wait each, conditions written then Established, within TIMEOUT $timeout"
+      bootstrap_failures=$((bootstrap_failures + 1))
+      return 1
+    fi
+    log_info "$label: one kubectl wait per CRD, conditions written then Established, within TIMEOUT $timeout"
+  }
+
+  run_cluster_bootstrap() {
+    local label="$1" timeout="$2" conditions_from_call="$3" established="$4" expected_status="$5" log calls status=0 expected missing=""
+    shift 5
+    log="$bootstrap_work/$label.log"
+    calls="$bootstrap_work/$label.calls"
+    : > "$calls"
+    env TIMEOUT="$timeout" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 CLUSTER_TEST_KUBECTL_CALLS="$calls" \
+      CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL="$conditions_from_call" CLUSTER_TEST_CRD_ESTABLISHED="$established" \
+      GITOPS_PLATFORM_URL="file://$gitops_platform" TERRAFORM="$stubs/terraform" KUBECTL="$stubs/kubectl" \
+      MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
+      mise -C "$infra" run cluster:bootstrap "$cluster" > "$log" 2>&1 < /dev/null || status=$?
+    for expected in "$@"; do
+      grep -qF -- "$expected" "$log" || missing+=" '$expected'"
+    done
+    if [ "$status" -ne "$expected_status" ] || [ -n "$missing" ]; then
+      cat "$log" >&2
+      log_error "$label: exit $status, expected exit $expected_status${missing:+, missing$missing}"
+      bootstrap_failures=$((bootstrap_failures + 1))
+      return 1
+    fi
+    log_info "$label: exit $status, $*"
+  }
+
+  local label
+  for label in "CRD conditions written at once:1" "CRD conditions null at the first call:2"; do
+    if run_cluster_bootstrap "${label%:*}" 30s "${label##*:}" true 0 "$cluster bootstrapped: Argo CD now owns it"; then
+      expect_the_crd_waits "${label%:*}" "$bootstrap_work/${label%:*}.calls" 30s "${crds[@]}" || true
+    fi
+  done
+  label="CRD conditions null, then never Established"
+  if run_cluster_bootstrap "$label" 2s 2 false 1 \
+    "error: timed out waiting for the condition on customresourcedefinitions/applicationsets.argoproj.io"; then
+    expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 2s applicationsets.argoproj.io || true
+  fi
+  [ "$bootstrap_failures" -eq 0 ]
+}
+
 if [ -z "${usage_case:-}" ]; then
   component_checks=()
   while IFS= read -r folder; do component_checks+=("$folder"); done < <(component_checks_of_the_catalog || true)
@@ -244,9 +363,13 @@ case "$(basename "$fixtures")" in
     check_the_run_of "$fixtures"
     exit
     ;;
+  bootstrap)
+    check_the_bootstrap_of "$fixtures"
+    exit
+    ;;
   kubeconfig) ;;
   *)
-    log_error "$fixtures: cluster:test runs the cases check-plan, check-plan-refused, check-run and kubeconfig only"
+    log_error "$fixtures: cluster:test runs the cases bootstrap, check-plan, check-plan-refused, check-run and kubeconfig only"
     exit 1
     ;;
 esac
