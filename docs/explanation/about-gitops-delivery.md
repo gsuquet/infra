@@ -172,8 +172,9 @@ names the infra commit. The render moves every CRD to wave -1 and marks it `Prun
 
 **Rendered diff.** On each pull request that changes GitOps files, the `manifests-diff` job runs `manifests:diff`
 between the merge commit and its base, and posts the result as a comment. Each side renders its own `gitops/` with its
-own `.mise/tasks/` and `schemas/`: the base side runs the tasks of `main`, the head side those of the pull request. Both
-use the tools pinned by the checkout that runs the diff, the merge commit in CI. The diff and the job fail when either
+own `.mise/tasks/` and `schemas/`: the base side runs the tasks of the pull request's base branch, `main` for most pull
+requests, and the head side those of the pull request. Both use the tools pinned by the checkout that runs the diff,
+the merge commit in CI. The diff and the job fail when either
 side fails to render, with the render error in the job log; the comment then keeps the diff of the last push that
 rendered.
 
@@ -201,11 +202,13 @@ of its `source` commit.
 
 **Each side renders with its own tasks.** Rendering the base with the head's tasks would show a base that never
 existed: a pull request that changes only `manifests:render` would show no diff, and one that changes the cluster file
-format would fail on a base written in the old format. The base's tasks are `main`'s, merged after review, and a pull
-request cannot change them; the job already runs the pull request's own workflow and tasks, so running `main`'s tasks
-for the base adds no code that the pull request controls. Locally, `--base` and `--head` run the code of the revisions given: pass
-only revisions you trust. Both sides share one set of tools, so a tool bump alone shows no diff here; `manifests:test`
-fails instead when the bump changes the render of its fixtures.
+format would fail on a base written in the old format. The base's tasks are those of the tip of the base branch, the
+first parent of the merge commit. For most pull requests that is `main`, merged after review, which the pull request
+cannot change. A stacked pull request targets another pull request's branch, whose tasks nobody has reviewed yet.
+Either way, the job already runs the merge commit's own workflow and tasks, which contain that tip, and the base's tasks
+run in the same step with the same permissions, so they gain nothing the pull request's code lacks. Locally, `--base`
+and `--head` run the code of the revisions given: pass only revisions you trust. Both sides share one set of tools, so
+a tool bump alone shows no diff here; `manifests:test` fails instead when the bump changes the render of its fixtures.
 
 **Bootstrap as Argo CD's field manager.** Argo CD adopts the bootstrapped objects without a diff, and a field later
 removed from Git leaves the cluster too. Helm hooks, such as the `argocd-redis` secret Job, run once as plain

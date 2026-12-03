@@ -24,16 +24,31 @@ commit_of() {
   git rev-parse --verify "$1^{commit}"
 }
 
+usage_variables_other_than_those_passed_to_render() {
+  compgen -e | grep '^usage_' | grep -vxE 'usage_(source|commit|out)' || true
+}
+
 render_with_its_own_tasks() {
   local commit="$1" side="$2"
-  local tree="$work/source-$side"
+  local tree="$work/source-$side" unset_usage=() name
   mkdir -p "$tree"
   git archive "$commit" gitops schemas .mise/tasks | tar -x -C "$tree"
-  if ! (cd "$tree" && usage_source="$tree/gitops" usage_commit="$commit" usage_out="$work/$side" bash .mise/tasks/manifests/render < /dev/null >&2); then
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    unset_usage+=(-u "$name")
+  done < <(usage_variables_other_than_those_passed_to_render)
+  if ! (cd "$tree" && env ${unset_usage[@]+"${unset_usage[@]}"} usage_source="$tree/gitops" usage_commit="$commit" usage_out="$work/$side" \
+    bash .mise/tasks/manifests/render < /dev/null >&2); then
     log_error "The $side revision ${commit:0:7} fails to render with its own manifests:render"
     exit 1
   fi
-  mkdir -p "$work/$side/clusters"
+  if [ ! -d "$work/$side/clusters" ]; then
+    if [ -n "$(cluster_files "$tree/gitops")" ]; then
+      log_error "The $side revision ${commit:0:7} has cluster files, but its manifests:render wrote no clusters/ folder to --out"
+      exit 1
+    fi
+    mkdir -p "$work/$side/clusters"
+  fi
   find "$work/$side/clusters" -type f -name source -delete
 }
 
