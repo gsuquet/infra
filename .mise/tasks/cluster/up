@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, refuse it on another IPv4 subnet or when Docker reports an overlap, and run kind on it, then create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
+#MISE description="For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, with kind's IP masquerade and the MTU of the default bridge, refuse it on another IPv4 subnet or when Docker reports an overlap, naming the networks that hold the subnet, and run kind on it, then create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
@@ -48,18 +48,43 @@ refuse_a_pool_outside_the_kind_network() {
   exit 1
 }
 
+options_of_the_kind_network() {
+  local mtu
+  printf '%s\n' -o com.docker.network.bridge.enable_ip_masquerade=true
+  mtu="$("$docker_command" network inspect bridge --format '{{ index .Options "com.docker.network.driver.mtu" }}' 2> /dev/null || true)"
+  [[ "$mtu" =~ ^[1-9][0-9]*$ ]] || return 0
+  printf '%s\n' -o "com.docker.network.driver.mtu=$mtu"
+}
+
+networks_overlapping_the_kind_network() {
+  local ids=() id name subnets subnet holders=""
+  while IFS= read -r id; do
+    [ -n "$id" ] && ids+=("$id")
+  done < <("$docker_command" network ls -q 2> /dev/null || true)
+  [ "${#ids[@]}" -gt 0 ] || return 0
+  while read -r name subnets; do
+    for subnet in $subnets; do
+      case "$subnet" in *:*) continue ;; esac
+      ipv4_blocks_overlap "$subnet" "$kind_network_subnet" && holders+="${holders:+, }$name ($subnet)"
+    done
+  done < <("$docker_command" network inspect --format '{{.Name}}{{range .IPAM.Config}} {{.Subnet}}{{end}}' "${ids[@]}" 2> /dev/null || true)
+  printf '%s\n' "$holders"
+}
+
 create_the_kind_network() {
-  local output
-  output="$("$docker_command" network create --subnet "$kind_network_subnet" "$kind_network" 2>&1)" || {
+  local output options=() option holders
+  while IFS= read -r option; do options+=("$option"); done < <(options_of_the_kind_network)
+  output="$("$docker_command" network create "${options[@]}" --subnet "$kind_network_subnet" "$kind_network" 2>&1)" || {
     printf '%s\n' "$output" >&2
     if grep -qi overlap <<< "$output"; then
-      log_error "Docker reports that $kind_network_subnet overlaps the pool of another network: remove or move the network that holds it (docker network ls, docker network inspect <network>), then run mise run cluster:up $cluster again. $cluster not created"
+      holders="$(networks_overlapping_the_kind_network)"
+      log_error "Docker reports that $kind_network_subnet overlaps the pool of another network${holders:+, held by $holders}: remove or move the network that holds it (docker network ls, docker network inspect <network>), then run mise run cluster:up $cluster again. $cluster not created"
     else
       log_error "docker network create --subnet $kind_network_subnet $kind_network failed: $cluster not created"
     fi
     exit 1
   }
-  log_info "Created the Docker network $kind_network on $kind_network_subnet"
+  log_info "Created the Docker network $kind_network on $kind_network_subnet (${options[*]})"
 }
 
 ensure_the_kind_network() {

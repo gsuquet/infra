@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs that model the CRD: one kubectl wait per CRD, for its status.conditions then Established within one TIMEOUT, passes whether the conditions are written at once or still null at the first call, and fails on a CRD never Established. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another IPv4 subnet, a pool block outside the subnet, an overlap that Docker reports and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
+#MISE description="Run each case of tests/cluster/, by its name. bootstrap runs cluster:bootstrap of a fresh cluster from a local gitops-platform with terraform and kubectl stubs that model the CRD: one kubectl wait per CRD, for its status.conditions then Established within one TIMEOUT, passes whether the conditions are written at once or still null at the first call, and fails on a CRD never Established. check-plan and check-plan-refused check that cluster:check --list prints expected/<cluster>/plan for each of its cluster files, or fails with expected/<cluster>/expected-error, and that each expected/<cluster>/ has its cluster file. check-run runs cluster:check on its cluster file with terraform and kubectl stubs: the Applications, Pod Security, availability, single-replica workloads and component check pass and fail, an unreadable Application list fails, the drain is skipped below 2 schedulable workers or after a failed check, drains, uncordons, then waits for the workloads (available replicas for a Deployment, ready replicas for a StatefulSet) and the Applications, uncordons after a failed drain, and fails when the uncordon fails. kubeconfig runs cluster:kubeconfig, cluster:down and cluster:up against throwaway HOME and KUBECONFIG files, with terraform and kind stubs: a merge adds or replaces kind-<cluster> only, keeps the current context, the other entries, a 0600 mode and a backup, refuses an entry it does not own, down removes kind-<cluster> only after the destroy succeeds and fails keeping it otherwise, --prune removes only stale kind entries, and up of a kind cluster refuses before Terraform while kind runs another cluster that has a clusters/<name>/ root or kind fails, but not for the same cluster or a kind cluster of no root, and up of a talos cluster never calls kind, with a docker stub: up of a kind cluster creates the kind network on the declared subnet when it is absent and runs Terraform with KIND_EXPERIMENTAL_DOCKER_NETWORK unset, with kind's IP masquerade and the MTU of the default bridge when it has one, silently when KIND_EXPERIMENTAL_DOCKER_NETWORK=kind, keeps a network on that subnet with or without an IPv6 one, and refuses before Terraform a network on another or a second IPv4 subnet, a CIDR or start and stop pool block outside the subnet, an overlap that Docker reports, naming the networks it lists that hold the subnet, and a docker failure, and up of a talos cluster never calls docker. First fail on a folder of gitops/components/<component>/tests/cluster/ without an executable check, which cluster:check would refuse"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/cluster/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -427,8 +427,14 @@ case "$*" in
     printf 'bridge\nhost\nnone\n'
     [ -z "$subnets" ] || printf 'kind\n'
     ;;
+  "network ls -q") printf 'b1\nh1\nn1\n' && for network in ${CLUSTER_TEST_DOCKER_OTHER_NETWORKS:-}; do printf 'id-%s\n' "${network%%=*}"; done ;;
+  "network inspect --format {{.Name}}{{range .IPAM.Config}} {{.Subnet}}{{end}} "*)
+    printf 'bridge 172.17.0.0/16\nhost\nnone\n'
+    for network in ${CLUSTER_TEST_DOCKER_OTHER_NETWORKS:-}; do printf '%s %s\n' "${network%%=*}" "${network#*=}"; done
+    ;;
   "network inspect kind --format "*) [ -n "$subnets" ] && printf '%s\n' $subnets ;;
-  "network create --subnet "*" kind")
+  "network inspect bridge --format "*) printf '%s\n' "${CLUSTER_TEST_DOCKER_BRIDGE_MTU:-<no value>}" ;;
+  "network create "*" --subnet "*" kind")
     [ -z "${CLUSTER_TEST_DOCKER_CREATE_ERROR:-}" ] || {
       printf '%s\n' "$CLUSTER_TEST_DOCKER_CREATE_ERROR" >&2
       exit 1
@@ -801,11 +807,24 @@ check_up_owns_the_kind_network() {
   label="cluster:up with no kind network"
   up_env=(CLUSTER_TEST_DOCKER_SUBNETS= KIND_EXPERIMENTAL_DOCKER_NETWORK=elsewhere)
   check_up "$label" up-no-network terraform
-  expect_a_docker_call "$label" up-no-network '^network create --subnet 172.18.0.0/16 kind$'
+  expect_a_docker_call "$label" up-no-network '^network create -o com.docker.network.bridge.enable_ip_masquerade=true --subnet 172.18.0.0/16 kind$'
   grep -q ' init .*kind-network=unset$' "$work/up-no-network.calls" \
     || failed "$label" "terraform ran with KIND_EXPERIMENTAL_DOCKER_NETWORK set, so kind may use another network" "$work/up-no-network.calls"
   grep -qF "Ignoring KIND_EXPERIMENTAL_DOCKER_NETWORK=elsewhere" "$work/up-no-network.log" \
     || failed "$label" "no warning that KIND_EXPERIMENTAL_DOCKER_NETWORK is ignored" "$work/up-no-network.log"
+
+  label="cluster:up with no kind network and a default bridge MTU"
+  up_env=(CLUSTER_TEST_DOCKER_SUBNETS= CLUSTER_TEST_DOCKER_BRIDGE_MTU=1400)
+  check_up "$label" up-no-network-mtu terraform
+  expect_a_docker_call "$label" up-no-network-mtu '^network create -o com.docker.network.bridge.enable_ip_masquerade=true -o com.docker.network.driver.mtu=1400 --subnet 172.18.0.0/16 kind$'
+
+  label="cluster:up with KIND_EXPERIMENTAL_DOCKER_NETWORK=kind"
+  up_env=(KIND_EXPERIMENTAL_DOCKER_NETWORK=kind)
+  check_up "$label" up-kind-env terraform
+  grep -q ' init .*kind-network=unset$' "$work/up-kind-env.calls" \
+    || failed "$label" "terraform ran with KIND_EXPERIMENTAL_DOCKER_NETWORK set" "$work/up-kind-env.calls"
+  ! grep -q KIND_EXPERIMENTAL_DOCKER_NETWORK "$work/up-kind-env.log" \
+    || failed "$label" "warned about KIND_EXPERIMENTAL_DOCKER_NETWORK=kind, which names the network already" "$work/up-kind-env.log"
 
   label="cluster:up on a dual-stack kind network on the declared subnet"
   up_env=("CLUSTER_TEST_DOCKER_SUBNETS=172.18.0.0/16 fc00:f853:ccd:e793::/64")
@@ -818,10 +837,22 @@ check_up_owns_the_kind_network() {
     "the Docker network kind has the IPv4 subnet(s) 172.19.0.0/16, not 172.18.0.0/16 that .mise/tasks/_lib/kind-network.sh declares: with no kind cluster running, run docker network rm kind, then mise run cluster:up $cluster creates it"
   expect_no_docker_call "$label" up-other-subnet '^network create'
 
+  label="cluster:up on a kind network with two IPv4 subnets"
+  up_env=("CLUSTER_TEST_DOCKER_SUBNETS=172.18.0.0/16 10.89.0.0/24")
+  check_up "$label" up-two-subnets \
+    "the Docker network kind has the IPv4 subnet(s) 172.18.0.0/16 10.89.0.0/24, not 172.18.0.0/16"
+  expect_no_docker_call "$label" up-two-subnets '^network create'
+
   label="cluster:up when Docker reports an overlap"
   up_env=(CLUSTER_TEST_DOCKER_SUBNETS= "CLUSTER_TEST_DOCKER_CREATE_ERROR=Error response from daemon: invalid pool request: Pool overlaps with other one on this address space")
   check_up "$label" up-overlap \
     "Docker reports that 172.18.0.0/16 overlaps the pool of another network: remove or move the network that holds it (docker network ls, docker network inspect <network>)"
+
+  label="cluster:up when Docker reports an overlap with a network it lists"
+  up_env=(CLUSTER_TEST_DOCKER_SUBNETS= "CLUSTER_TEST_DOCKER_OTHER_NETWORKS=vpn=172.18.4.0/24 lab=10.0.0.0/8 wide=172.16.0.0/12"
+    "CLUSTER_TEST_DOCKER_CREATE_ERROR=Error response from daemon: invalid pool request: Pool overlaps with other one on this address space")
+  check_up "$label" up-overlap-named \
+    "Docker reports that 172.18.0.0/16 overlaps the pool of another network, held by vpn (172.18.4.0/24), wide (172.16.0.0/12): remove or move the network that holds it"
 
   label="cluster:up when docker fails"
   up_env=(CLUSTER_TEST_DOCKER_FAILS=true)
@@ -838,6 +869,21 @@ check_up_owns_the_kind_network() {
   check_up "$label" up-pool-outside \
     "the cilium loadBalancerIPPool block 172.19.255.200/29 lies outside 172.18.0.0/16, the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares"
   expect_no_docker_call "$label" up-pool-outside .
+
+  label="cluster:up with a start and stop block outside the kind network"
+  cat > "$infra/gitops/clusters/$cluster/cluster.yaml" << EOF
+target: kind
+components:
+  - name: cilium
+    values:
+      loadBalancerIPPool:
+        blocks:
+          - start: 172.18.255.250
+            stop: 172.19.0.5
+EOF
+  check_up "$label" up-range-outside \
+    "the cilium loadBalancerIPPool block 172.18.255.250-172.19.0.5 lies outside 172.18.0.0/16"
+  expect_no_docker_call "$label" up-range-outside .
 
   rm -f "$infra/gitops/clusters/$cluster/cluster.yaml"
 }

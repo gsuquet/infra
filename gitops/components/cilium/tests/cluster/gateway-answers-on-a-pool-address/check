@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../../.mise/tasks/_lib/kind-network.sh
+source .mise/tasks/_lib/kind-network.sh
+
 check_namespace=cilium-check-gateway
 gateway=pool-check
 redirect_hostname="gateway-check.invalid"
@@ -20,35 +23,12 @@ remaining_seconds() {
   printf '%s\n' "$left"
 }
 
-integer_of_ipv4() {
-  local a b c d
-  IFS=. read -r a b c d <<<"$1"
-  printf '%s\n' $(((a << 24) + (b << 16) + (c << 8) + d))
-}
-
-in_cidr() {
-  local address prefix mask
-  address="$(integer_of_ipv4 "$1")"
-  prefix="${2#*/}"
-  mask=$(((0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF))
-  [ $((address & mask)) -eq $(($(integer_of_ipv4 "${2%/*}") & mask)) ]
-}
-
-in_range() {
-  local address
-  address="$(integer_of_ipv4 "$1")"
-  [ "$address" -ge "$(integer_of_ipv4 "$2")" ] && [ "$address" -le "$(integer_of_ipv4 "$3")" ]
-}
-
 in_a_pool() {
-  local address="$1" kind first last
-  while read -r kind first last; do
-    case "$kind" in
-    cidr) in_cidr "$address" "$first" && return 0 ;;
-    range) in_range "$address" "$first" "$last" && return 0 ;;
-    esac
+  local address="$1" block
+  while read -r block; do
+    ipv4_block_within "$address/32" "$block" && return 0
   done < <(kubectl get ciliumloadbalancerippools --output json | jq -r '.items[].spec.blocks[]
-    | if .cidr then "cidr \(.cidr)" else "range \(.start) \(.stop)" end')
+    | if .cidr then .cidr else "\(.start)-\(.stop)" end')
   return 1
 }
 
@@ -95,9 +75,9 @@ check_that_the_address_is_on_the_kind_network() {
   [ -n "$subnets" ] || fail "the kind Docker network has no IPv4 subnet"
   while IFS= read -r subnet; do
     [ -n "$subnet" ] || continue
-    in_cidr "$address" "$subnet" && return 0
+    ipv4_block_within "$address/32" "$subnet" && return 0
   done <<<"$subnets"
-  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters lie in 172.18.0.0/16, which .mise/tasks/_lib/kind-network.sh declares, so with no kind cluster running, run docker network rm kind, then mise run cluster:up creates it on that subnet; keep the pool of the cluster file"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters lie in $kind_network_subnet, which $kind_network_declaration declares, so with no kind cluster running, run docker network rm $kind_network, then mise run cluster:up creates it on that subnet; keep the pool of the cluster file"
 }
 
 delete_the_check_namespace
