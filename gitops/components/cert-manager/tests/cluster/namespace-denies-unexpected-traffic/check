@@ -8,6 +8,8 @@ api_server=kubernetes.default.svc
 unlisted_host=example.com
 https_port=443
 connect_seconds=5
+exec_seconds=$((connect_seconds + 10))
+clean_up_seconds=30
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
 
 fail() {
@@ -17,13 +19,20 @@ fail() {
 
 remaining_seconds() {
   local left=$((deadline - SECONDS))
+  [ "$left" -gt "${1:-0}" ] || left="${1:-1}"
   [ "$left" -gt 0 ] || left=1
   printf '%s\n' "$left"
 }
 
+before_the_deadline() {
+  [ "$SECONDS" -lt "$deadline" ] || fail "the check ran out of its $CHECK_TIMEOUT_SECONDS seconds before $*"
+}
+
 delete_the_probes() {
-  kubectl delete pod --namespace "$NAMESPACE" "$probe" --ignore-not-found --wait=true --timeout=120s >/dev/null
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+  kubectl delete pod --namespace "$NAMESPACE" "$probe" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
 }
 
 probe_pod() {
@@ -66,10 +75,10 @@ EOF
 start_the_probes() {
   delete_the_probes
   trap delete_the_probes EXIT
-  kubectl create namespace "$check_namespace" >/dev/null
-  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
-  probe_pod "$check_namespace" | kubectl apply --filename - >/dev/null
-  probe_pod "$NAMESPACE" | kubectl apply --filename - >/dev/null
+  kubectl create namespace "$check_namespace" --request-timeout="$(remaining_seconds)s" >/dev/null
+  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$check_namespace" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$NAMESPACE" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
   kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
     fail "the probe pod in $check_namespace is not Ready"
   kubectl wait --namespace "$NAMESPACE" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
@@ -77,7 +86,9 @@ start_the_probes() {
 }
 
 probe_reaches() {
-  kubectl exec --namespace "$1" "$probe" -- nc -z -w "$connect_seconds" "$2" "$3" </dev/null >/dev/null 2>&1
+  before_the_deadline "probing $2:$3 from $1"
+  kubectl exec --namespace "$1" "$probe" --request-timeout="${exec_seconds}s" -- \
+    nc -z -w "$connect_seconds" "$2" "$3" </dev/null >/dev/null 2>&1
 }
 
 expect_probe_reaches() {
@@ -91,6 +102,7 @@ expect_probe_denied() {
 }
 
 webhook_answers_the_api_server() {
+  before_the_deadline "asking the API server to validate a Certificate"
   kubectl create --dry-run=server --request-timeout="$(remaining_seconds)s" --filename - >/dev/null <<YAML
 apiVersion: cert-manager.io/v1
 kind: Certificate

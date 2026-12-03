@@ -56,6 +56,6 @@ spec:
         - remote-node
       toPorts:
         - ports:
-            - port: "10250"
+            - port: https
               protocol: TCP
 {{- end }}

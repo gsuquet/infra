@@ -99,22 +99,24 @@ namespace and verifies it against the CA with `openssl`. Let's Encrypt issuers w
 need, with Cilium network policies that the `kind` and `talos` values layers of `argo-cd` and `cert-manager` turn on
 (`ciliumNetworkPolicies.enabled`); GKE renders none until it gets its own policies with its first cluster. In each
 namespace, the `default-deny` policy selects every pod, so Cilium drops whatever no policy allows, and allows only:
-ingress from the namespace's own pods and from the node itself, for the kubelet probes; egress to the namespace's own
+ingress from the namespace's own pods and from `host`, the pod's own node and its host-network pods, the kubelet
+and its probes among them; egress to the namespace's own
 pods, to the API server, and to kube-dns through Cilium's DNS proxy, which records the addresses that names resolve
 to. The other policies add what one workload needs and leave the default-deny decision to `default-deny`
 (`enableDefaultDeny: false`): the API server reaches `argocd-server` (for the `services/proxy` of `cluster:check`) and the
-cert-manager webhook; the repo-server reaches the names of `ciliumNetworkPolicies.repoServerHosts` and the notifications
+cert-manager webhook, each on its container port named in the policy (`server`, `https`); the repo-server reaches the names of `ciliumNetworkPolicies.repoServerHosts` and the notifications
 controller those of `ciliumNetworkPolicies.notificationsHosts`, on 443 only, `github.com` and `api.github.com` by
-default. A cluster that syncs from another Git host adds it there in its cluster file. The API server reaches a pod of
-another node from that node's address, which Cilium labels `remote-node` rather than `kube-apiserver`, so both
-policies of the API server also allow `remote-node`, on the one port they open. On kind and Talos, the `argo-cd` layer
+default. A cluster that syncs from another Git host adds it there in its cluster file. The API server's calls to a pod of
+another node arrive from the Cilium host address of the control plane, which Cilium labels `remote-node`: on kind,
+`kube-apiserver` alone never matched them. Both policies of the API server therefore also allow `remote-node`, which
+opens their one port to every other node and its host-network pods. On kind and Talos, the `argo-cd` layer
 also turns off the chart's own NetworkPolicies: Cilium enforces them too and adds their allows to its own, and the
 chart's allow every ingress to `argocd-server` and to the metrics ports. Allows add up and a deny always wins, so a
 later policy that denies, such as the tenant isolation of [#82](https://github.com/gsuquet/infra/issues/82), must not
 select these namespaces. `kube-system`, where Cilium and the Gateway API run, gets no policy. Kargo gets its policies
 with its hardening, [#125](https://github.com/gsuquet/infra/issues/125). `cluster:check` runs a probe pod outside and
 inside each namespace, and checks that the outside pod cannot reach its services, that the inside pod reaches the API
-server and its neighbours but no other host, that each workload with allowed names reaches them and not another host, and
+server and its neighbours but no other host, that each workload with allowed names reaches them and not the names of the other workload or another host, and
 that the API server still calls the cert-manager webhook.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only

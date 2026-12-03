@@ -8,6 +8,8 @@ api_server=kubernetes.default.svc
 unlisted_host=example.com
 https_port=443
 connect_seconds=5
+exec_seconds=$((connect_seconds + 10))
+clean_up_seconds=30
 deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
 
 fail() {
@@ -17,13 +19,20 @@ fail() {
 
 remaining_seconds() {
   local left=$((deadline - SECONDS))
+  [ "$left" -gt "${1:-0}" ] || left="${1:-1}"
   [ "$left" -gt 0 ] || left=1
   printf '%s\n' "$left"
 }
 
+before_the_deadline() {
+  [ "$SECONDS" -lt "$deadline" ] || fail "the check ran out of its $CHECK_TIMEOUT_SECONDS seconds before $*"
+}
+
 delete_the_probes() {
-  kubectl delete pod --namespace "$NAMESPACE" "$probe" --ignore-not-found --wait=true --timeout=120s >/dev/null
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+  kubectl delete pod --namespace "$NAMESPACE" "$probe" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
 }
 
 probe_pod() {
@@ -66,10 +75,10 @@ EOF
 start_the_probes() {
   delete_the_probes
   trap delete_the_probes EXIT
-  kubectl create namespace "$check_namespace" >/dev/null
-  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
-  probe_pod "$check_namespace" | kubectl apply --filename - >/dev/null
-  probe_pod "$NAMESPACE" | kubectl apply --filename - >/dev/null
+  kubectl create namespace "$check_namespace" --request-timeout="$(remaining_seconds)s" >/dev/null
+  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$check_namespace" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$NAMESPACE" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
   kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
     fail "the probe pod in $check_namespace is not Ready"
   kubectl wait --namespace "$NAMESPACE" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
@@ -77,11 +86,14 @@ start_the_probes() {
 }
 
 probe_reaches() {
-  kubectl exec --namespace "$1" "$probe" -- nc -z -w "$connect_seconds" "$2" "$3" </dev/null >/dev/null 2>&1
+  before_the_deadline "probing $2:$3 from $1"
+  kubectl exec --namespace "$1" "$probe" --request-timeout="${exec_seconds}s" -- \
+    nc -z -w "$connect_seconds" "$2" "$3" </dev/null >/dev/null 2>&1
 }
 
 pod_reaches() {
-  kubectl exec --namespace "$NAMESPACE" "$1" --container "$2" -- \
+  before_the_deadline "probing $3:$4 from $1"
+  kubectl exec --namespace "$NAMESPACE" "$1" --container "$2" --request-timeout="${exec_seconds}s" -- \
     timeout "$connect_seconds" bash -c ": </dev/tcp/$3/$4" </dev/null >/dev/null 2>&1
 }
 
@@ -97,18 +109,21 @@ expect_probe_denied() {
 
 pods_of() {
   kubectl get pods --namespace "$NAMESPACE" --selector "app.kubernetes.io/name=$1" --field-selector status.phase=Running \
-    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+    --request-timeout="$(remaining_seconds)s" --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
 }
 
 allowed_hosts_of() {
-  kubectl get ciliumnetworkpolicies.cilium.io --namespace "$NAMESPACE" "$1" --output json |
-    jq -r '.spec.egress // [] | .[].toFQDNs // [] | .[].matchName'
+  local policy hosts
+  policy="$(kubectl get ciliumnetworkpolicies.cilium.io --namespace "$NAMESPACE" "$1" --request-timeout="$(remaining_seconds)s" --output json)" ||
+    fail "cannot read CiliumNetworkPolicy $1 in $NAMESPACE"
+  hosts="$(jq -r '.spec.egress // [] | .[].toFQDNs // [] | .[].matchName' <<<"$policy")" ||
+    fail "cannot read the names that CiliumNetworkPolicy $1 in $NAMESPACE allows"
+  [ -n "$hosts" ] || fail "CiliumNetworkPolicy $1 in $NAMESPACE allows no name"
+  printf '%s\n' "$hosts"
 }
 
 expect_egress_by_name() {
-  local workload="$1" container="$2" policy="$3" hosts host pods pod
-  hosts="$(allowed_hosts_of "$policy")" || fail "cannot read CiliumNetworkPolicy $policy in $NAMESPACE"
-  [ -n "$hosts" ] || fail "CiliumNetworkPolicy $policy in $NAMESPACE allows no host to $workload"
+  local workload="$1" container="$2" policy="$3" allowed="$4" others="$5" host pods pod
   pods="$(pods_of "$workload")" || fail "cannot list the $workload pods in $NAMESPACE"
   [ -n "$pods" ] || fail "no $workload pod runs in $NAMESPACE"
   while IFS= read -r pod; do
@@ -116,12 +131,19 @@ expect_egress_by_name() {
       pod_reaches "$pod" "$container" "$host" "$https_port" ||
         fail "$pod cannot reach $host:$https_port, which CiliumNetworkPolicy $policy allows"
       printf '%s reached %s:%s\n' "$pod" "$host" "$https_port"
-    done <<<"$hosts"
-    ! pod_reaches "$pod" "$container" "$unlisted_host" "$https_port" ||
-      fail "$pod reached $unlisted_host:$https_port, which CiliumNetworkPolicy $policy does not allow"
-    printf '%s denied %s:%s\n' "$pod" "$unlisted_host" "$https_port"
+    done <<<"$allowed"
+    while IFS= read -r host; do
+      ! grep -qxF -- "$host" <<<"$allowed" || continue
+      ! pod_reaches "$pod" "$container" "$host" "$https_port" ||
+        fail "$pod reached $host:$https_port, which CiliumNetworkPolicy $policy does not allow"
+      printf '%s denied %s:%s\n' "$pod" "$host" "$https_port"
+    done <<<"$others"
   done <<<"$pods"
 }
+
+repo_server_hosts="$(allowed_hosts_of allow-repo-server-egress)"
+notifications_hosts="$(allowed_hosts_of allow-notifications-controller-egress)"
+named_hosts="$(sort -u <<<"$repo_server_hosts"$'\n'"$notifications_hosts")"
 
 start_the_probes
 
@@ -134,10 +156,11 @@ expect_probe_denied "$check_namespace" "argocd-server.$NAMESPACE.svc" "$https_po
 expect_probe_reaches "$NAMESPACE" "$api_server" "$https_port" "every pod of $NAMESPACE talks to the API server"
 expect_probe_reaches "$NAMESPACE" argocd-repo-server 8081 "the pods of $NAMESPACE talk to each other"
 expect_probe_reaches "$NAMESPACE" argocd-redis 6379 "the pods of $NAMESPACE talk to each other"
-expect_probe_denied "$NAMESPACE" "$unlisted_host" "$https_port"
 while IFS= read -r host; do
   expect_probe_denied "$NAMESPACE" "$host" "$https_port"
-done < <(allowed_hosts_of allow-repo-server-egress)
+done <<<"$unlisted_host"$'\n'"$named_hosts"
 
-expect_egress_by_name argocd-repo-server repo-server allow-repo-server-egress
-expect_egress_by_name argocd-notifications-controller notifications-controller allow-notifications-controller-egress
+expect_egress_by_name argocd-repo-server repo-server allow-repo-server-egress \
+  "$repo_server_hosts" "$unlisted_host"$'\n'"$notifications_hosts"
+expect_egress_by_name argocd-notifications-controller notifications-controller allow-notifications-controller-egress \
+  "$notifications_hosts" "$unlisted_host"$'\n'"$repo_server_hosts"

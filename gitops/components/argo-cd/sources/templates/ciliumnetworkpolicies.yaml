@@ -56,7 +56,7 @@ spec:
         - remote-node
       toPorts:
         - ports:
-            - port: "8080"
+            - port: server
               protocol: TCP
 ---
 apiVersion: cilium.io/v2
