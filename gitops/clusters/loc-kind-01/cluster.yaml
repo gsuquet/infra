@@ -27,6 +27,5 @@ components:
   - name: argo-cd-apps
   - name: cert-manager
   - name: tenants
-  - name: component-that-does-not-exist
 tenants:
   - example
