@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component"
+#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component. Each revision renders its gitops/ with its own .mise/tasks/ and schemas/ (so it runs the code of --base and --head) and the tools of this checkout. Fails when either revision fails to render"
 #MISE dir="{{config_root}}"
-#USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side, for example origin/main"
-#USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side (committed content only)"
+#USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side with its own tasks, for example origin/main"
+#USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side with its own tasks (committed content only)"
 #USAGE flag "--max-chars <n>" help="Leave out the diff of the components past this many characters of Markdown (default: no limit)"
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -20,14 +20,21 @@ noise_labels='^ *(helm\.sh/chart|app\.kubernetes\.io/version): '
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-render_revision() {
-  local rev="$1" side="$2" commit
-  commit="$(git rev-parse --verify "$rev^{commit}")"
-  mkdir -p "$work/source-$side"
-  git archive "$commit" gitops | tar -x -C "$work/source-$side"
-  mise run manifests:render --source "$work/source-$side/gitops" --commit "$commit" --out "$work/$side" >&2
+commit_of() {
+  git rev-parse --verify "$1^{commit}"
+}
+
+render_with_its_own_tasks() {
+  local commit="$1" side="$2"
+  local tree="$work/source-$side"
+  mkdir -p "$tree"
+  git archive "$commit" gitops schemas .mise/tasks | tar -x -C "$tree"
+  if ! (cd "$tree" && usage_source="$tree/gitops" usage_commit="$commit" usage_out="$work/$side" bash .mise/tasks/manifests/render < /dev/null >&2); then
+    log_error "The $side revision ${commit:0:7} fails to render with its own manifests:render"
+    exit 1
+  fi
+  mkdir -p "$work/$side/clusters"
   find "$work/$side/clusters" -type f -name source -delete
-  printf '%s\n' "${commit:0:7}"
 }
 
 cluster_and_component_dirs() {
@@ -52,8 +59,12 @@ files_with_status() {
   diff_of "$1" --name-status | cut -c1 | grep -c "^$2$" || true
 }
 
-base_short="$(render_revision "$base_rev" base)"
-head_short="$(render_revision "$head_rev" head)"
+base_commit="$(commit_of "$base_rev")"
+head_commit="$(commit_of "$head_rev")"
+render_with_its_own_tasks "$base_commit" base
+render_with_its_own_tasks "$head_commit" head
+base_short="${base_commit:0:7}"
+head_short="${head_commit:0:7}"
 
 summary=""
 sections=""

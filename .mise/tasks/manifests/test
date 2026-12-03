@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and availability of schemas/cluster.schema.json, named <target>-<short name of the availability: single or ha>, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-availability/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-availability/tenants/, on the default GitHub App of tests/manifests/every-target-and-availability/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and availability of schemas/cluster.schema.json, named <target>-<short name of the availability: single or ha>, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-availability/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-availability/tenants/, on the default GitHub App of tests/manifests/every-target-and-availability/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; run manifests:diff in a throwaway git repository holding the .mise/ and schemas/ of this checkout and tests/manifests/upstream-without-the-component/gitops with the GitHub App of every-target-and-availability, and check that it fails with the render error when the base or the head fails to render, that the base renders with its own manifests:render, and that it shows a changed line; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-availability/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
@@ -611,3 +611,68 @@ if ! grep -qF -- "$collision_message" "$work/$collision_case-component.log"; the
   exit 1
 fi
 log_info "$test_cases/$collision_case: --component cilium rejected against its sibling tenants with: $collision_message"
+
+diff_case="upstream-without-the-component"
+diff_work="$work/diff"
+diff_repo="$diff_work/repo"
+diff_render_error="$(expected_error_of "$test_cases/$diff_case")"
+base_tasks_render_error="manifests:render of the base revision's own tasks"
+greeter_change="greeting: hello"
+
+commit_the_diff_repo() {
+  git -C "$diff_repo" add -f -A
+  git -C "$diff_repo" -c user.name=manifests-test -c user.email=manifests-test@example.com \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m "$1"
+  git -C "$diff_repo" rev-parse HEAD
+}
+
+diff_in_the_repo() {
+  (cd "$diff_repo" && MISE_TRUSTED_CONFIG_PATHS="$diff_repo" mise run manifests:diff --base "$1" --head "$2" < /dev/null)
+}
+
+diff_fails_on() {
+  local name="$1" base="$2" head="$3" side="$4" message="$5"
+  local log="$diff_work/$name.log"
+  if diff_in_the_repo "$base" "$head" > "$diff_work/$name.md" 2> "$log"; then
+    cat "$log" "$diff_work/$name.md" >&2
+    log_error "manifests:diff $name: passed although the $side revision fails to render"
+    return 1
+  fi
+  if ! grep -qF -- "$message" "$log" || ! grep -qF -- "The $side revision" "$log"; then
+    cat "$log" >&2
+    log_error "manifests:diff $name: did not report that the $side revision fails to render with: $message"
+    return 1
+  fi
+  log_info "manifests:diff $name: failed with: $message"
+}
+
+mkdir -p "$diff_repo"
+git -c init.defaultBranch=main -c init.templateDir= init -q "$diff_repo"
+git ls-files -z -- .mise schemas | tar --null -T - -cf - | tar -xf - -C "$diff_repo"
+cp -R "$test_cases/$diff_case/gitops" "$diff_repo/gitops"
+cp -R "$github_apps_of_every_generated_cluster" "$diff_repo/gitops/github-apps"
+failing_revision="$(commit_the_diff_repo "kind-upstream does not enable greeter")"
+yq -i '.components = [{"name": "greeter"}]' "$diff_repo/gitops/clusters/kind-upstream/cluster.yaml"
+rendering_revision="$(commit_the_diff_repo "kind-upstream enables greeter")"
+printf 'data:\n  %s\n' "$greeter_change" >> "$diff_repo/gitops/components/greeter/sources/templates/configmap.yaml"
+changed_revision="$(commit_the_diff_repo "greeter greets")"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >&2\nexit 1\n' "$base_tasks_render_error" > "$diff_repo/.mise/tasks/manifests/render"
+failing_tasks_revision="$(commit_the_diff_repo "manifests:render fails")"
+git -C "$diff_repo" checkout -q "$changed_revision"
+
+diff_failures=0
+diff_fails_on base-fails "$failing_revision" "$rendering_revision" base "$diff_render_error" || diff_failures=$((diff_failures + 1))
+diff_fails_on head-fails "$rendering_revision" "$failing_revision" head "$diff_render_error" || diff_failures=$((diff_failures + 1))
+diff_fails_on base-renders-with-its-own-tasks "$failing_tasks_revision" "$rendering_revision" base "$base_tasks_render_error" || diff_failures=$((diff_failures + 1))
+if ! diff_in_the_repo "$rendering_revision" "$changed_revision" > "$diff_work/change.md" 2> "$diff_work/change.log"; then
+  cat "$diff_work/change.log" >&2
+  log_error "manifests:diff change: failed on two revisions that render"
+  diff_failures=$((diff_failures + 1))
+elif ! grep -qF -- "+  $greeter_change" "$diff_work/change.md"; then
+  cat "$diff_work/change.md" >&2
+  log_error "manifests:diff change: does not show the added line '$greeter_change'"
+  diff_failures=$((diff_failures + 1))
+else
+  log_info "manifests:diff change: shows the added line '$greeter_change'"
+fi
+[ "$diff_failures" -eq 0 ] || exit 1
