@@ -169,17 +169,18 @@ start_the_probes
 
 expect_probe_reaches "$check_namespace" "$api_server" "$https_port" "without it, a denial cannot be told from a broken pod network"
 expect_probe_reaches "$check_namespace" "$unlisted_host" "$https_port" "without it, a denial cannot be told from a host that is down"
-expect_probe_denied "$check_namespace" "kargo-api.$NAMESPACE.svc" "$https_port"
-expect_probe_denied "$check_namespace" "kargo-webhooks-server.$NAMESPACE.svc" "$https_port"
-expect_probe_denied "$check_namespace" "kargo-external-webhooks-server.$NAMESPACE.svc" "$https_port"
+expect_probe_reaches "$NAMESPACE" "$api_server" "$https_port" "every pod of $NAMESPACE talks to the API server"
+for service in kargo-api kargo-webhooks-server kargo-external-webhooks-server; do
+  expect_probe_reaches "$NAMESPACE" "$service" "$https_port" "without it, a denial from outside cannot be told from a service without endpoints"
+done
+for service in kargo-api kargo-webhooks-server kargo-external-webhooks-server; do
+  expect_probe_denied "$check_namespace" "$service.$NAMESPACE.svc" "$https_port"
+done
 
 webhooks_server_answers_the_api_server "$project" ||
   fail "the API server could not get an answer from kargo-webhooks-server to validate a Warehouse in $project"
 printf 'the API server called kargo-webhooks-server to validate a Warehouse in %s\n' "$project"
 
-expect_probe_reaches "$NAMESPACE" "$api_server" "$https_port" "every pod of $NAMESPACE talks to the API server"
-expect_probe_reaches "$NAMESPACE" kargo-webhooks-server "$https_port" "the pods of $NAMESPACE talk to each other"
-expect_probe_reaches "$NAMESPACE" kargo-api "$https_port" "the pods of $NAMESPACE talk to each other"
 while IFS= read -r host; do
   expect_probe_denied "$NAMESPACE" "$host" "$https_port"
 done <<<"$unlisted_host"$'\n'"$controller_hosts"

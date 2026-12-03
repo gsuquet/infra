@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog and supports each of its targets, that a cluster enables each component that an enabled one requires, on a target the required one supports, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog and supports each of its targets, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -108,17 +108,13 @@ check_the_required_components() {
 }
 
 check_the_required_components_are_enabled() {
-  local catalog="$1" file="$2" target="$3" component required
+  local catalog="$1" file="$2" component required
   while IFS= read -r component; do
     [ -f "$catalog/$component/component.yaml" ] || continue
     while IFS= read -r required; do
       [ -n "$required" ] || continue
-      if [ -f "$catalog/$required/component.yaml" ] \
-        && ! TARGET="$target" yq -e '.targets | any_c(. == strenv(TARGET))' "$catalog/$required/component.yaml" > /dev/null 2>&1; then
-        fail "$file: component '$component' requires '$required', which does not support the target '$target'"
-      elif ! COMPONENT="$required" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$file" > /dev/null 2>&1; then
-        fail "$file: component '$component' requires '$required', which the cluster does not enable"
-      fi
+      COMPONENT="$required" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$file" > /dev/null 2>&1 \
+        || fail "$file: component '$component' requires '$required', which the cluster does not enable"
     done < <(yq '.requires // [] | .[]' "$catalog/$component/component.yaml")
   done < <(yq '.components[].name' "$file")
 }
@@ -227,7 +223,7 @@ check_cluster() {
   done < <(yq '.components[].name' "$file")
 
   check_baseline_components_are_enabled "$catalog" "$file" "$target"
-  check_the_required_components_are_enabled "$catalog" "$file" "$target"
+  check_the_required_components_are_enabled "$catalog" "$file"
 
   github_app="$(github_app_of "$file")" || {
     fail "$file: cannot tell its GitHub App"

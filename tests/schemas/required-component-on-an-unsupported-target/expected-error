@@ -1,1 +1,1 @@
-tal-01/cluster.yaml: component 'kargo' requires 'cert-manager', which does not support the target 'talos'
+kargo/component.yaml: component 'kargo' supports the target 'talos', but the component 'cert-manager' it requires does not

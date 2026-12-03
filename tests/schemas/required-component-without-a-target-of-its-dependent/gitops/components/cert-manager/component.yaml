@@ -1,9 +1,0 @@
----
-apiVersion: infra.gsuquet.com/v1alpha1
-kind: Component
-name: cert-manager
-description: cert-manager, on kind only.
-namespace: cert-manager
-baseline: false
-targets:
-  - kind

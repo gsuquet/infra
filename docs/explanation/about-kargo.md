@@ -10,8 +10,8 @@ host prerequisites of [#93](https://github.com/gsuquet/infra/issues/93).
 `kargo` installs the Kargo chart without the admin account and without the Argo CD and Argo Rollouts integrations;
 Dex stays off and the external webhook server on, as the chart defaults. It is enabled only on the cluster that
 hosts Kargo, which must also enable `cert-manager`: `kargo` lists it in `requires`, so `schemas:check` refuses a
-cluster without it and a target that cert-manager does not support. For each component enabled on a cluster, it takes the component's pipeline with
-only the stages whose cluster enables it, and renders, in the Project `platform`:
+cluster without it and a `kargo` target that cert-manager does not support. For each component enabled on a cluster, it
+takes the component's pipeline with only the stages whose cluster enables it, and renders, in the Project `platform`:
 
 * one **Warehouse** per component on infra `main`, polled every 24 hours and on the GitHub webhook, whose include
   paths are the render inputs: the component folder with its values layers, every `cluster.yaml` and
@@ -47,10 +47,12 @@ the push and the pull request, 20 for the wait on a manual merge, and 5 for each
 
 The chart follows the platform rules of [About GitOps delivery](about-gitops-delivery.md#how-it-works): Pod Security
 `restricted` on `kargo`, a non-root, read-only container without capabilities or privilege escalation, CPU and memory
-requests, a memory limit and the `platform-critical` PriorityClass on every pod. On a highly available cluster, the API
-server, the Kubernetes webhook server and the external webhook server run 2 replicas, with a PodDisruptionBudget of
-`minAvailable: 1` and a topology spread of one per node; `values-single-node.yaml` brings them back to one replica.
-The controller and the management controller run one replica everywhere.
+requests, a memory limit and the `platform-critical` PriorityClass on every pod. With a CPU request and no CPU limit,
+the chart sets `GOMAXPROCS` from `requests.cpu` rounded up, so every Kargo pod runs with 1: raising a pod's CPU request
+above one core raises its parallelism. On a highly available cluster, the API server, the Kubernetes webhook server and
+the external webhook server run 2 replicas, with a PodDisruptionBudget of `minAvailable: 1` and a topology spread of one
+per node; `values-single-node.yaml` brings them back to one replica. The controller and the management controller run
+one replica everywhere.
 
 Kargo issues the certificates of its API server and of both webhook servers from its own `kargo-selfsigned-cert-issuer`,
 a self-signed Issuer in `kargo` that the chart renders, and cainjector copies the webhook certificate into Kargo's

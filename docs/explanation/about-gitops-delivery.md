@@ -25,13 +25,13 @@ A merge to infra changes no cluster until a promotion moves a `source` file in g
 **Catalog.** A component is a Helm chart in `gitops/components/<component>/sources/`, with its default values in
 `sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A component that needs another one on its
 cluster names it in `requires`, as `kargo` names `cert-manager`: `schemas:check` refuses a cluster that enables it
-without each required component, and a required component that does not support every target of the component. A cluster enables components in
-`gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets
-`gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from
-`gitops/github-apps/<app>.yaml`), `gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster)
-last, so a cluster file cannot change them. It fails when two components of a cluster render the same Namespace, or
-when a stage with `merge: auto` waits for an upstream whose App another cluster names. GKE gets neither
-`gateway-api` nor `cilium`: it owns its Gateway API CRDs and runs Dataplane V2.
+without each required component, and a required component that does not support every target of the component. A cluster
+enables components in `gitops/clusters/<cluster>/cluster.yaml` and overrides their values there. `manifests:render` sets
+`gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from `gitops/github-apps/<app>.yaml`),
+`gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster) last, so a cluster file cannot change
+them. It fails when two components of a cluster render the same Namespace, or when a stage with `merge: auto` waits for
+an upstream whose App another cluster names. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs
+and runs Dataplane V2.
 
 **Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and leaves
 node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options
@@ -71,12 +71,13 @@ single controller shard and never moves it to another replica, so with one clust
 A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
 serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
 on each. The notifications controller runs one replica too, since each replica would post every deployed status.
-`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and Kargo. The class lives in `argo-cd` because it is the only baseline
-component on every target that `cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo;
-`Prune=false,Delete=false` keeps it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job runs
-without it: Argo CD runs it as a PreSync hook, before the sync that would create the PriorityClass on a cluster that
-lacks it. Promote `argo-cd` to a cluster before any component that uses `platform-critical`: otherwise that component's
-new pods are refused admission and its Application goes Progressing, then Degraded, until `argo-cd` arrives.
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and Kargo. The class
+lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
+exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
+deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
+would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a cluster before any component that uses
+`platform-critical`: otherwise that component's new pods are refused admission and its Application goes Progressing,
+then Degraded, until `argo-cd` arrives.
 
 **cert-manager.** The controller, the webhook and the cainjector follow the high availability rule; the chart passes
 each spread through unchanged, so `values.yaml` gives each one a `labelSelector` on its `app.kubernetes.io/component`.
@@ -116,10 +117,11 @@ chart's allow every ingress to `argocd-server` and to the metrics ports. Allows 
 later policy that denies, such as the tenant isolation of [#82](https://github.com/gsuquet/infra/issues/82), must not
 select these namespaces. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
 model: the API server reaches its Kubernetes webhook server on the port named `webhooks-server`, and only its controller
-reaches the names of `ciliumNetworkPolicies.controllerHosts` (see [About Kargo](about-kargo.md#how-it-works)). `cluster:check` runs a probe pod outside and
-inside each namespace, and checks that the outside pod cannot reach its services, that the inside pod reaches the API
-server and its neighbours but no other host, that each workload with allowed names reaches them and not the names of the other workload or another host, and
-that the API server still calls the cert-manager webhook.
+reaches the names of `ciliumNetworkPolicies.controllerHosts` (see [About Kargo](about-kargo.md#how-it-works)).
+`cluster:check` runs a probe pod outside and inside each namespace, and checks that the outside pod cannot reach its
+services, that the inside pod reaches the API server and its neighbours but no other host, that each workload with
+allowed names reaches them and not the names of the other workload or another host, and that the API server still calls
+the cert-manager webhook.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
