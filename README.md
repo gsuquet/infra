@@ -118,8 +118,8 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
     [INFO] 1 cluster(s) valid
     ```
 
-2. Create a throwaway kind cluster from this checkout. `cluster:up` runs Terraform, then hands the cluster to Argo
-   CD once; `cluster:check` verifies it. Delete it when done.
+2. Create a throwaway kind cluster from this checkout. `cluster:up` creates the `kind` Docker network when it is
+   absent, runs Terraform, then hands the cluster to Argo CD once; `cluster:check` verifies it. Delete it when done.
 
     ```sh
     mise run cluster:up loc-kind-01
@@ -161,7 +161,7 @@ The Cloudflare landing zone has its own credentials and prerequisites: see
 |---|---|
 | `cluster:kubeconfig` refuses a `kind-<cluster>` entry | It points elsewhere than a local kind endpoint: rename it, or pass `--force`. |
 | The kubeconfig lists deleted kind clusters | `mise run cluster:kubeconfig --prune` removes and prints the `kind-*` entries that `kind get clusters` no longer lists; the previous file stays in `<file>.bak`. |
-| `cilium/gateway-answers-on-a-pool-address` reports an address outside the kind Docker network | The pools of the kind clusters assume that Docker gave the `kind` network 172.18.0.0/16. With no kind cluster running, recreate it: `docker network rm kind && docker network create --subnet 172.18.0.0/16 kind`. If Docker reports that the pool overlaps, remove or move the network that holds 172.18.0.0/16 (`docker network ls`, `docker network inspect`). Don't change the pool in the cluster file: every machine shares it. [#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network. |
+| `cluster:up` refuses the `kind` Docker network, or `cilium/gateway-answers-on-a-pool-address` reports an address outside it | The pools of the kind clusters lie in 172.18.0.0/16, the subnet that [`.mise/tasks/_lib/kind-network.sh`](.mise/tasks/_lib/kind-network.sh) declares. With no kind cluster running, `docker network rm kind`, then `cluster:up` creates it IPv4-only on that subnet. If Docker reports an overlap, remove or move the network that holds 172.18.0.0/16 (`docker network ls`, `docker network inspect`). Don't change the pool in the cluster file nor the subnet: every machine shares them. |
 | On kind or Talos, pods of different nodes lose traffic, and `hubble observe --verdict DROPPED` in a Cilium agent shows `Traffic is unencrypted` | Strict ingress mode drops the pod traffic of a node whose WireGuard is not up. In each agent, `cilium-dbg status \| grep Encryption` must show `cilium_wg0` with one peer per other node. Never turn WireGuard on, or back on, in the same promotion as strict mode: promote `encryption.enabled: true` with `encryption.strictMode.ingress.enabled: false` first, then strict mode once every agent has rolled out. |
 | A Renovate chart or Gateway API bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API), then `manifests:test --update`: Renovate runs no post-upgrade command. |
 | Logging in to Argo CD as `admin` fails with `Account admin is disabled` | The `admin` account is off unless the cluster file sets `configs.cm.admin.enabled: true` under its `argo-cd` values, as `loc-kind-01` does; to turn it on, change the cluster file, merge, and promote `argo-cd` to that cluster. Without it, use `argocd --core` or `argocd admin dashboard` (the UI) with the cluster's kubeconfig; both act with your Kubernetes permissions. |

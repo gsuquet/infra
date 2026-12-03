@@ -46,8 +46,9 @@ every node: in the same agent rollout as WireGuard, an agent that has restarted 
 have not. Gateways, and every other LoadBalancer Service, get an address from
 the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, which the render
 requires, and a node announces it over L2 (ARP). On kind, the pool lies in the subnet of the `kind` Docker network,
-above the addresses Docker gives the nodes: the pools of the kind clusters assume that Docker gave it 172.18.0.0/16
-([#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network). Each kind cluster has its own
+above the addresses Docker gives the nodes. `cluster:up` owns that network: it creates it IPv4-only on the subnet that
+[`.mise/tasks/_lib/kind-network.sh`](../../.mise/tasks/_lib/kind-network.sh) declares, 172.18.0.0/16, and refuses a
+network on another subnet, while `schemas:check` and `cluster:up` refuse a pool outside it. Each kind cluster has its own
 block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
 and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`. On
 kind, it also sends datagrams to a pod from a container on the node network, with the address of a pod of another node,

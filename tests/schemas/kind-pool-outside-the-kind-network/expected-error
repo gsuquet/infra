@@ -1,0 +1,1 @@
+gitops/clusters/loc-kind-01/cluster.yaml: the cilium loadBalancerIPPool block 172.19.0.10-172.19.0.20 lies outside 172.18.0.0/16, the subnet of the kind Docker network

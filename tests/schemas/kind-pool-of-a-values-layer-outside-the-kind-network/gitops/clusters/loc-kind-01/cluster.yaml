@@ -1,0 +1,9 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: loc-kind-01
+target: kind
+kubernetesVersion: 1.37.0
+components:
+  - name: cilium
+tenants: []
