@@ -38,15 +38,26 @@ and runs Dataplane V2.
 
 **Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and leaves
 node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options
-in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is opportunistic: strict
-mode is off, so Cilium does not drop unencrypted pod traffic; enforcing it is
-[#143](https://github.com/gsuquet/infra/issues/143). Gateways, and every other LoadBalancer Service, get an address from
+in the [upgrade notes](https://docs.cilium.io/en/latest/operations/upgrade/)). The encryption is enforced: strict
+ingress mode (`encryption.strictMode.ingress.enabled`) is on whatever the availability, so each node drops the pod
+traffic of another node that did not arrive through WireGuard, on the node network or in plain VXLAN alike, on the
+interfaces Cilium manages: a Talos node with another pod-routable interface sets Cilium's `devices`
+([Transparent Encryption](https://docs.cilium.io/en/v1.20/security/network/encryption/)). It covers pod-to-pod traffic
+only: traffic from a node or its host-network pods, such as the API server's calls to a webhook, which arrive as
+`remote-node`, still crosses unencrypted, and strict mode lets it in. Strict mode needs WireGuard already running on
+every node: in the same agent rollout as WireGuard, an agent that has restarted drops the pod traffic of the nodes that
+have not. Gateways, and every other LoadBalancer Service, get an address from
 the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, which the render
 requires, and a node announces it over L2 (ARP). On kind, the pool lies in the subnet of the `kind` Docker network,
-above the addresses Docker gives the nodes: the pools of the kind clusters assume that Docker gave it 172.18.0.0/16
-([#142](https://github.com/gsuquet/infra/issues/142) lets `cluster:up` own the network). Each kind cluster has its own
+above the addresses Docker gives the nodes. `cluster:up` owns that network: it creates it IPv4-only on the subnet that
+[`.mise/tasks/_lib/kind-network.sh`](../../.mise/tasks/_lib/kind-network.sh) declares, 172.18.0.0/16, and refuses a
+network on another subnet, while `schemas:check` and `cluster:up` refuse a pool outside it. Each kind cluster has its own
 block, though they never run together. `cluster:check` creates a Gateway, checks that its address comes from the pool
-and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`.
+and that it answers from the node network, and checks that pod traffic between two nodes goes through `cilium_wg0`. On
+kind, it also sends datagrams to a pod from a container on the node network, with the address of a pod of another node,
+once routed to the node and once in VXLAN with that pod's identity, and checks that the node drops them as `Traffic is
+unencrypted` while the same pod's datagrams through WireGuard arrive. On Talos, which has no such host, the check
+only reads that every agent runs strict ingress mode.
 
 **High availability.** On a highly available cluster, every platform controller runs 2 replicas, with a
 PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a
@@ -177,9 +188,11 @@ names the infra commit. The render moves every CRD to wave -1 and marks it `Prun
 between the merge commit and its base, and posts the result as a comment. Each side renders its own `gitops/` with its
 own `.mise/tasks/` and `schemas/`: the base side runs the tasks of the pull request's base branch, `main` for most pull
 requests, and the head side those of the pull request. Both use the tools pinned by the checkout that runs the diff,
-the merge commit in CI. The diff and the job fail when either
-side fails to render, with the render error in the job log; the comment then keeps the diff of the last push that
-rendered.
+the merge commit in CI. The comment heading names the base commit and the pull request head
+it was rendered from, so a comment older than the last push names an older head. The diff and the job fail when
+either side fails to render, with the render error in the job log; the comment then says that the render failed at
+that head, with a link to the run. When another step of the job fails, the comment keeps the diff of an older head,
+which its heading names.
 
 **Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
 `cilium`, `cert-manager` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The

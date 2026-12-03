@@ -1,0 +1,4 @@
+---
+loadBalancerIPPool:
+  blocks:
+    - cidr: 10.89.0.0/29

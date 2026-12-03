@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -7,6 +7,8 @@ set -euo pipefail
 source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
 source .mise/tasks/_lib/test-cases.sh
+# shellcheck source=SCRIPTDIR/../_lib/kind-network.sh
+source .mise/tasks/_lib/kind-network.sh
 
 require jq jsonschema yq
 
@@ -204,6 +206,17 @@ check_baseline_components_are_enabled() {
   done
 }
 
+check_the_kind_pools() {
+  local refusals refusal
+  refusals="$(kind_pool_refusals "$1" "$2")" || {
+    fail "$2: cannot check its loadBalancerIPPool against the kind Docker network"
+    return
+  }
+  while IFS= read -r refusal; do
+    [ -z "$refusal" ] || fail "$refusal"
+  done <<< "$refusals"
+}
+
 check_cluster() {
   local root="$1" file="$2" catalog="$1/components" dir name target component tenant github_app missing
   dir="$(dirname "$file")"
@@ -233,6 +246,7 @@ check_cluster() {
   done < <(yq '.components[].name' "$file")
 
   check_baseline_components_are_enabled "$catalog" "$file" "$target"
+  check_the_kind_pools "$catalog" "$file"
   check_the_required_components_are_enabled "$catalog" "$file"
 
   github_app="$(github_app_of "$file")" || {

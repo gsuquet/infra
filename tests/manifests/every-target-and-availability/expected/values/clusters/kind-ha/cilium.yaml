@@ -17,6 +17,9 @@ cilium:
   encryption:
     enabled: true
     nodeEncryption: false
+    strictMode:
+      ingress:
+        enabled: true
     type: wireguard
   envoy:
     resources:
