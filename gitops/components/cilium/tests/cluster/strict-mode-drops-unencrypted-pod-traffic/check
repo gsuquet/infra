@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=cilium-check-strict-mode
+image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+port=8080
+datagrams=3
+plaintext_native=plaintext-native
+plaintext_vxlan=plaintext-vxlan
+through_wireguard=through-wireguard
+unencrypted_drop_reason="Traffic is unencrypted"
+default_vxlan_port=8472
+poll_seconds=2
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+agent_on() {
+  kubectl get pods --namespace "$NAMESPACE" --selector k8s-app=cilium --field-selector "spec.nodeName=$1" \
+    --output jsonpath='{.items[0].metadata.name}'
+}
+
+agent() {
+  kubectl exec --namespace "$NAMESPACE" "$1" --container cilium-agent -- "${@:2}"
+}
+
+wait_for_the_agents() {
+  kubectl rollout status --namespace "$NAMESPACE" daemonset/cilium --timeout="$(remaining_seconds)s" >/dev/null ||
+    fail "daemonset/cilium in $NAMESPACE has not rolled out every agent"
+}
+
+check_that_every_agent_enforces_strict_ingress() {
+  local agents agent_pod setting
+  agents="$(kubectl get pods --namespace "$NAMESPACE" --selector k8s-app=cilium --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
+  [ -n "$agents" ] || fail "no Cilium agent in $NAMESPACE"
+  while IFS= read -r agent_pod; do
+    setting="$(agent "$agent_pod" cilium-dbg config --all | grep -E '^EnableEncryptionStrictModeIngress[[:space:]]*:')" ||
+      fail "$agent_pod: cilium-dbg config reports no EnableEncryptionStrictModeIngress"
+    [[ "$setting" =~ :[[:space:]]*true$ ]] || fail "$agent_pod: strict ingress mode is off, so unencrypted pod traffic reaches its pods: $setting"
+    printf '%s: %s\n' "$agent_pod" "$(tr -s ' ' <<<"$setting")"
+  done <<<"$agents"
+}
+
+schedulable_nodes() {
+  kubectl get nodes --output json | jq -r '.items[]
+    | select((.spec.unschedulable // false | not)
+      and ([.spec.taints // [] | .[] | select(.effect == "NoSchedule" or .effect == "NoExecute")] | length == 0))
+    | .metadata.name'
+}
+
+node_address() {
+  kubectl get node "$1" --output jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}'
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+pod() {
+  local name="$1" node="$2" command="$3"
+  cat <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $name
+  namespace: $check_namespace
+  labels:
+    app.kubernetes.io/name: $name
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: $node
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: $name
+      image: $image
+      command: ["sh", "-c", "$command"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+EOF
+}
+
+unencrypted_drops() {
+  agent "$1" cilium-dbg metrics list --output json |
+    jq --arg reason "$unencrypted_drop_reason" '[.[]
+      | select(.name == "cilium_drop_count_total" and .labels.reason == $reason and .labels.direction == "INGRESS")
+      | .value] | add // 0 | floor'
+}
+
+server_log() {
+  kubectl logs --namespace "$check_namespace" server 2>/dev/null || true
+}
+
+kind_node_network() {
+  docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$1" | head -n 1
+}
+
+kind_node_image() {
+  docker inspect --format '{{.Config.Image}}' "$1"
+}
+
+from_a_host_on_the_node_network() {
+  local network node_image
+  network="$(kind_node_network "$CLUSTER-control-plane")" || fail "cannot find the Docker network of $CLUSTER-control-plane"
+  node_image="$(kind_node_image "$CLUSTER-control-plane")" || fail "cannot find the image of $CLUSTER-control-plane"
+  docker run --rm --network "$network" --cap-add NET_ADMIN --sysctl net.ipv6.conf.all.disable_ipv6=1 \
+    --entrypoint bash "$node_image" -c "$1"
+}
+
+send_datagrams() {
+  printf 'for _ in %s; do echo %s > /dev/udp/%s/%s; sleep 0.2; done' "$(seq -s ' ' "$datagrams")" "$1" "$2" "$port"
+}
+
+send_plaintext_from_the_node_network() {
+  local source_ip="$1" server_ip="$2" server_node_ip="$3"
+  from_a_host_on_the_node_network "set -euo pipefail
+    ip address add $source_ip/32 dev eth0
+    ip route add $server_ip/32 via $server_node_ip src $source_ip
+    $(send_datagrams "$plaintext_native" "$server_ip")"
+}
+
+send_plaintext_vxlan() {
+  local source_ip="$1" source_identity="$2" server_ip="$3" server_node_ip="$4" vxlan_port="$5"
+  from_a_host_on_the_node_network "set -euo pipefail
+    ip link add vxlan0 type vxlan id $source_identity remote $server_node_ip dstport $vxlan_port dev eth0
+    ip link set vxlan0 up
+    ip address add $source_ip/32 dev vxlan0
+    ip route add $server_ip/32 dev vxlan0 src $source_ip
+    ip neighbour add $server_ip lladdr 02:00:00:00:00:01 dev vxlan0
+    $(send_datagrams "$plaintext_vxlan" "$server_ip")"
+}
+
+cilium_config() {
+  kubectl get configmap --namespace "$NAMESPACE" cilium-config --output json | jq -r --arg key "$1" '.data[$key] // ""'
+}
+
+wait_for_the_drops() {
+  local server_agent="$1" server_node="$2" expected="$3" before="$4" dropped
+  while true; do
+    check_that_no_plaintext_reached_the_server "$server_node"
+    dropped=$(($(unencrypted_drops "$server_agent") - before))
+    [ "$dropped" -lt "$expected" ] || {
+      printf '%s\n' "$dropped"
+      return 0
+    }
+    [ "$SECONDS" -lt "$deadline" ] ||
+      fail "$server_agent counted $dropped drops for '$unencrypted_drop_reason' while $expected unencrypted datagrams were sent to a pod on its node"
+    sleep "$poll_seconds"
+  done
+}
+
+check_that_no_plaintext_reached_the_server() {
+  local log
+  log="$(server_log)"
+  if grep -qE "$plaintext_native|$plaintext_vxlan" <<<"$log"; then
+    fail "the server pod on $1 received unencrypted pod traffic, which strict ingress mode must drop: $(grep -E "$plaintext_native|$plaintext_vxlan" <<<"$log" | sort | uniq -c | sed 's/^ *//' | paste -sd ';' -)"
+  fi
+}
+
+wait_for_the_traffic_through_wireguard() {
+  local client_node="$1" server_node="$2" server_ip="$3"
+  until grep -q "$through_wireguard" <<<"$(server_log)"; do
+    [ "$SECONDS" -lt "$deadline" ] ||
+      fail "the server pod on $server_node never received the datagrams that the client pod on $client_node sent through WireGuard: strict ingress mode drops encrypted pod traffic too, or the server is broken"
+    kubectl exec --namespace "$check_namespace" client -- sh -c "echo $through_wireguard | nc -u -w 1 $server_ip $port" ||
+      fail "the client pod on $client_node could not send to $server_ip:$port"
+    sleep "$poll_seconds"
+  done
+}
+
+check_that_unencrypted_pod_traffic_between_two_nodes_is_dropped() {
+  local nodes server_node client_node server_node_ip server_agent server_ip client_ip client_identity vxlan_port before dropped
+  nodes="$(schedulable_nodes)"
+  if [ "$(grep -c . <<<"$nodes")" -lt 2 ]; then
+    printf '%s schedulable node(s): no pod traffic between nodes, so none to drop unencrypted\n' "$(grep -c . <<<"$nodes")"
+    return 0
+  fi
+  if [ "$TARGET" != kind ]; then
+    printf 'target %s: sending unencrypted pod traffic needs a host on the node network outside the cluster, which only kind gives this check\n' "$TARGET"
+    return 0
+  fi
+  [ "$(cilium_config routing-mode)" = tunnel ] && [ "$(cilium_config tunnel-protocol)" = vxlan ] ||
+    fail "this check sends unencrypted VXLAN, but Cilium runs routing-mode=$(cilium_config routing-mode) tunnel-protocol=$(cilium_config tunnel-protocol)"
+  vxlan_port="$(cilium_config tunnel-port)"
+  vxlan_port="${vxlan_port:-$default_vxlan_port}"
+  server_node="$(sed -n 1p <<<"$nodes")"
+  client_node="$(sed -n 2p <<<"$nodes")"
+  server_node_ip="$(node_address "$server_node")"
+  [ -n "$server_node_ip" ] || fail "$server_node has no InternalIP"
+  server_agent="$(agent_on "$server_node")"
+
+  delete_the_check_namespace
+  trap delete_the_check_namespace EXIT
+  kubectl create namespace "$check_namespace" >/dev/null
+  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
+  pod server "$server_node" "nc -u -l -p $port" | kubectl apply --filename - >/dev/null
+  pod client "$client_node" "sleep 3600" | kubectl apply --filename - >/dev/null
+  kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" pod/server pod/client >/dev/null
+  server_ip="$(kubectl get pod --namespace "$check_namespace" server --output jsonpath='{.status.podIP}')"
+  client_ip="$(kubectl get pod --namespace "$check_namespace" client --output jsonpath='{.status.podIP}')"
+  until client_identity="$(kubectl get ciliumendpoint --namespace "$check_namespace" client --output jsonpath='{.status.identity.id}' 2>/dev/null)" && [ -n "$client_identity" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "the client pod on $client_node has no Cilium identity at the deadline"
+    sleep "$poll_seconds"
+  done
+
+  before="$(unencrypted_drops "$server_agent")"
+  send_plaintext_from_the_node_network "$client_ip" "$server_ip" "$server_node_ip" ||
+    fail "could not send plaintext datagrams from the node network to $server_ip"
+  send_plaintext_vxlan "$client_ip" "$client_identity" "$server_ip" "$server_node_ip" "$vxlan_port" ||
+    fail "could not send plaintext VXLAN datagrams to $server_node_ip:$vxlan_port"
+  dropped="$(wait_for_the_drops "$server_agent" "$server_node" $((2 * datagrams)) "$before")"
+  wait_for_the_traffic_through_wireguard "$client_node" "$server_node" "$server_ip"
+  check_that_no_plaintext_reached_the_server "$server_node"
+  printf '%s dropped %s datagrams (%s) from %s, the address of the client pod on %s: %s sent from the node network to %s, %s in VXLAN with its identity %s\n' \
+    "$server_agent" "$dropped" "$unencrypted_drop_reason" "$client_ip" "$client_node" "$datagrams" "$server_node_ip" "$datagrams" "$client_identity"
+  printf 'the server pod on %s received only what the client pod on %s sent through WireGuard\n' "$server_node" "$client_node"
+}
+
+wait_for_the_agents
+check_that_every_agent_enforces_strict_ingress
+check_that_unencrypted_pod_traffic_between_two_nodes_is_dropped

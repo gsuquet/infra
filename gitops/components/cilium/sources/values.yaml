@@ -8,6 +8,9 @@ cilium:
     enabled: true
     type: wireguard
     nodeEncryption: false
+    strictMode:
+      ingress:
+        enabled: true
   l7Proxy: true
   l2announcements:
     enabled: true
