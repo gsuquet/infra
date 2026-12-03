@@ -71,10 +71,11 @@ esac
 if [ -z "$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$initial_admin_secret" --ignore-not-found --output name)" ]; then
   [ "$enabled" = false ] ||
     fail "the merged values of $CLUSTER enable the admin account, but $initial_admin_secret is absent from $NAMESPACE: argocd-server creates it at startup only while admin is enabled and has no password"
-  live_enabled="$(kubectl get configmap --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_cm" --output go-template='{{index .data "admin.enabled"}}')" ||
+  live_enabled="$(kubectl get configmap --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_cm" --output go-template='{{with index .data "admin.enabled"}}{{.}}{{end}}')" ||
     fail "cannot read $argocd_cm in $NAMESPACE"
   case "$live_enabled" in
   0 | f | F | false | FALSE | False) ;;
+  "") fail "the merged values of $CLUSTER disable the admin account, but $argocd_cm in $NAMESPACE leaves admin.enabled unset, which Argo CD reads as enabled" ;;
   *) fail "the merged values of $CLUSTER disable the admin account, but $argocd_cm in $NAMESPACE sets admin.enabled to '$live_enabled', which Argo CD reads as enabled" ;;
   esac
   hash="$(kubectl get secret --request-timeout="$(remaining_seconds)s" --namespace "$NAMESPACE" "$argocd_secret" --output go-template='{{if index .data "admin.password"}}present{{else}}absent{{end}}')" ||
