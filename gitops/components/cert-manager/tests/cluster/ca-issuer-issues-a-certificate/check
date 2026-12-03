@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=cert-manager-check-ca-issuer
+issuer=cluster-ca
+ca_secret=cluster-ca
+certificate=check
+dns_name="check.$check_namespace.svc"
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+command -v openssl >/dev/null || fail "openssl is required"
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+secret_field() {
+  kubectl get secret --namespace "$1" "$2" --output json | jq -r --arg field "$3" '.data[$field] // ""'
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+kubectl wait --for=condition=Ready --timeout="$(remaining_seconds)s" "clusterissuer/$issuer" >/dev/null ||
+  fail "ClusterIssuer $issuer is not Ready: $(kubectl get clusterissuer "$issuer" --output jsonpath='{.status.conditions}' 2>&1)"
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl create namespace "$check_namespace" >/dev/null
+kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
+kubectl apply --filename - >/dev/null <<YAML
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: $certificate
+  namespace: $check_namespace
+spec:
+  secretName: $certificate
+  dnsNames:
+    - $dns_name
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: $issuer
+YAML
+
+kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "certificate/$certificate" >/dev/null ||
+  fail "Certificate $certificate from ClusterIssuer $issuer is not Ready: $(kubectl get certificate --namespace "$check_namespace" "$certificate" --output jsonpath='{.status.conditions}' 2>&1)"
+
+ca="$(secret_field "$NAMESPACE" "$ca_secret" tls.crt)"
+issued_ca="$(secret_field "$check_namespace" "$certificate" ca.crt)"
+issued="$(secret_field "$check_namespace" "$certificate" tls.crt)"
+issued_by="$(kubectl get secret --namespace "$check_namespace" "$certificate" --output json |
+  jq -r '.metadata.annotations // {} | "\(.["cert-manager.io/issuer-kind"] // "")/\(.["cert-manager.io/issuer-name"] // "")"')"
+[ -n "$ca" ] || fail "secret $ca_secret in $NAMESPACE holds no tls.crt"
+[ -n "$issued" ] || fail "secret $certificate in $check_namespace holds no tls.crt"
+[ "$issued_by" = "ClusterIssuer/$issuer" ] || fail "secret $certificate in $check_namespace was issued by $issued_by, expected ClusterIssuer/$issuer"
+[ "$issued_ca" = "$ca" ] || fail "secret $certificate in $check_namespace holds a ca.crt other than the CA certificate of secret $ca_secret in $NAMESPACE"
+openssl verify -CAfile <(printf '%s' "$ca" | openssl base64 -d -A) <(printf '%s' "$issued" | openssl base64 -d -A) >/dev/null ||
+  fail "certificate $certificate in $check_namespace does not verify against the CA certificate of secret $ca_secret in $NAMESPACE"
+printf 'ClusterIssuer %s issued a Ready certificate for %s, whose ca.crt is the CA certificate of secret %s in %s and which verifies against it\n' "$issuer" "$dns_name" "$ca_secret" "$NAMESPACE"

@@ -23,12 +23,12 @@ Deployment argocd/argocd-repo-server initContainer copyutil: requests={"cpu":"10
 Deployment argocd/argocd-repo-server: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=false volumeTypes=["configMap","emptyDir","secret"] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment argocd/argocd-server container server: requests={"cpu":"20m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment argocd/argocd-server: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=["configMap","emptyDir","secret"] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
-Deployment cert-manager/cert-manager container cert-manager-controller: requests={} limits={} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
-Deployment cert-manager/cert-manager-cainjector container cert-manager-cainjector: requests={} limits={} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
-Deployment cert-manager/cert-manager-cainjector: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
-Deployment cert-manager/cert-manager-webhook container cert-manager-webhook: requests={} limits={} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
-Deployment cert-manager/cert-manager-webhook: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
-Deployment cert-manager/cert-manager: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager container cert-manager-controller: requests={"cpu":"20m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-cainjector container cert-manager-cainjector: requests={"cpu":"10m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-cainjector: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager-webhook container cert-manager-webhook: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment cert-manager/cert-manager-webhook: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment cert-manager/cert-manager: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment kargo/kargo-api container api: requests={} limits={} hostPorts=[] securityContext={}
 Deployment kargo/kargo-api: replicas=1 priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=["projected"] topologySpreadConstraints=[] securityContext={}
 Deployment kargo/kargo-controller container controller: requests={} limits={} hostPorts=[] securityContext={}
@@ -46,7 +46,7 @@ Job argocd/argocd-redis-secret-init: replicas=- priorityClassName=- hostNetwork=
 Job kube-system/hubble-generate-certs-<spec hash> container certgen: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
 Job kube-system/hubble-generate-certs-<spec hash>: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=[] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Namespace argocd: pod-security.kubernetes.io/enforce=restricted
-Namespace cert-manager: no pod-security label
+Namespace cert-manager: pod-security.kubernetes.io/enforce=restricted
 Namespace cilium-secrets: no pod-security label
 Namespace fixture-app: pod-security.kubernetes.io/enforce=restricted
 Namespace kargo-shared-resources: no pod-security label
