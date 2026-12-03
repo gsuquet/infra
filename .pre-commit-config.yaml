@@ -98,7 +98,7 @@ repos:
         name: renovate.json against the Renovate JSON schema
         entry: mise run lint:renovate
         language: unsupported
-        files: ^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$
+        files: ^(\.github/renovate\.json|\.mise/tasks/lint/renovate|\.mise/tasks/_lib/gitops\.sh)$
         pass_filenames: false
 
       - id: terraform
@@ -119,5 +119,5 @@ repos:
         name: actionlint, zizmor and SHA pins (workflows)
         entry: mise run lint:actions
         language: unsupported
-        files: ^(\.github/workflows/|\.mise/tasks/lint/actions$)
+        files: ^(\.github/workflows/|(\.mise/tasks/lint/actions|\.mise/tasks/_lib/gitops\.sh)$)
         pass_filenames: false
