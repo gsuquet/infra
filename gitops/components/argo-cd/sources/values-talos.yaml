@@ -1,0 +1,7 @@
+---
+argo-cd:
+  global:
+    networkPolicy:
+      create: false
+ciliumNetworkPolicies:
+  enabled: true

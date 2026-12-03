@@ -44,4 +44,6 @@ cert-manager:
         cpu: 10m
         memory: 32Mi
     topologySpreadConstraints: []
+ciliumNetworkPolicies:
+  enabled: false
 

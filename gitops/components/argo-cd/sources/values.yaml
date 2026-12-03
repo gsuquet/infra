@@ -109,3 +109,9 @@ argo-cd:
     secret:
       annotations:
         argocd.argoproj.io/sync-options: Prune=false,Delete=false
+ciliumNetworkPolicies:
+  enabled: false
+  repoServerHosts:
+    - github.com
+  notificationsHosts:
+    - api.github.com

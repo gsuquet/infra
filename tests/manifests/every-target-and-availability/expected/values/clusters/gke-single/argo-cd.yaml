@@ -102,4 +102,10 @@ argo-cd:
       requests:
         cpu: 20m
         memory: 64Mi
+ciliumNetworkPolicies:
+  enabled: false
+  notificationsHosts:
+  - api.github.com
+  repoServerHosts:
+  - github.com
 

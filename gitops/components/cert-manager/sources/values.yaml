@@ -75,3 +75,5 @@ cert-manager:
         memory: 256Mi
   startupapicheck:
     enabled: false
+ciliumNetworkPolicies:
+  enabled: false

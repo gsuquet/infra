@@ -39,7 +39,7 @@ kubernetes_schemas_of_the_pinned_commit='https://raw.githubusercontent.com/yannh
 kubernetes_schemas="${KUBERNETES_SCHEMA_LOCATION:-$kubernetes_schemas_of_the_pinned_commit}"
 crd_schema_file='{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 kinds_missing_from_the_kubernetes_schemas=CustomResourceDefinition
-custom_resources_whose_crds_the_cilium_operator_installs=cilium.io/v2/CiliumLoadBalancerIPPool,cilium.io/v2alpha1/CiliumL2AnnouncementPolicy
+custom_resources_whose_crds_the_cilium_operator_installs=cilium.io/v2/CiliumLoadBalancerIPPool,cilium.io/v2/CiliumNetworkPolicy,cilium.io/v2alpha1/CiliumL2AnnouncementPolicy
 downloaded_schemas_shared_by_the_clusters="$work/kubeconform-cache"
 mkdir -p "$downloaded_schemas_shared_by_the_clusters"
 
