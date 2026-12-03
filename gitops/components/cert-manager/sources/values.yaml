@@ -6,6 +6,8 @@ cert-manager:
     priorityClassName: platform-critical
     leaderElection:
       namespace: cert-manager
+    rbac:
+      aggregateClusterRoles: false
   replicaCount: 2
   podDisruptionBudget:
     enabled: true
@@ -15,6 +17,8 @@ cert-manager:
       topologyKey: kubernetes.io/hostname
       whenUnsatisfiable: DoNotSchedule
       nodeTaintsPolicy: Honor
+      matchLabelKeys:
+        - pod-template-hash
       labelSelector:
         matchLabels:
           app.kubernetes.io/instance: cert-manager
@@ -35,6 +39,8 @@ cert-manager:
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
         nodeTaintsPolicy: Honor
+        matchLabelKeys:
+          - pod-template-hash
         labelSelector:
           matchLabels:
             app.kubernetes.io/instance: cert-manager
@@ -55,6 +61,8 @@ cert-manager:
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
         nodeTaintsPolicy: Honor
+        matchLabelKeys:
+          - pod-template-hash
         labelSelector:
           matchLabels:
             app.kubernetes.io/instance: cert-manager

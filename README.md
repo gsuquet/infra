@@ -43,7 +43,7 @@ Before using infra, ensure you have:
   [`.mise/config.toml`](.mise/config.toml) and its lockfile;
 * the [GitHub CLI](https://cli.github.com/), signed in with write access to gitops-platform;
 * a commit signing key configured in Git, since gitops-platform accepts signed commits only;
-* Docker, for a kind cluster;
+* Docker, for a kind cluster, and OpenSSL, for its `cluster:check`;
 * [Proton Pass](https://proton.me/pass) CLI access to the vault that holds the Cloudflare tokens, for the
   Cloudflare landing zone only.
 

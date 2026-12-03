@@ -1,7 +1,10 @@
+---
+# Source: cert-manager/templates/issuer-self-signed.yaml
 apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
+kind: Issuer
 metadata:
   name: self-signed
+  namespace: cert-manager
   annotations:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true

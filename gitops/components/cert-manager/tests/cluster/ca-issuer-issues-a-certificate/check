@@ -13,6 +13,8 @@ fail() {
   exit 1
 }
 
+command -v openssl >/dev/null || fail "openssl is required"
+
 remaining_seconds() {
   local left=$((deadline - SECONDS))
   [ "$left" -gt 0 ] || left=1
@@ -65,4 +67,6 @@ issued_by="$(kubectl get secret --namespace "$check_namespace" "$certificate" --
 [ -n "$issued" ] || fail "secret $certificate in $check_namespace holds no tls.crt"
 [ "$issued_by" = "ClusterIssuer/$issuer" ] || fail "secret $certificate in $check_namespace was issued by $issued_by, expected ClusterIssuer/$issuer"
 [ "$issued_ca" = "$ca" ] || fail "secret $certificate in $check_namespace holds a ca.crt other than the CA certificate of secret $ca_secret in $NAMESPACE"
-printf 'ClusterIssuer %s issued a Ready certificate for %s, whose ca.crt is the CA certificate of secret %s in %s\n' "$issuer" "$dns_name" "$ca_secret" "$NAMESPACE"
+openssl verify -CAfile <(printf '%s' "$ca" | openssl base64 -d -A) <(printf '%s' "$issued" | openssl base64 -d -A) >/dev/null ||
+  fail "certificate $certificate in $check_namespace does not verify against the CA certificate of secret $ca_secret in $NAMESPACE"
+printf 'ClusterIssuer %s issued a Ready certificate for %s, whose ca.crt is the CA certificate of secret %s in %s and which verifies against it\n' "$issuer" "$dns_name" "$ca_secret" "$NAMESPACE"

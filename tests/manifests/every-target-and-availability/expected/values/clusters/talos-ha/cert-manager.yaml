@@ -15,6 +15,8 @@ cert-manager:
         matchLabels:
           app.kubernetes.io/component: cainjector
           app.kubernetes.io/instance: cert-manager
+      matchLabelKeys:
+      - pod-template-hash
       maxSkew: 1
       nodeTaintsPolicy: Honor
       topologyKey: kubernetes.io/hostname
@@ -25,6 +27,8 @@ cert-manager:
     leaderElection:
       namespace: cert-manager
     priorityClassName: platform-critical
+    rbac:
+      aggregateClusterRoles: false
   podDisruptionBudget:
     enabled: true
     minAvailable: 1
@@ -42,6 +46,8 @@ cert-manager:
       matchLabels:
         app.kubernetes.io/component: controller
         app.kubernetes.io/instance: cert-manager
+    matchLabelKeys:
+    - pod-template-hash
     maxSkew: 1
     nodeTaintsPolicy: Honor
     topologyKey: kubernetes.io/hostname
@@ -62,6 +68,8 @@ cert-manager:
         matchLabels:
           app.kubernetes.io/component: webhook
           app.kubernetes.io/instance: cert-manager
+      matchLabelKeys:
+      - pod-template-hash
       maxSkew: 1
       nodeTaintsPolicy: Honor
       topologyKey: kubernetes.io/hostname

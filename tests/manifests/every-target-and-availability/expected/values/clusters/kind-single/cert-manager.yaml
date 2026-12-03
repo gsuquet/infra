@@ -17,6 +17,8 @@ cert-manager:
     leaderElection:
       namespace: cert-manager
     priorityClassName: platform-critical
+    rbac:
+      aggregateClusterRoles: false
   podDisruptionBudget:
     enabled: false
     minAvailable: 1

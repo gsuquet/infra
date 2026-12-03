@@ -46,44 +46,52 @@ and that it answers from the node network, and checks that pod traffic between t
 **Argo CD.** Argo CD stays private, never behind a Gateway route. Its defaults disable the `admin` account and set
 `policy.default: role:readonly`: with no SSO and no local account, no one logs in to the UI or the API, and
 `role:readonly` is the floor every authenticated account gets: an account added later reads everything, and gets more
-only through `policy.csv`. Operators use `argocd --core` or `argocd admin dashboard`, which skip Argo CD's RBAC and
-act with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as `loc-kind-01`, sets
+only through `policy.csv`. Operators use `argocd --core` or `argocd admin dashboard`, which skip Argo CD's RBAC and act
+with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as `loc-kind-01`, sets
 `configs.cm.admin.enabled: true` under the `argo-cd` values of its cluster file; that account then holds `role:admin`
-through Argo CD's built-in policy, reached with `kubectl port-forward`. On a highly available cluster, the repo-server
-and the server run 2 replicas, each with a PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per
-node that sets `nodeTaintsPolicy: Honor`, so a tainted control plane is not counted as an empty node. The application
-controller runs one replica everywhere: Argo CD gives each managed cluster to a single controller shard and never
-moves it to another replica, so with one cluster a second controller would stay idle. A drain or a crash of the
-controller pauses reconciliation until its StatefulSet pod is back, while the servers keep serving. A drain leaves
-both replicas of each server and repo-server pair on the remaining worker: once the node is back, `kubectl -n argocd
-rollout restart deployment/argocd-server deployment/argocd-repo-server` spreads them again. Redis runs one replica
-everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica on each. The notifications
-controller runs one replica too, since each replica would post every deployed status. `argocd` enforces Pod Security
-`restricted`. Every Argo CD pod has CPU and memory requests, a memory limit and no CPU limit, and the
-`platform-critical` PriorityClass, which `argo-cd` renders on every cluster for the platform controllers, Argo CD,
-cert-manager and Kargo. The class lives in `argo-cd` because it is the only baseline component on every target that
-`cluster:bootstrap` applies, so it exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps
-it if the `argo-cd` Application is deleted. The `argocd-redis-secret-init` Job is the exception: Argo CD runs it as a
-PreSync hook, before the sync that would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a
-cluster before any component that uses `platform-critical`: otherwise that component's new pods are refused admission
-and its Application goes Progressing, then Degraded, until `argo-cd` arrives.
+through Argo CD's built-in policy, reached with `kubectl port-forward`. The repo-server and the server follow the high
+availability rule. The application controller runs one replica everywhere: Argo CD gives each managed cluster to a
+single controller shard and never moves it to another replica, so with one cluster a second controller would stay idle.
+A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
+serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
+on each. The notifications controller runs one replica too, since each replica would post every deployed status.
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and Kargo. The class
+lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
+exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
+deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
+would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a cluster before any component that uses
+`platform-critical`: otherwise that component's new pods are refused admission and its Application goes Progressing,
+then Degraded, until `argo-cd` arrives.
 
-**cert-manager.** On a highly available cluster, the controller, the webhook and the cainjector each run 2 replicas with
-a PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`;
-the chart adds no label selector to a spread, so each one selects its own pods. The controller and the cainjector elect
-a leader: the second replica stands by and takes over when the leader goes, instead of sharing the work. The webhook has
-no leader: both replicas answer the API server, which calls it on every cert-manager resource. See the High Availability
-section of cert-manager's [best practice](https://cert-manager.io/docs/installation/best-practice/), which also suggests
-3 webhooks; 2 keep it answering through a drain and follow the rule of every platform controller. As with Argo CD, a
-drain leaves both replicas of each pair on the remaining worker: once the node is back, `kubectl -n cert-manager rollout
-restart deployment` spreads them again. `cert-manager` enforces Pod Security `restricted`, and every pod has CPU and
-memory requests, a memory limit, no CPU limit and the `platform-critical` PriorityClass. On every cluster, the
-`self-signed` ClusterIssuer signs the `cluster-ca` Certificate, a CA of one year renewed 30 days before it expires, and
-the `cluster-ca` ClusterIssuer issues certificates from it. Sync waves keep the order: the Deployments first, the CA
-Certificate once the webhook answers, the CA ClusterIssuer once the Certificate is Ready. A renewal gives the CA a new
-key, so certificates issued before it chain to the old CA until cert-manager renews them. `cluster:check` gets a
-certificate from `cluster-ca` in a throwaway namespace. Let's Encrypt issuers wait for External Secrets
+**cert-manager.** The controller, the webhook and the cainjector follow the high availability rule; the chart passes
+each spread through unchanged, so `values.yaml` gives each one a `labelSelector` on its `app.kubernetes.io/component`.
+The controller and the cainjector elect a leader: the second replica stands by and takes over when the leader goes,
+instead of sharing the work. The webhook has no leader: both replicas answer the API server, which calls it on every
+cert-manager resource. The High Availability section of cert-manager's [best
+practice](https://cert-manager.io/docs/installation/best-practice/) advises 3 webhooks; 2 keep it answering through a
+drain, as the rule asks of every platform controller. On every cluster, the `self-signed` Issuer signs the `cluster-ca`
+Certificate, a one-year CA that keeps its private key and is renewed 90 days before it expires, and the `cluster-ca`
+ClusterIssuer issues from it. The renewed CA has the same subject and key: certificates issued before it still verify,
+and a copy of the old CA certificate (a leaf's `ca.crt`, or a caBundle that cainjector copied from it) still verifies
+new ones until it expires, for leaves renewed at least every 90 days. Changing the CA key needs a trust bundle with both
+CAs. Sync waves keep the order: the Deployments first, the Issuer and the CA Certificate once the webhook answers, the
+ClusterIssuer once the Certificate is Ready. cert-manager's roles do not aggregate into `view`, `edit` and `admin`:
+whoever may create a Certificate gets any name, or a CA, from `cluster-ca` until
+[#149](https://github.com/gsuquet/infra/issues/149). `cluster:check` gets a certificate from `cluster-ca` in a throwaway
+namespace and verifies it against the CA with `openssl`. Let's Encrypt issuers wait for External Secrets
 ([#45](https://github.com/gsuquet/infra/issues/45)).
+
+**High availability.** On a highly available cluster, every platform controller runs 2 replicas, with a
+PodDisruptionBudget of `minAvailable: 1` and a topology spread of one per node that sets `nodeTaintsPolicy: Honor`, so a
+tainted control plane is not counted as an empty node, and `matchLabelKeys: [pod-template-hash]`, so a rollout counts
+only the pods of the new revision. The exception is a controller that shards its work by cluster, such as Argo CD's
+application controller: a second replica would idle. A component names each workload that runs one replica, with its
+reason, in `singleReplicaWorkloads` of its `component.yaml`, and the replica check of `cluster:check` skips it. A drain
+leaves both replicas of each pair on the remaining worker: once the node is back, `kubectl -n <namespace> rollout
+restart deployment` spreads them again. Whatever the availability, every platform pod has CPU and memory requests, a
+memory limit and no CPU limit; the platform controllers use the `platform-critical` PriorityClass and their namespaces
+enforce Pod Security `restricted`, except Cilium, which keeps `system-cluster-critical` and runs in `kube-system`, the
+only `privileged` namespace.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
