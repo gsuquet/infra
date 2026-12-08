@@ -58,6 +58,8 @@ check_selects .mise/tasks/lint/json-toml "json_toml shell"
 check_selects .mise/tasks/ci/changes "gitops shell"
 check_selects .mise/tasks/_lib/gitops.sh "gitops json_toml lock renovate shell terraform workflows"
 check_selects .mise/tasks/_lib/terraform.sh "gitops shell terraform"
+check_selects .mise/tasks/lint/terraform-modules "shell terraform"
+check_selects modules/kind-cluster/main.tf "gitops terraform"
 
 check_hook_runs_on() {
   local hook="$1" file="$2" files

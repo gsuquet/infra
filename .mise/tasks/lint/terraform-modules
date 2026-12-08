@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#MISE description="Check that each folder of modules/ is named <provider>-<object>, after what it creates, its <provider> prefix being one of the required_providers of the module"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require yq
+
+modules_root="modules"
+object_name='^[a-z0-9]+(-[a-z0-9]+)*$'
+
+failures=0
+fail() {
+  log_error "$*"
+  failures=$((failures + 1))
+}
+
+required_providers_of() {
+  local module="$1" file
+  for file in "$module"/*.tf; do
+    [ -f "$file" ] || continue
+    yq -p hcl -o yaml '.terraform.required_providers // {} | keys | .[]' "$file" || return 1
+  done | LC_ALL=C sort -u
+}
+
+check_the_name_of() {
+  local module="$1" name providers provider
+  name="$(basename "$module")"
+  if ! providers="$(required_providers_of "$module" 2>&1)"; then
+    printf '%s\n' "$providers" >&2
+    fail "$module: yq cannot read its .tf files to find its required_providers"
+    return
+  fi
+  if [ -z "$providers" ]; then
+    fail "$module: declares no required_providers, so its name cannot start with the provider of what it creates"
+    return
+  fi
+  while IFS= read -r provider; do
+    if [[ "$name" == "$provider"-* ]] && [[ "${name#"$provider"-}" =~ $object_name ]]; then
+      log_info "$module: $provider-${name#"$provider"-}"
+      return
+    fi
+  done <<< "$providers"
+  fail "$module: name it <provider>-<object>, after what it creates, with <provider> one of its required_providers ($(paste -sd ' ' - <<< "$providers")) and <object> lowercase words joined by '-'"
+}
+
+modules=0
+for module in "$modules_root"/*/; do
+  module="${module%/}"
+  compgen -G "$module/*.tf" > /dev/null || continue
+  modules=$((modules + 1))
+  check_the_name_of "$module"
+done
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures module name(s) do not follow <provider>-<object>"
+  exit 1
+fi
+log_info "$modules module(s) named <provider>-<object>"

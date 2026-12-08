@@ -45,7 +45,7 @@ Before using infra, ensure you have:
 * a commit signing key configured in Git, since gitops-platform accepts signed commits only;
 * Docker, for a kind cluster, and OpenSSL, for its `cluster:check`;
 * [Proton Pass](https://proton.me/pass) CLI access to the vault that holds the Cloudflare tokens, for the
-  Cloudflare landing zone only.
+  Cloudflare account only.
 
 ## Instructions for using infra
 
@@ -83,6 +83,9 @@ mise run manifests:render --cluster loc-kind-01
     gitops/tenants/<tenant>.yaml             projects of one tenant
     gitops/github-apps/<app>.yaml            App ID and installation ID of one GitHub App
     clusters/<cluster>/                      Terraform root that creates the cluster
+    accounts/<provider>/                     Terraform root that configures the account at one provider
+    modules/<provider>-<object>/             Terraform module named after what it creates, <provider> being one of
+                                             its required_providers (mise run lint:terraform-modules)
     ```
 
 2. Every cluster posts its deployed statuses as the GitHub App that `githubApp` of its `cluster.yaml` names, and
@@ -100,8 +103,8 @@ mise run manifests:render --cluster loc-kind-01
     mise run schemas:check
     ```
 
-The Cloudflare landing zone has its own credentials and prerequisites: see
-[`landing-zone/cloudflare/README.md`](landing-zone/cloudflare/README.md).
+The Cloudflare account has its own credentials and prerequisites: see
+[`accounts/cloudflare/README.md`](accounts/cloudflare/README.md).
 
 ### Run infra
 

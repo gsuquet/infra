@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Run terraform in landing-zone/cloudflare with the read-only token; use with plan -lock=false"
-#MISE dir="{{config_root}}/landing-zone/cloudflare"
+#MISE description="Run terraform in accounts/cloudflare with the read-only token; use with plan -lock=false"
+#MISE dir="{{config_root}}/accounts/cloudflare"
 set -euo pipefail
 
 exec pass-cli run --env-file pass/read.env --env-file pass/state.env -- terraform "$@"

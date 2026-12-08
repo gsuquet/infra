@@ -108,6 +108,13 @@ repos:
         files: (\.tf|\.tfvars|\.tftest\.(hcl|json)|\.tfmock\.(hcl|json)|(^|/)\.terraform\.lock\.hcl|^\.tflint\.hcl)$
         require_serial: true
 
+      - id: lint-terraform-modules
+        name: terraform module names (<provider>-<object>)
+        entry: mise run lint:terraform-modules
+        language: unsupported
+        files: ^(modules/|\.mise/tasks/lint/terraform-modules$|\.mise/tasks/_lib/gitops\.sh$)
+        pass_filenames: false
+
       - id: lint-shell
         name: shellcheck and shfmt (mise tasks and cluster checks)
         entry: mise run lint:shell

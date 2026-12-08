@@ -1,5 +1,6 @@
 terraform {
   backend "s3" {
+    # key keeps its landing-zone/ path: a state key does not have to follow its folder.
     bucket       = "terraform-state"
     key          = "landing-zone/cloudflare/terraform.tfstate"
     region       = "auto"

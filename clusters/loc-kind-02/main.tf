@@ -1,5 +1,5 @@
 module "cluster" {
-  source = "../../modules/cluster-kind"
+  source = "../../modules/kind-cluster"
 
   name                = local.name
   kubeconfig_path     = "${path.module}/kubeconfig"
