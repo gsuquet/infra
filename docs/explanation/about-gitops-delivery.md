@@ -186,8 +186,9 @@ cluster renders.
 names the infra commit. The render moves every CRD to wave -1 and marks it `Prune=false,Delete=false`.
 
 **Rendered diff.** On each pull request that changes GitOps files, the `manifests-diff` job runs `manifests:diff`
-between the merge commit and its base, and posts the result as a comment. Each side renders its own `gitops/` with its
-own `.mise/tasks/` and `schemas/`: the base side runs the tasks of the pull request's base branch, `main` for most pull
+between the merge commit and its base, and posts the result as a comment. Each side renders its own GitOps tree,
+`gitops/` or the same folders at the repository root when that side has no `gitops/` folder, with its own
+`.mise/tasks/` and `schemas/`: the base side runs the tasks of the pull request's base branch, `main` for most pull
 requests, and the head side those of the pull request. Both use the tools pinned by the checkout that runs the diff,
 the merge commit in CI. The comment heading names the base commit and the pull request head
 it was rendered from, so a comment older than the last push names an older head. The diff and the job fail when
