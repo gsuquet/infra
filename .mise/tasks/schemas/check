@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each cluster-kind root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each kind-cluster root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -375,13 +375,13 @@ terraform_cluster_roots_of() {
   esac
 }
 
-cluster_kind_node_images_of() {
+kind_cluster_node_images_of() {
   local file="$1" parser=hcl
   case "$file" in
     *.tf.json) parser=json ;;
   esac
   yq -p "$parser" -o yaml '.module // {} | to_entries | .[]
-    | select((.value.source // "") | test("(^|/)modules/cluster-kind$"))
+    | select((.value.source // "") | test("(^|/)modules/kind-cluster$"))
     | "node_image=" + ((.value.node_image // "") | tostring)' "$file"
 }
 
@@ -393,18 +393,18 @@ check_the_kind_node_images() {
     cluster_file="$root/clusters/$(basename "$cluster_root")/cluster.yaml"
     for file in "$cluster_root"*.tf "$cluster_root"*.tf.json; do
       [ -f "$file" ] || continue
-      if ! output="$(cluster_kind_node_images_of "$file" 2>&1)"; then
+      if ! output="$(kind_cluster_node_images_of "$file" 2>&1)"; then
         printf '%s\n' "$output" >&2
-        fail "$file: yq cannot read it to find the node_image of a cluster-kind module"
+        fail "$file: yq cannot read it to find the node_image of a kind-cluster module"
         continue
       fi
       while IFS= read -r line; do
         [ -n "$line" ] || continue
         image="${line#node_image=}"
         if ! [[ "$image" =~ $kind_node_image ]]; then
-          fail "$file: the cluster-kind node_image '$image' is not a kindest/node:v<x.y.z> literal, so it cannot be checked against $cluster_file"
+          fail "$file: the kind-cluster node_image '$image' is not a kindest/node:v<x.y.z> literal, so it cannot be checked against $cluster_file"
         elif [ ! -f "$cluster_file" ]; then
-          fail "$file: the cluster-kind root has no $cluster_file"
+          fail "$file: the kind-cluster root has no $cluster_file"
         else
           kubernetes_version="$(yq '.kubernetesVersion' "$cluster_file")"
           [ "${BASH_REMATCH[1]}" = "$kubernetes_version" ] \

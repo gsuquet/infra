@@ -143,11 +143,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install terraform tflint trivy
+      - name: Install terraform tflint trivy yq
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           minimum_release_age: 3d
-          install_args: terraform tflint trivy
+          install_args: terraform tflint trivy yq
 
       - name: Point Terraform to a plugin cache
         run: |
@@ -168,6 +168,9 @@ jobs:
         run: |
           read -ra terraform_paths <<< "$TERRAFORM_PATHS"
           mise run lint:terraform "${terraform_paths[@]}"
+
+      - name: Check that each module is named <provider>-<object>
+        run: mise run lint:terraform-modules
 
   gitops:
     name: gitops

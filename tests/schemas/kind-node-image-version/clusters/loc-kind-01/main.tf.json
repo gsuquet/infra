@@ -4,7 +4,7 @@
       "kubeconfig_path": "kubeconfig",
       "name": "loc-kind-01",
       "node_image": "kindest/node:v1.36.0",
-      "source": "../../modules/cluster-kind"
+      "source": "../../modules/kind-cluster"
     }
   }
 }

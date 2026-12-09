@@ -131,7 +131,7 @@ resource "cloudflare_zero_trust_access_application" "warp" {
 }
 
 module "domain" {
-  source   = "../../modules/cloudflare-domain"
+  source   = "../../modules/cloudflare-zone"
   for_each = var.domains
 
   account_id    = var.account_id
