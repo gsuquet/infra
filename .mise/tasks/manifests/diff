@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component. Each revision renders its gitops/ with its own .mise/tasks/ and schemas/ (so it runs the code of --base and --head) and the tools of this checkout. Fails when either revision fails to render"
+#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component. Each revision renders its GitOps tree, gitops/ or the same folders at the repository root when it has no gitops/ folder, with its own .mise/tasks/ and schemas/ (so it runs the code of --base and --head) and the tools of this checkout. Fails when either revision fails to render"
 #MISE dir="{{config_root}}"
 #USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side with its own tasks, for example origin/main"
 #USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side with its own tasks (committed content only)"
@@ -30,22 +30,32 @@ usage_variables_other_than_those_passed_to_render() {
   compgen -e | grep '^usage_' | grep -vxE 'usage_(source|commit|out)' || true
 }
 
+gitops_tree_of() {
+  local commit="$1" tree="$2"
+  if [ "$(git cat-file -t "$commit:gitops" 2> /dev/null)" = tree ]; then
+    printf '%s/gitops\n' "$tree"
+  else
+    printf '%s\n' "$tree"
+  fi
+}
+
 render_with_its_own_tasks() {
   local commit="$1" side="$2"
-  local tree="$work/source-$side" unset_usage=() name
+  local tree="$work/source-$side" gitops_tree unset_usage=() name
   mkdir -p "$tree"
-  git archive "$commit" gitops schemas .mise/tasks | tar -x -C "$tree"
+  git archive "$commit" | tar -x -C "$tree"
+  gitops_tree="$(gitops_tree_of "$commit" "$tree")"
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     unset_usage+=(-u "$name")
   done < <(usage_variables_other_than_those_passed_to_render)
-  if ! (cd "$tree" && env ${unset_usage[@]+"${unset_usage[@]}"} usage_source="$tree/gitops" usage_commit="$commit" usage_out="$work/$side" \
+  if ! (cd "$tree" && env ${unset_usage[@]+"${unset_usage[@]}"} usage_source="$gitops_tree" usage_commit="$commit" usage_out="$work/$side" \
     bash .mise/tasks/manifests/render < /dev/null >&2); then
     log_error "The $side revision ${commit:0:7} fails to render with its own manifests:render"
     exit 1
   fi
   if [ ! -d "$work/$side/clusters" ]; then
-    if [ -n "$(cluster_files "$tree/gitops")" ]; then
+    if [ -n "$(cluster_files "$gitops_tree")" ]; then
       log_error "The $side revision ${commit:0:7} has cluster files, but its manifests:render wrote no clusters/ folder to --out"
       exit 1
     fi
