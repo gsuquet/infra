@@ -65,7 +65,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install betterleaks
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: betterleaks
@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
 
       - name: Install typos
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: typos
@@ -119,7 +119,7 @@ jobs:
           persist-credentials: false
 
       - name: Install actionlint shellcheck zizmor
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: actionlint shellcheck zizmor
@@ -144,7 +144,7 @@ jobs:
           persist-credentials: false
 
       - name: Install terraform tflint trivy yq
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: terraform tflint trivy yq
@@ -187,7 +187,7 @@ jobs:
           persist-credentials: false
 
       - name: Install argocd helm jq jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: argocd helm jq jsonschema kubeconform kubectl yq github:kubernetes-sigs/gateway-api
@@ -229,7 +229,7 @@ jobs:
           fetch-depth: 2
 
       - name: Install aqua:cli/cli helm yq
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: aqua:cli/cli helm yq
@@ -292,7 +292,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv pypi:yamllint
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: uv pypi:yamllint
@@ -315,7 +315,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv pypi:pre-commit-hooks
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: uv pypi:pre-commit-hooks
@@ -338,7 +338,7 @@ jobs:
           persist-credentials: false
 
       - name: Install jq
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: jq
@@ -363,7 +363,7 @@ jobs:
           persist-credentials: false
 
       - name: Install jq jsonschema github:renovatebot/renovate
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: jq jsonschema github:renovatebot/renovate
@@ -386,7 +386,7 @@ jobs:
           persist-credentials: false
 
       - name: Install shellcheck shfmt
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           minimum_release_age: 3d
           install_args: shellcheck shfmt
