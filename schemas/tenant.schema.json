@@ -2,7 +2,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/tenant.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/tenants/<tenant>.yaml: a tenant that clusters can onboard, matching an OpenChoreo Namespace. A cluster lists the tenant in cluster.yaml; the tenants component renders one namespace <tenant>-<project> per project, and argo-cd-apps the tenant's AppProject and one Application per project.",
+  "description": "tenants/<tenant>.yaml: a tenant that clusters can onboard, matching an OpenChoreo Namespace. A cluster lists the tenant in cluster.yaml; the tenants component renders one namespace <tenant>-<project> per project, and argo-cd-apps the tenant's AppProject and one Application per project.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",

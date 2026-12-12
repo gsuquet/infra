@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schemas/cluster.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: loc-kind-02
+target: kind
+kubernetesVersion: 1.37.0
+components:
+  - name: gateway-api
+  - name: cilium
+    values:
+      cilium:
+        cluster:
+          name: loc-kind-02
+        k8sServiceHost: loc-kind-02-control-plane
+        k8sServicePort: 6443
+      loadBalancerIPPool:
+        blocks:
+          - cidr: 172.18.255.208/29
+  - name: argo-cd
+  - name: argo-cd-apps
+  - name: cert-manager
+  - name: tenants
+tenants: []

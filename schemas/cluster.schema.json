@@ -5,7 +5,7 @@
       "properties": {
         "name": {
           "$ref": "#/$defs/name",
-          "description": "Folder name of the component in gitops/components/."
+          "description": "Folder name of the component in components/."
         },
         "values": {
           "description": "Helm values for this cluster. They override the component's sources/values.yaml, sources/values-<target>.yaml and sources/values-<availability>.yaml, merged in that order when present.",
@@ -26,7 +26,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/cluster.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/clusters/<cluster>/cluster.yaml: the target and availability of the cluster, the GitHub App it posts its deployed statuses as, the catalog components it enables with their value overrides, and the tenants it hosts.",
+  "description": "clusters/<cluster>/cluster.yaml: the target and availability of the cluster, the GitHub App it posts its deployed statuses as, the catalog components it enables with their value overrides, and the tenants it hosts.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
@@ -50,7 +50,7 @@
       ]
     },
     "components": {
-      "description": "Catalog components (gitops/components/<name>/) enabled on the cluster. manifests:render renders each one to <out>/clusters/<cluster>/<name>/.",
+      "description": "Catalog components (components/<name>/) enabled on the cluster. manifests:render renders each one to <out>/clusters/<cluster>/<name>/.",
       "items": {
         "$ref": "#/$defs/component"
       },
@@ -58,7 +58,7 @@
     },
     "githubApp": {
       "default": "gsuquet-clusters",
-      "description": "GitHub App (gitops/github-apps/<githubApp>.yaml) as which the cluster's Argo CD posts its deployed/<cluster>/<component> statuses. Omitted means the shared App gsuquet-clusters. A cluster needs its own App, conventionally gsuquet-cluster-<name>, when it is the upstream of a stage with merge: auto: schemas:check fails if another cluster names the same App, since any cluster holding that key could vouch for it.",
+      "description": "GitHub App (github-apps/<githubApp>.yaml) as which the cluster's Argo CD posts its deployed/<cluster>/<component> statuses. Omitted means the shared App gsuquet-clusters. A cluster needs its own App, conventionally gsuquet-cluster-<name>, when it is the upstream of a stage with merge: auto: schemas:check fails if another cluster names the same App, since any cluster holding that key could vouch for it.",
       "maxLength": 34,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"
@@ -86,7 +86,7 @@
       ]
     },
     "tenants": {
-      "description": "Tenants (gitops/tenants/<name>.yaml) onboarded on the cluster. The render passes them to every component as gitops.tenants.",
+      "description": "Tenants (tenants/<name>.yaml) onboarded on the cluster. The render passes them to every component as gitops.tenants.",
       "items": {
         "$ref": "#/$defs/name"
       },

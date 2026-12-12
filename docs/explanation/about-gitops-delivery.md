@@ -22,16 +22,16 @@ sequenceDiagram
 
 A merge to infra changes no cluster until a promotion moves a `source` file in gitops-platform.
 
-**Catalog.** A component is a Helm chart in `gitops/components/<component>/sources/`, with its default values in
+**Catalog.** A component is a Helm chart in `components/<component>/sources/`, with its default values in
 `sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A component that needs another one on its
 cluster names it in `requires`, as `kargo` names `cert-manager`: `schemas:check` refuses a cluster that enables it
 without each required component, a required component that does not support every target of the component, and one
 whose `syncWave` is not earlier than the component's, which also refuses a cycle of `requires`. The rule holds for a
 baseline required component too: `baseline` means every cluster of its targets enables it, not that
 `cluster:bootstrap` applies it before the waves. No component can require `argo-cd-apps`: it renders every
-Application and syncs after all of them. A cluster enables components in `gitops/clusters/<cluster>/cluster.yaml` and
+Application and syncs after all of them. A cluster enables components in `clusters/<cluster>/cluster.yaml` and
 overrides their values there. `manifests:render` sets
-`gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from `gitops/github-apps/<app>.yaml`),
+`gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from `github-apps/<app>.yaml`),
 `gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster) last, so a cluster file cannot change
 them. It fails when two components of a cluster render the same Namespace, or when a stage with `merge: auto` waits for
 an upstream whose App another cluster names. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs
@@ -187,7 +187,7 @@ names the infra commit. The render moves every CRD to wave -1 and marks it `Prun
 
 **Rendered diff.** On each pull request that changes GitOps files, the `manifests-diff` job runs `manifests:diff`
 between the merge commit and its base, and posts the result as a comment. Each side renders its own GitOps tree,
-`gitops/` or the same folders at the repository root when that side has no `gitops/` folder, with its own
+the repository root or, for an older side that still has it, its `gitops/` folder, with its own
 `.mise/tasks/` and `schemas/`: the base side runs the tasks of the pull request's base branch, `main` for most pull
 requests, and the head side those of the pull request. Both use the tools pinned by the checkout that runs the diff,
 the merge commit in CI. The comment heading names the base commit and the pull request head

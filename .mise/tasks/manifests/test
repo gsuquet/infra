@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Render tests/manifests/kind-clusters/gitops with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and availability of schemas/cluster.schema.json, named <target>-<short name of the availability: single or ha>, enabling every component of gitops/components/ that lists its target with the values of tests/manifests/every-target-and-availability/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-availability/tenants/, on the default GitHub App of tests/manifests/every-target-and-availability/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of gitops/clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that the gitops/ of each other case of tests/manifests/ fails to render with its expected-error; run manifests:diff in a throwaway git repository holding the .mise/ and schemas/ of this checkout and tests/manifests/upstream-without-the-component/gitops with the GitHub App of every-target-and-availability, and check that it fails with the render error when the base or the head fails to render, that the base renders with its own manifests:render without the other usage_* variables of manifests:diff, that it fails when a render writes no clusters/ folder, and that it shows a changed line under a heading that names the head of --head-name, and suggests that head in the hint for the diffs left out for size, that it shows only that change when the head moves the folders of gitops/ to the root next to a Terraform file in clusters/kind-upstream/, and no change from that root layout back to gitops/; check that manifests:render has no #USAGE default, #MISE env, depends nor tools; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of gitops/components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of gitops/components/*/tests/manifests/"
+#MISE description="Render tests/manifests/kind-clusters with the catalog's argo-cd-apps and tenants, and cert-manager and kargo on kind-host, check the CRD Prune/Delete override warnings, validate the render without the Applications, compare it without the upstream charts of cert-manager and kargo with its expected/, check that a stage's merge changes only its Stage's merge var, check that no cluster value changes the tenant AppProject; generate one cluster for each target and availability of schemas/cluster.schema.json, named <target>-<short name of the availability: single or ha>, enabling every component of components/ that lists its target with the values of tests/manifests/every-target-and-availability/cluster-values.yaml, onboarding the tenants of tests/manifests/every-target-and-availability/tenants/, on the default GitHub App of tests/manifests/every-target-and-availability/github-apps/, each a first stage of the default pipeline, at the newest kubernetesVersion of clusters/, then render them, validate them like manifests:validate and compare with its expected/ the render without the files of charts/ and crds/ of each component and without the Stages of the other clusters, the parent chart values of each component after every layer, and a hardening digest of the full render (for each Deployment, StatefulSet, DaemonSet, Job and CronJob: replicas, priority class, host namespaces, service account token automount, volume types, topology spread and security context of its pods, requests, limits, host ports and security context of each container; HorizontalPodAutoscalers, PodDisruptionBudgets, Pod Security labels); then check that each other case of tests/manifests/ fails to render with its expected-error; run manifests:diff in a throwaway git repository holding the .mise/ and schemas/ of this checkout and the folders of tests/manifests/upstream-without-the-component with the GitHub App of every-target-and-availability, at its root next to a Terraform file in clusters/kind-upstream/, and check that it fails with the render error when the base or the head fails to render, that the base renders with its own manifests:render without the other usage_* variables of manifests:diff, that it fails when a render writes no clusters/ folder, and that it shows a changed line under a heading that names the head of --head-name, and suggests that head in the hint for the diffs left out for size, that it shows only that change from a base that holds the same folders in gitops/, the layout of older revisions, and no change from the root layout to that gitops/ layout; check that manifests:render has no #USAGE default, #MISE env, depends nor tools; render argocd-notifications-cm, check its rejected App IDs and that it names its GitHub App in infra.gsuquet.com/github-app, run its trigger offline on the applications/ of components/argo-cd/tests/manifests/notifications/ and compare with its expected/; fail on any other folder of components/*/tests/manifests/"
 #MISE dir="{{config_root}}"
-#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-availability/expected/ and gitops/components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
+#USAGE flag "--update" help="Replace tests/manifests/kind-clusters/expected/, tests/manifests/every-target-and-availability/expected/ and components/argo-cd/tests/manifests/notifications/expected/ with the render instead of comparing"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -17,10 +17,10 @@ trap 'rm -rf "$work"' EXIT
 commit_in_the_expected_source_files=0000000000000000000000000000000000000000
 test_cases=tests/manifests
 render_case=kind-clusters
-notifications_tests=gitops/components/argo-cd/tests/manifests/notifications
+notifications_tests=components/argo-cd/tests/manifests/notifications
 
 refuse_the_case_folders_not_run_by manifests:test manifests "$test_cases"/*/ "$notifications_tests"
-fixture="$work/$test_cases/$render_case/gitops"
+fixture="$work/$test_cases/$render_case"
 rendered="$work/rendered"
 expected="$test_cases/$render_case/expected"
 
@@ -36,7 +36,7 @@ add_the_catalog_components_to_every_cluster() {
   local root="$1" component cluster_file
   for component in $catalog_components_added_to_every_fixture_cluster; do
     mkdir -p "$root/components"
-    cp -R "gitops/components/$component" "$root/components/$component"
+    cp -R "components/$component" "$root/components/$component"
     while IFS= read -r cluster_file; do
       COMPONENT="$component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$cluster_file"
     done < <(cluster_files "$root")
@@ -50,7 +50,7 @@ kargo_component=kargo
 add_the_catalog_components_to_the_host_cluster() {
   local root="$1" component
   for component in $catalog_components_added_to_the_host_cluster; do
-    cp -R "gitops/components/$component" "$root/components/$component"
+    cp -R "components/$component" "$root/components/$component"
     COMPONENT="$component" yq -i '.components += [{"name": strenv(COMPONENT)}]' "$root/clusters/$host_cluster/cluster.yaml"
   done
 }
@@ -140,7 +140,7 @@ fi
 log_info "The kargo chart on $host_cluster renders:"
 printf '%s\n' "$kargo_settings" >&2
 
-merge_flipped_fixture="$work/merge-flipped/gitops"
+merge_flipped_fixture="$work/merge-flipped/fixture"
 merge_flipped_render="$work/merge-flipped/rendered"
 merge_flipped_pipeline="$merge_flipped_fixture/promotion/hello.yaml"
 merge_flipped_stage="stage-platform-kind-host--hello.yaml"
@@ -169,10 +169,10 @@ fi
 log_info "merge: manual for $host_cluster in hello.yaml changes only the merge var of $merge_flipped_stage, which the condition of the git-merge-pr step reads:"
 printf '%s\n' "$changed_lines" >&2
 
-catalog=gitops/components
-real_clusters=gitops
+catalog=components
+real_clusters=.
 generated_case=every-target-and-availability
-generated_root="$work/$generated_case/gitops"
+generated_root="$work/$generated_case/root"
 generated_rendered="$work/$generated_case/rendered"
 generated_compared_tree="$work/$generated_case/compared"
 generated_expected="$test_cases/$generated_case/expected"
@@ -352,7 +352,7 @@ expected_notifications="$notifications_tests/expected"
 rendered_notifications="$work/notifications"
 notifications_chart="$work/argocd-notifications-cm-chart"
 notifications_trigger=on-deployed-or-failed
-argocd_sources=gitops/components/argo-cd/sources
+argocd_sources=components/argo-cd/sources
 fixture_github_app=notifications-fixture-app
 fixture_app_id=1234567
 fixture_installation_id=76543210
@@ -553,7 +553,7 @@ log_info "--component $component replaces only its own folder"
 
 tenant_appproject=appproject-team-a.yaml
 for whitelist_override in 'null' '[{"group": "", "kind": "ConfigMap"}]'; do
-  overridden_fixture="$work/whitelist-override/gitops"
+  overridden_fixture="$work/whitelist-override/fixture"
   overridden_render="$work/whitelist-override/rendered"
   rm -rf "$work/whitelist-override"
   mkdir -p "$work/whitelist-override"
@@ -576,7 +576,7 @@ rejection_cases="$(rejection_cases_of "$test_cases" "$render_case" "$generated_c
 while IFS= read -r case_folder; do
   [ -n "$case_folder" ] || continue
   case_name="$(basename "$case_folder")"
-  root="$work/$case_folder/gitops"
+  root="$work/$case_folder"
   add_the_catalog_components_to_every_cluster "$root"
   if ! message="$(expected_error_of "$case_folder")"; then
     cases_not_rejected=$((cases_not_rejected + 1))
@@ -596,7 +596,7 @@ done <<< "$rejection_cases"
 [ "$cases_not_rejected" -eq 0 ] || exit 1
 
 collision_case="project-namespace-rendered-by-a-component"
-collision_root="$work/$test_cases/$collision_case/gitops"
+collision_root="$work/$test_cases/$collision_case"
 collision_cluster=kind-collision
 collision_out="$work/rejected-one-component/$collision_case"
 collision_message="$(expected_error_of "$test_cases/$collision_case")"
@@ -621,6 +621,7 @@ no_render_error="has cluster files, but its manifests:render wrote no clusters/ 
 render_task=.mise/tasks/manifests/render
 greeter_change="greeting: hello"
 head_name="pull-request-head"
+older_gitops_folder=gitops
 
 commit_the_diff_repo() {
   git -C "$diff_repo" add -f -A
@@ -652,12 +653,15 @@ diff_fails_on() {
 mkdir -p "$diff_repo"
 git -c init.defaultBranch=main -c init.templateDir= init -q "$diff_repo"
 git ls-files -z -- .mise schemas | tar --null -T - -cf - | tar -xf - -C "$diff_repo"
-cp -R "$test_cases/$diff_case/gitops" "$diff_repo/gitops"
-cp -R "$github_apps_of_every_generated_cluster" "$diff_repo/gitops/github-apps"
+for folder in clusters components promotion; do
+  cp -R "$test_cases/$diff_case/$folder" "$diff_repo/$folder"
+done
+cp -R "$github_apps_of_every_generated_cluster" "$diff_repo/github-apps"
+printf 'terraform {}\n' > "$diff_repo/clusters/kind-upstream/main.tf"
 failing_revision="$(commit_the_diff_repo "kind-upstream does not enable greeter")"
-yq -i '.components = [{"name": "greeter"}]' "$diff_repo/gitops/clusters/kind-upstream/cluster.yaml"
+yq -i '.components = [{"name": "greeter"}]' "$diff_repo/clusters/kind-upstream/cluster.yaml"
 rendering_revision="$(commit_the_diff_repo "kind-upstream enables greeter")"
-printf 'data:\n  %s\n' "$greeter_change" >> "$diff_repo/gitops/components/greeter/sources/templates/configmap.yaml"
+printf 'data:\n  %s\n' "$greeter_change" >> "$diff_repo/components/greeter/sources/templates/configmap.yaml"
 changed_revision="$(commit_the_diff_repo "greeter greets")"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >&2\nexit 1\n' "$base_tasks_render_error" > "$diff_repo/$render_task"
 failing_tasks_revision="$(commit_the_diff_repo "manifests:render fails")"
@@ -669,12 +673,17 @@ if [ -n "${usage_base:-}" ]; then
 fi
 STUB
 silent_tasks_revision="$(commit_the_diff_repo "manifests:render writes nothing")"
-git -C "$diff_repo" checkout -q "$changed_revision"
-for folder in "$diff_repo"/gitops/*; do
-  git -C "$diff_repo" mv "gitops/${folder##*/}" "${folder##*/}"
+git -C "$diff_repo" checkout -q "$rendering_revision"
+mkdir -p "$diff_repo/$older_gitops_folder"
+for folder in components promotion github-apps; do
+  git -C "$diff_repo" mv "$folder" "$older_gitops_folder/$folder"
 done
-printf 'terraform {}\n' > "$diff_repo/clusters/kind-upstream/main.tf"
-root_layout_revision="$(commit_the_diff_repo "the GitOps folders move to the root")"
+for cluster_file in "$diff_repo"/clusters/*/cluster.yaml; do
+  cluster_folder="$(basename "$(dirname "$cluster_file")")"
+  mkdir -p "$diff_repo/$older_gitops_folder/clusters/$cluster_folder"
+  git -C "$diff_repo" mv "clusters/$cluster_folder/cluster.yaml" "$older_gitops_folder/clusters/$cluster_folder/cluster.yaml"
+done
+gitops_folder_revision="$(commit_the_diff_repo "the GitOps folders in gitops/, the layout of older revisions")"
 git -C "$diff_repo" checkout -q "$changed_revision"
 
 diff_failures=0
@@ -713,25 +722,25 @@ elif ! grep -qF -- "--head $head_name\` for every diff" "$diff_work/left-out.md"
 else
   log_info "manifests:diff left-out: the hint for the diffs left out for size suggests --head $head_name"
 fi
-if ! diff_in_the_repo "$rendering_revision" "$root_layout_revision" --head-name "$head_name" > "$diff_work/to-the-root.md" 2> "$diff_work/to-the-root.log"; then
-  cat "$diff_work/to-the-root.log" >&2
-  log_error "manifests:diff to-the-root: failed from a revision with gitops/ to a revision with its folders at the root"
+if ! diff_in_the_repo "$gitops_folder_revision" "$changed_revision" --head-name "$head_name" > "$diff_work/from-the-gitops-folder.md" 2> "$diff_work/from-the-gitops-folder.log"; then
+  cat "$diff_work/from-the-gitops-folder.log" >&2
+  log_error "manifests:diff from-the-gitops-folder: failed from a revision with gitops/ to a revision with its folders at the root"
   diff_failures=$((diff_failures + 1))
-elif ! diff "$diff_work/change.md" "$diff_work/to-the-root.md" >&2; then
-  log_error "manifests:diff to-the-root: differs from the diff of the same change within gitops/ (<: within gitops/, >: to the root)"
+elif ! diff <(tail -n +2 "$diff_work/change.md") <(tail -n +2 "$diff_work/from-the-gitops-folder.md") >&2; then
+  log_error "manifests:diff from-the-gitops-folder: differs, below the heading, from the diff of the same change at the root (<: at the root, >: from gitops/)"
   diff_failures=$((diff_failures + 1))
 else
-  log_info "manifests:diff to-the-root: shows only the change '$greeter_change' when the head has its GitOps folders at the root"
+  log_info "manifests:diff from-the-gitops-folder: shows only the change '$greeter_change' when the base has its GitOps folders in gitops/"
 fi
-if ! diff_in_the_repo "$root_layout_revision" "$changed_revision" > "$diff_work/from-the-root.md" 2> "$diff_work/from-the-root.log"; then
-  cat "$diff_work/from-the-root.log" >&2
-  log_error "manifests:diff from-the-root: failed from a revision with its folders at the root to a revision with gitops/"
+if ! diff_in_the_repo "$rendering_revision" "$gitops_folder_revision" > "$diff_work/to-the-gitops-folder.md" 2> "$diff_work/to-the-gitops-folder.log"; then
+  cat "$diff_work/to-the-gitops-folder.log" >&2
+  log_error "manifests:diff to-the-gitops-folder: failed from a revision with its folders at the root to a revision with gitops/"
   diff_failures=$((diff_failures + 1))
-elif ! grep -qxF "No rendered manifest changes." "$diff_work/from-the-root.md"; then
-  cat "$diff_work/from-the-root.md" >&2
-  log_error "manifests:diff from-the-root: shows changes between two layouts of the same GitOps tree"
+elif ! grep -qxF "No rendered manifest changes." "$diff_work/to-the-gitops-folder.md"; then
+  cat "$diff_work/to-the-gitops-folder.md" >&2
+  log_error "manifests:diff to-the-gitops-folder: shows changes between two layouts of the same GitOps tree"
   diff_failures=$((diff_failures + 1))
 else
-  log_info "manifests:diff from-the-root: shows no change between two layouts of the same GitOps tree"
+  log_info "manifests:diff to-the-gitops-folder: shows no change between two layouts of the same GitOps tree"
 fi
 [ "$diff_failures" -eq 0 ] || exit 1

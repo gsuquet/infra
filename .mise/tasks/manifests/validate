@@ -2,7 +2,7 @@
 #MISE description="Validate with kubeconform, custom resources included but those whose CRDs the Cilium operator installs at runtime, what manifests:render wrote to <out>/clusters/<cluster>/"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Folder that manifests:render wrote (default: rendered/)"
-#USAGE flag "--source <dir>" help="GitOps tree it was rendered from, which gives each cluster's Kubernetes version (default: gitops/)"
+#USAGE flag "--source <dir>" help="GitOps tree it was rendered from, which gives each cluster's Kubernetes version (default: the repository root)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh

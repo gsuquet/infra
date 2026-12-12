@@ -119,7 +119,7 @@ repos:
         name: shellcheck and shfmt (mise tasks and cluster checks)
         entry: mise run lint:shell
         language: unsupported
-        files: ^(\.mise/tasks/|gitops/components/[^/]+/tests/cluster/|tests/cluster/|\.editorconfig$)
+        files: ^(\.mise/tasks/|components/[^/]+/tests/cluster/|tests/cluster/|\.editorconfig$)
         pass_filenames: false
 
       - id: lint-actions

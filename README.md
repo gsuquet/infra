@@ -6,7 +6,7 @@
 
 With infra you can create Kubernetes clusters and declare the platform components each one runs. Terraform creates
 the clusters (kind on a developer machine today, Talos and GKE planned) and the Cloudflare account that fronts them.
-A catalog of Helm charts in `gitops/` is rendered to
+A catalog of Helm charts in `components/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
 Unlike a repository that commits its rendered manifests, infra stores no rendered output: the render runs in
@@ -75,14 +75,14 @@ mise run manifests:render --cluster loc-kind-01
    [values layers](docs/explanation/about-gitops-delivery.md#how-it-works):
 
     ```text
-    gitops/clusters/<cluster>/cluster.yaml   target, availability, components and tenants of one cluster
-    gitops/components/<component>/           component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads,
+    clusters/<cluster>/                      one cluster: its cluster.yaml (target, availability, components and
+                                             tenants) and the Terraform root that creates it
+    components/<component>/                  component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads,
                                              requires)
                                              and sources/ (Helm chart, values)
-    gitops/promotion/<component>.yaml        promotion stages of one component, else default.yaml
-    gitops/tenants/<tenant>.yaml             projects of one tenant
-    gitops/github-apps/<app>.yaml            App ID and installation ID of one GitHub App
-    clusters/<cluster>/                      Terraform root that creates the cluster
+    promotion/<component>.yaml               promotion stages of one component, else default.yaml
+    tenants/<tenant>.yaml                    projects of one tenant
+    github-apps/<app>.yaml                   App ID and installation ID of one GitHub App
     accounts/<provider>/                     Terraform root that configures the account at one provider
     modules/<provider>-<object>/             Terraform module named after what it creates, <provider> being one of
                                              its required_providers (mise run lint:terraform-modules)
@@ -92,7 +92,7 @@ mise run manifests:render --cluster loc-kind-01
    as the shared App `gsuquet-clusters` when it names none. Put the private key of each App you use in
    `~/.config/infra/github-apps/<app>.pem`; without it, Argo CD syncs but posts no deployed status. Every App,
    shared or own, is installed only on gitops-platform with `commit statuses: write`, and its App ID and
-   installation ID live in `gitops/github-apps/<app>.yaml`. A cluster that is the upstream of a stage with
+   installation ID live in `github-apps/<app>.yaml`. A cluster that is the upstream of a stage with
    `merge: auto` needs its own App, `gsuquet-cluster-<cluster>` by convention: create it, add its file, and set
    `githubApp: <app>` in the cluster file.
 
@@ -149,7 +149,7 @@ The Cloudflare account has its own credentials and prerequisites: see
     ```text
     branch:    promote/loc-kind-01/argo-cd/7ea8a91
     commit:    7ea8a918efab36ea8492ff0f5323298c5907e74c
-    stage:     loc-kind-01 (gitops/promotion/default.yaml)
+    stage:     loc-kind-01 (promotion/default.yaml)
     upstreams: none
     merge:     manual
     [INFO] Dry run: nothing committed or pushed
@@ -196,8 +196,8 @@ Tests live beside what they test:
 
 ```text
 tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
-gitops/components/<c>/tests/<name>/      cases of component <c> for the same task, never rendered
-gitops/components/<c>/tests/cluster/<check>/check
+components/<c>/tests/<name>/             cases of component <c> for the same task, never rendered
+components/<c>/tests/cluster/<check>/check
                                          executable that cluster:check runs on a cluster that enables <c>, from
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and

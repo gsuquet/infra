@@ -1,2 +1,2 @@
 [files]
-extend-exclude = [".mise/locks/", "gitops/components/*/sources/crds/"]
+extend-exclude = [".mise/locks/", "components/*/sources/crds/"]

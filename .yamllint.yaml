@@ -1,12 +1,12 @@
 ---
 extends: default
 ignore: |
-  /gitops/components/*/sources/crds/
+  /components/*/sources/crds/
   **/sources/templates/
   /tests/*/*/charts/*/templates/
   /rendered/
   /tests/*/*/expected/
-  /gitops/components/*/tests/*/*/expected/
+  /components/*/tests/*/*/expected/
   /.mise/locks/
 rules:
   comments:

@@ -56,7 +56,7 @@ refuse_the_case_folders_not_run_by() {
   local task="$1" namespace="$2" folder run_folders="" unknown=0
   shift 2
   if [ "$#" -gt 0 ]; then run_folders="$(printf '%s\n' "${@%/}")"; fi
-  for folder in "tests/$namespace"/*/ gitops/components/*/tests/"$namespace"/*/; do
+  for folder in "tests/$namespace"/*/ components/*/tests/"$namespace"/*/; do
     [ -d "$folder" ] || continue
     folder="${folder%/}"
     if ! grep -qxF -- "$folder" <<< "$run_folders"; then

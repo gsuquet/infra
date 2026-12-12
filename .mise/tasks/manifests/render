@@ -4,7 +4,7 @@
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
 #USAGE flag "--component <name>" help="Render only this component of --cluster, replacing only <out>/clusters/<cluster>/<component>/ (default: every component of the cluster)"
-#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/, promotion/ and github-apps/ (default: gitops/). Must be a clean git checkout, or an extracted tree with --commit"
+#USAGE flag "--source <dir>" help="GitOps tree to render, with components/, clusters/, tenants/, promotion/ and github-apps/ (default: the repository root). Must be a clean git checkout, or an extracted tree with --commit"
 #USAGE flag "--values-out <dir>" help="Also write the values of each component's parent chart after every layer, without gitops.* and without the defaults of its subcharts, to <dir>/clusters/<cluster>/<component>.yaml, replaced like the render (default: not written). A key: null under a subchart key removes that subchart default, so it shows as null here"
 #USAGE flag "--commit <sha>" help="Full infra commit that an extracted --source holds, written to each source file. In a git checkout it must be HEAD"
 set -euo pipefail

@@ -31,7 +31,7 @@ The root Application posts nothing: `argo-cd-apps` labels it `infra.gsuquet.com/
 default subscription selects `infra.gsuquet.com/root-application!=true`.
 
 Argo CD signs in as the GitHub App that `githubApp` of the cluster file names, `gsuquet-clusters` by default,
-shared by every cluster that names none. Its App ID and installation ID live once in `gitops/github-apps/<app>.yaml`;
+shared by every cluster that names none. Its App ID and installation ID live once in `github-apps/<app>.yaml`;
 `manifests:render` sets them as `gitops.cluster.githubApp`, and `cluster:bootstrap` reads its key from
 `~/.config/infra/github-apps/<app>.pem`. A reader, `promote` or Kargo, counts a `deployed/<cluster>/<component>`
 status only when `<app>[bot]` of the App that cluster names created it.
@@ -73,7 +73,7 @@ prove nothing about a component.
   [#94](https://github.com/gsuquet/infra/issues/94).
 
 `mise run manifests:test` checks each condition offline, with `argocd admin notifications trigger run` on the
-Applications of `gitops/components/argo-cd/tests/manifests/notifications/applications/`. That command neither
+Applications of `components/argo-cd/tests/manifests/notifications/applications/`. That command neither
 deduplicates nor evaluates the subscription selector, so how often a status is posted is not tested, and the root
 exclusion is checked on the render instead.
 

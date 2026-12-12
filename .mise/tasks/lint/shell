@@ -17,7 +17,7 @@ while IFS= read -r file; do
   if has_a_shell_shebang_or_a_shellcheck_shell_directive "$file"; then
     files+=("$file")
   fi
-done < <(git ls-files --cached --others --exclude-standard -- .mise/tasks 'gitops/components/*/tests/cluster/*/check' 'tests/cluster/*/check' | LC_ALL=C sort)
+done < <(git ls-files --cached --others --exclude-standard -- .mise/tasks 'components/*/tests/cluster/*/check' 'tests/cluster/*/check' | LC_ALL=C sort)
 
 log_info "Checking ${#files[@]} script(s)"
 shellcheck --external-sources "${files[@]}"

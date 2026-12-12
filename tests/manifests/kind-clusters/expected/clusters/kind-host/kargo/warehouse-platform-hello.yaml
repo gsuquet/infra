@@ -14,15 +14,15 @@ spec:
         repoURL: https://github.com/gsuquet/infra.git
         branch: main
         includePaths:
-          - "gitops/components/hello"
-          - "glob:gitops/clusters/*/cluster.yaml"
-          - "glob:gitops/components/*/component.yaml"
-          - "gitops/tenants"
-          - "gitops/promotion"
-          - "gitops/github-apps"
+          - "components/hello"
+          - "glob:clusters/*/cluster.yaml"
+          - "glob:components/*/component.yaml"
+          - "tenants"
+          - "promotion"
+          - "github-apps"
           - ".mise/tasks/manifests/render"
           - ".mise/tasks/_lib/gitops.sh"
           - "schemas/cluster.schema.json"
           - ".mise/mise.lock"
         excludePaths:
-          - "gitops/components/hello/tests"
+          - "components/hello/tests"

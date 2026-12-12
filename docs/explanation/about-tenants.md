@@ -6,12 +6,12 @@ tenant project explains what a tenant can deploy, and what is left behind when i
 
 ## How it works
 
-A tenant is a file in `gitops/tenants/`, an OpenChoreo Namespace, and declares `projects:`, each an OpenChoreo
+A tenant is a file in `tenants/`, an OpenChoreo Namespace, and declares `projects:`, each an OpenChoreo
 Project. A cluster lists the tenants it onboards in `cluster.yaml`.
 
 ```mermaid
 flowchart LR
-    tenant["gitops/tenants/tenant.yaml"] --> tc["tenants component"]
+    tenant["tenants/tenant.yaml"] --> tc["tenants component"]
     tenant --> apps["argo-cd-apps component"]
     tc -->|per project| ns["Namespace tenant-project"]
     apps -->|per tenant| proj["AppProject"]

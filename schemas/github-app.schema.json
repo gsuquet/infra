@@ -2,7 +2,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/github-app.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/github-apps/<app>.yaml: a GitHub App installed only on gsuquet/gitops-platform with commit statuses: write, as which the Argo CD of each cluster that names it posts its deployed/<cluster>/<component> statuses. manifests:render sets its IDs as gitops.cluster.githubApp; cluster:bootstrap reads its private key from ~/.config/infra/github-apps/<app>.pem.",
+  "description": "github-apps/<app>.yaml: a GitHub App installed only on gsuquet/gitops-platform with commit statuses: write, as which the Argo CD of each cluster that names it posts its deployed/<cluster>/<component> statuses. manifests:render sets its IDs as gitops.cluster.githubApp; cluster:bootstrap reads its private key from ~/.config/infra/github-apps/<app>.pem.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",

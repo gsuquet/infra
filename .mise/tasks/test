@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run every test of the repository, one after the other: schemas:check, then each *:test task of .mise/tasks/. First fail when a folder tests/<name>/ or gitops/components/<component>/tests/<name>/ has no <name>:test nor <name>:check task, or when no *:test task is found. Each of those tasks runs the case folders of its <name> it knows and fails on the others"
+#MISE description="Run every test of the repository, one after the other: schemas:check, then each *:test task of .mise/tasks/. First fail when a folder tests/<name>/ or components/<component>/tests/<name>/ has no <name>:test nor <name>:check task, or when no *:test task is found. Each of those tasks runs the case folders of its <name> it knows and fails on the others"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -13,7 +13,7 @@ repository_tasks="$(mise tasks ls --json | jq -r --arg tasks "$(pwd -P)/.mise/ta
 
 test_folders_without_a_task() {
   local folder name
-  for folder in tests/*/ gitops/components/*/tests/*/; do
+  for folder in tests/*/ components/*/tests/*/; do
     [ -d "$folder" ] || continue
     name="$(basename "$folder")"
     grep -qxF -e "$name:test" -e "$name:check" <<< "$repository_tasks" || printf '%s\n' "${folder%/}"
