@@ -1,1 +1,1 @@
-loc-kind-01/cluster.yaml: component 'kargo' requires 'cert-manager', which the cluster does not enable
+kind-loc-01/cluster.yaml: component 'kargo' requires 'cert-manager', which the cluster does not enable

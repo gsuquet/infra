@@ -1,4 +1,8 @@
 locals {
+  r2_permission_group_ids = {
+    bucket_item_write = "2efd5506f9c8494dacb1fa10a3e7d5b6"
+  }
+
   access_tiers = {
     standard  = { session_duration = "24h", strong_login = false }
     sensitive = { session_duration = "8h", strong_login = true }

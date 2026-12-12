@@ -37,3 +37,11 @@ terraform_init_without_backend() {
   fi
   retry_download terraform -chdir="$dir" init "${init_args[@]}"
 }
+
+has_terraform_tests() {
+  compgen -G "$1/tests/*.tftest.hcl" > /dev/null
+}
+
+terraform_test_offline() {
+  terraform -chdir="$1" test -no-color
+}

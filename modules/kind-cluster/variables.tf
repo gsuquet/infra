@@ -4,8 +4,8 @@ variable "name" {
   nullable    = false
 
   validation {
-    condition     = can(regex("^loc-[a-z0-9]{2,6}-[0-9]{2}$", var.name))
-    error_message = "A kind cluster is named loc-<site>-<nn>, for example loc-kind-01."
+    condition     = can(regex("^kind-[a-z0-9]{2,6}-[0-9]{2}$", var.name))
+    error_message = "A kind cluster is named kind-<location>-<nn>, for example kind-loc-01."
   }
 }
 

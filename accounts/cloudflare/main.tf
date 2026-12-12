@@ -34,6 +34,30 @@ resource "cloudflare_r2_bucket" "state" {
   }
 }
 
+resource "cloudflare_r2_bucket" "volsync" {
+  account_id   = var.account_id
+  name         = var.volsync_bucket_name
+  location     = var.volsync_bucket_location
+  jurisdiction = "default"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "cloudflare_account_token" "volsync" {
+  account_id = var.account_id
+  name       = "volsync-r2-${cloudflare_r2_bucket.volsync.name}"
+
+  policies = [{
+    effect            = "allow"
+    permission_groups = [{ id = local.r2_permission_group_ids.bucket_item_write }]
+    resources = jsonencode({
+      "com.cloudflare.edge.r2.bucket.${var.account_id}_${cloudflare_r2_bucket.volsync.jurisdiction}_${cloudflare_r2_bucket.volsync.name}" = "*"
+    })
+  }]
+}
+
 resource "cloudflare_zero_trust_organization" "this" {
   account_id                  = var.account_id
   name                        = var.zero_trust_team_name

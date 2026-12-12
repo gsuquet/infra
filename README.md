@@ -52,7 +52,7 @@ Before using infra, ensure you have:
 Get started with infra by rendering a cluster locally:
 
 ```sh
-mise run manifests:render --cluster loc-kind-01
+mise run manifests:render --cluster kind-loc-01
 ```
 
 ### Install infra
@@ -112,7 +112,7 @@ The Cloudflare account has its own credentials and prerequisites: see
    with a `source` file that holds the infra commit; it refuses a checkout with uncommitted changes.
 
     ```sh
-    mise run manifests:render --cluster loc-kind-01
+    mise run manifests:render --cluster kind-loc-01
     mise run manifests:validate
     ```
 
@@ -125,31 +125,31 @@ The Cloudflare account has its own credentials and prerequisites: see
    absent, runs Terraform, then hands the cluster to Argo CD once; `cluster:check` verifies it. Delete it when done.
 
     ```sh
-    mise run cluster:up loc-kind-01
-    mise run cluster:check loc-kind-01
-    mise run cluster:down loc-kind-01
+    mise run cluster:up kind-loc-01
+    mise run cluster:check kind-loc-01
+    mise run cluster:down kind-loc-01
     ```
 
     `cluster:up` adds the cluster to your kubeconfig (the first file of `KUBECONFIG`, else `~/.kube/config`) as the
-    context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-loc-kind-01`
+    context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-kind-loc-01`
     or kubectx. `cluster:down` removes it once Terraform destroyed the cluster, and keeps it when the destroy fails.
 
-    `loc-kind-01` is `single-node`. `loc-kind-02` is `highly-available` on one control plane and two workers, so its
+    `kind-loc-01` is `single-node`. `kind-loc-02` is `highly-available` on one control plane and two workers, so its
     `cluster:check` also checks replicas and PodDisruptionBudgets and drains a worker once every earlier check
-    passes. Docker runs one of them at a time: `mise run cluster:down loc-kind-01` before `cluster:up loc-kind-02`,
+    passes. Docker runs one of them at a time: `mise run cluster:down kind-loc-01` before `cluster:up kind-loc-02`,
     and the reverse.
 
 3. Promote a merged commit to a cluster. `promote` opens a gitops-platform pull request that changes one `source`
    file, once the upstream stages have kept the commit deployed for their soak; `--dry-run` pushes nothing.
 
     ```sh
-    mise run promote loc-kind-01 argo-cd --dry-run
+    mise run promote kind-loc-01 argo-cd --dry-run
     ```
 
     ```text
-    branch:    promote/loc-kind-01/argo-cd/7ea8a91
+    branch:    promote/kind-loc-01/argo-cd/7ea8a91
     commit:    7ea8a918efab36ea8492ff0f5323298c5907e74c
-    stage:     loc-kind-01 (promotion/default.yaml)
+    stage:     kind-loc-01 (promotion/default.yaml)
     upstreams: none
     merge:     manual
     [INFO] Dry run: nothing committed or pushed
@@ -167,7 +167,7 @@ The Cloudflare account has its own credentials and prerequisites: see
 | `cluster:up` refuses the `kind` Docker network, or `cilium/gateway-answers-on-a-pool-address` reports an address outside it | The pools of the kind clusters lie in 172.18.0.0/16, the subnet that [`.mise/tasks/_lib/kind-network.sh`](.mise/tasks/_lib/kind-network.sh) declares. With no kind cluster running, `docker network rm kind`, then `cluster:up` creates it IPv4-only on that subnet. If Docker reports an overlap, remove or move the network that holds 172.18.0.0/16 (`docker network ls`, `docker network inspect`). Don't change the pool in the cluster file nor the subnet: every machine shares them. |
 | On kind or Talos, pods of different nodes lose traffic, and `hubble observe --verdict DROPPED` in a Cilium agent shows `Traffic is unencrypted` | Strict ingress mode drops the pod traffic of a node whose WireGuard is not up. In each agent, `cilium-dbg status \| grep Encryption` must show `cilium_wg0` with one peer per other node. Never turn WireGuard on, or back on, in the same promotion as strict mode: promote `encryption.enabled: true` with `encryption.strictMode.ingress.enabled: false` first, then strict mode once every agent has rolled out. |
 | A Renovate chart, Gateway API or local-path-provisioner bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API) or `vendor:local-path-provisioner` (local-path-provisioner, whose chart upstream publishes in Git only), then `manifests:test --update`: Renovate runs no post-upgrade command. |
-| Logging in to Argo CD as `admin` fails with `Account admin is disabled` | The `admin` account is off unless the cluster file sets `configs.cm.admin.enabled: true` under its `argo-cd` values, as `loc-kind-01` does; to turn it on, change the cluster file, merge, and promote `argo-cd` to that cluster. Without it, use `argocd --core` or `argocd admin dashboard` (the UI) with the cluster's kubeconfig; both act with your Kubernetes permissions. |
+| Logging in to Argo CD as `admin` fails with `Account admin is disabled` | The `admin` account is off unless the cluster file sets `configs.cm.admin.enabled: true` under its `argo-cd` values, as `kind-loc-01` does; to turn it on, change the cluster file, merge, and promote `argo-cd` to that cluster. Without it, use `argocd --core` or `argocd admin dashboard` (the UI) with the cluster's kubeconfig; both act with your Kubernetes permissions. |
 | On kind or Talos, Argo CD times out reaching a Git host, or the notifications controller GitHub | Add the name to `ciliumNetworkPolicies.repoServerHosts` or `notificationsHosts` under the `argo-cd` values of the cluster file, and promote `argo-cd`. If Argo CD cannot sync that change, `kubectl -n argocd delete ciliumnetworkpolicies.cilium.io default-deny` opens the namespace until Argo CD syncs the change and recreates the policy. |
 | On kind or Talos, a Kargo Warehouse or Promotion times out reaching a Git host or API | Add the name to `ciliumNetworkPolicies.controllerHosts` under the `kargo` values of the cluster file, and promote `kargo`. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
@@ -202,7 +202,8 @@ components/<c>/tests/cluster/<check>/check
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
                                          CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
-<terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
+<terraform root or module>/tests/        Terraform test files with mocked providers, run offline by terraform:test, and
+                                         by lint:terraform for the folders it checks
 ```
 
 `mise run test` fails on a test folder no task runs.
@@ -211,7 +212,8 @@ Each pull request that changes GitOps files gets one comment, updated on each pu
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally. Each revision
 renders with its own tasks, so `--base` and `--head` run the code of those revisions, and the job fails when either
 fails to render. The comment names the pull request head it describes, or the head that failed to render.
-Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
+Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, `terraform test` with mocked providers, tflint and
+trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).
 

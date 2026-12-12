@@ -104,3 +104,27 @@ variable "notification_emails" {
     error_message = "At least one recipient is needed."
   }
 }
+
+variable "volsync_bucket_name" {
+  description = "Name of the R2 bucket VolSync backs volumes up to, separate from the state bucket"
+  type        = string
+  default     = "volsync"
+  nullable    = false
+
+  validation {
+    condition     = var.volsync_bucket_name != var.state_bucket_name
+    error_message = "Must differ from state_bucket_name: the VolSync token must not reach the Terraform states."
+  }
+}
+
+variable "volsync_bucket_location" {
+  description = "Location hint of the VolSync bucket, only honored at creation"
+  type        = string
+  default     = "weur"
+  nullable    = false
+
+  validation {
+    condition     = contains(["apac", "eeur", "enam", "weur", "wnam", "oc"], var.volsync_bucket_location)
+    error_message = "Must be one of apac, eeur, enam, weur, wnam, oc."
+  }
+}
