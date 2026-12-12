@@ -1,1 +1,1 @@
-loc-kind-01/cluster.yaml: profile is replaced by availability: single-node highly-available, highly-available when omitted
+kind-loc-01/cluster.yaml: profile is replaced by availability: single-node highly-available, highly-available when omitted

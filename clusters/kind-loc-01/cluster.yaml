@@ -2,7 +2,7 @@
 ---
 apiVersion: infra.gsuquet.com/v1alpha1
 kind: Cluster
-name: loc-kind-01
+name: kind-loc-01
 target: kind
 availability: single-node
 kubernetesVersion: 1.37.0
@@ -12,8 +12,8 @@ components:
     values:
       cilium:
         cluster:
-          name: loc-kind-01
-        k8sServiceHost: loc-kind-01-control-plane
+          name: kind-loc-01
+        k8sServiceHost: kind-loc-01-control-plane
         k8sServicePort: 6443
       loadBalancerIPPool:
         blocks:
