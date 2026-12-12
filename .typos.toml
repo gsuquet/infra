@@ -1,2 +1,5 @@
+[default.extend-words]
+hom = "hom"
+
 [files]
 extend-exclude = [".mise/locks/", "components/*/sources/crds/"]
