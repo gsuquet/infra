@@ -1,0 +1,11 @@
+{
+  "metadata": {
+    "name": "pvc-0f6e2d4c"
+  },
+  "spec": {
+    "hostPath": {
+      "path": "/var/mnt/local-path-provisioner/pvc-0f6e2d4c_local-path-provisioner-check_check",
+      "type": "DirectoryOrCreate"
+    }
+  }
+}

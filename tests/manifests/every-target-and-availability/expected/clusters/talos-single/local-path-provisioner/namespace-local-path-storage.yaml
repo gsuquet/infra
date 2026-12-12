@@ -1,0 +1,12 @@
+---
+# Source: local-path-provisioner/templates/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: local-path-storage
+  labels:
+    network.infra.gsuquet.com/policy: default-deny
+    pod-security.kubernetes.io/enforce: privileged
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

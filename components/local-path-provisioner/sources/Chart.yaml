@@ -1,0 +1,9 @@
+---
+apiVersion: v2
+name: local-path-provisioner
+description: >-
+  local-path-provisioner from the upstream chart of the release that appVersion names, vendored in
+  charts/local-path-provisioner/ by mise run vendor:local-path-provisioner.
+type: application
+version: 0.1.0
+appVersion: v0.0.38

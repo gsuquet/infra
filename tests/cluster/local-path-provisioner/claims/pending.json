@@ -1,0 +1,8 @@
+{
+  "spec": {
+    "storageClassName": "local-path"
+  },
+  "status": {
+    "phase": "Pending"
+  }
+}

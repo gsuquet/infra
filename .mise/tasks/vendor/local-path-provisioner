@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+#MISE description="Write the local-path-provisioner chart's charts/local-path-provisioner/ from deploy/chart/local-path-provisioner/ of the rancher/local-path-provisioner release that the appVersion of its Chart.yaml names, since upstream publishes the chart in Git only. After a new release, mise run manifests:test --update rewrites the expected renders and hardening digests it changes"
+#MISE dir="{{config_root}}"
+#USAGE flag "--check" help="Write nothing: fail if charts/ holds more than local-path-provisioner/, if Chart.yaml has dependencies, or if a file of charts/local-path-provisioner/ is missing, edited or not from the release"
+#USAGE flag "--chart <dir>" help="Chart to write or check (default: components/local-path-provisioner/sources)"
+#USAGE flag "--archive <file>" help="Source archive of the release to read instead of downloading it from GitHub (default: downloaded)"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require curl diff tar yq
+
+chart="$(path_from_the_caller_directory "${usage_chart:-components/local-path-provisioner/sources}")"
+archive=""
+if [ -n "${usage_archive:-}" ]; then
+  archive="$(path_from_the_caller_directory "$usage_archive")"
+fi
+repository=rancher/local-path-provisioner
+subchart=local-path-provisioner
+chart_folder_in_the_release="deploy/chart/$subchart"
+
+[ -f "$chart/Chart.yaml" ] || {
+  log_error "$chart has no Chart.yaml"
+  exit 1
+}
+version="$(yq '.appVersion // ""' "$chart/Chart.yaml")"
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+  log_error "$chart/Chart.yaml: appVersion '$version' is not a release tag of $repository such as v0.0.38"
+  exit 1
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+extract_the_release_chart_into() {
+  local out="$1" source_archive="$archive" found
+  [ ! -d "$out" ] || return 0
+  if [ -z "$source_archive" ]; then
+    source_archive="$work/release.tar.gz"
+    retry_download curl --fail --silent --show-error --location --output "$source_archive" \
+      "https://github.com/$repository/archive/refs/tags/$version.tar.gz" > /dev/null || {
+      log_error "cannot download $repository $version"
+      exit 1
+    }
+  fi
+  mkdir -p "$work/release"
+  tar -xzf "$source_archive" -C "$work/release" || {
+    log_error "$source_archive is not a gzip tar archive"
+    exit 1
+  }
+  found="$(find "$work/release" -mindepth 4 -maxdepth 4 -type d -path "*/$chart_folder_in_the_release" | head -n 2)"
+  if [ -z "$found" ] || [ "$(grep -c '' <<< "$found")" -ne 1 ]; then
+    log_error "the $repository $version archive holds no single <top>/$chart_folder_in_the_release/ folder"
+    exit 1
+  fi
+  if [ "$(yq '.appVersion' "$found/Chart.yaml")" != "$version" ]; then
+    log_error "the $repository $version archive holds a chart of appVersion $(yq '.appVersion' "$found/Chart.yaml")"
+    exit 1
+  fi
+  cp -R "$found" "$out"
+}
+
+entries_of_charts_other_than_the_subchart() {
+  local entry
+  for entry in "$chart/charts"/* "$chart/charts"/.[!.]* "$chart/charts"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    [ "$(basename "$entry")" = "$subchart" ] || printf '%s\n' "$(basename "$entry")"
+  done
+}
+
+check_the_chart() {
+  local differences=0 entries
+  entries="$(entries_of_charts_other_than_the_subchart)"
+  if [ -n "$entries" ]; then
+    log_error "$chart/charts holds ${entries//$'\n'/, }: only $subchart/ belongs there"
+    differences=$((differences + 1))
+  fi
+  if [ "$(yq '.dependencies // [] | length' "$chart/Chart.yaml")" -gt 0 ]; then
+    log_error "$chart/Chart.yaml has dependencies: the subchart is the vendored charts/$subchart/"
+    differences=$((differences + 1))
+  fi
+  extract_the_release_chart_into "$work/expected"
+  mkdir -p "$work/vendored"
+  [ ! -d "$chart/charts/$subchart" ] || cp -R "$chart/charts/$subchart/." "$work/vendored/"
+  if ! diff -r "$work/expected" "$work/vendored" > "$work/diff" 2>&1; then
+    head -n 40 "$work/diff" >&2
+    differences=$((differences + 1))
+  fi
+  if [ "$differences" -gt 0 ]; then
+    log_error "$chart differs from the $repository $version chart: run 'mise run vendor:local-path-provisioner' and keep only charts/$subchart/ in charts/"
+    exit 1
+  fi
+  log_info "$chart/charts/$subchart holds the $repository $version chart and nothing else"
+}
+
+write_the_chart() {
+  extract_the_release_chart_into "$work/expected"
+  rm -rf "${chart:?}/charts/$subchart"
+  mkdir -p "$chart/charts"
+  cp -R "$work/expected" "$chart/charts/$subchart"
+  log_info "$chart/charts/$subchart: $repository $version chart written"
+}
+
+if [ "${usage_check:-false}" = "true" ]; then
+  check_the_chart
+else
+  write_the_chart
+  check_the_chart
+fi
