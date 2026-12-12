@@ -202,7 +202,8 @@ components/<c>/tests/cluster/<check>/check
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
                                          CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
-<terraform root or module>/tests/        Terraform test files, formatted and validated by lint:terraform, not run
+<terraform root or module>/tests/        Terraform test files with mocked providers, run offline by terraform:test, and
+                                         by lint:terraform for the folders it checks
 ```
 
 `mise run test` fails on a test folder no task runs.
@@ -211,7 +212,8 @@ Each pull request that changes GitOps files gets one comment, updated on each pu
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally. Each revision
 renders with its own tasks, so `--base` and `--head` run the code of those revisions, and the job fails when either
 fails to render. The comment names the pull request head it describes, or the head that failed to render.
-Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, tflint and trivy only.
+Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, `terraform test` with mocked providers, tflint and
+trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).
 

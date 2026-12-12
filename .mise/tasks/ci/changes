@@ -55,7 +55,7 @@ changed_terraform_paths_or_none_for_all() {
   fi
 }
 
-needs_check gitops '^(components/|tenants/|promotion/|github-apps/|tests/|schemas/|clusters/|modules/kind-cluster/|\.mise/tasks/(ci|cluster|manifests|promote|schemas|vendor|_lib)/|\.mise/tasks/test$)'
+needs_check gitops '^(components/|tenants/|promotion/|github-apps/|tests/|schemas/|clusters/|modules/kind-cluster/|\.mise/tasks/(ci|cluster|manifests|promote|schemas|terraform|vendor|_lib)/|\.mise/tasks/test$)'
 needs_check json_toml '(\.(json|toml)$|^(\.mise/tasks/lint/json-toml|'"$lib_of_every_lint_task"')$)'
 needs_check lock '^(\.mise/tasks/lint/lock|'"$lib_of_every_lint_task"')$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate|'"$lib_of_every_lint_task"')$'
