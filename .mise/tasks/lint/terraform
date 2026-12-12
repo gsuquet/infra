@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, tflint, trivy"
+#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, terraform test of their tests/ folder with mocked providers, tflint, trivy"
 #MISE dir="{{config_root}}"
 #USAGE flag "--fix" help="Format, pin required_version to the mise Terraform and hash every platform in the committed lock files"
 #USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders, a file of a tests/ folder to its module (default: every folder with .tf files)"
@@ -81,6 +81,9 @@ for dir in "${dirs[@]}"; do
   fi
 
   terraform -chdir="$dir" validate -no-color || fail "$dir: terraform validate failed"
+  if has_terraform_tests "$dir"; then
+    terraform_test_offline "$dir" || fail "$dir: terraform test failed"
+  fi
   tflint --chdir="$dir" --config="$PWD/.tflint.hcl" || fail "$dir: tflint failed"
   trivy config --quiet --misconfig-scanners terraform --exit-code 1 "$dir" || fail "$dir: trivy found misconfigurations"
 done

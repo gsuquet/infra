@@ -3,11 +3,13 @@
 Terraform root managing the foundation of the Cloudflare account:
 
 - the R2 bucket holding Terraform states;
+- the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
 - the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-No secret value is created by a resource of this configuration: such values would be stored in state.
+No secret value is created by a resource of this configuration, except the VolSync token: such values are stored in state.
+The VolSync token is kept because it reaches only the objects of the VolSync bucket, and the state bucket's token already reads every state.
 
 ## Manual prerequisites
 
@@ -15,6 +17,38 @@ No secret value is created by a resource of this configuration: such values woul
 2. **OAuth identity providers** (GitHub, Google, LinkedIn), in the dashboard (Zero Trust → Settings → Authentication). Not managed here: their `client_secret` is not write-only in provider 5.28.1, so Terraform would store it in state. Each needs an OAuth app at the provider with the redirect URL `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`; LinkedIn also needs the "Sign In with LinkedIn using OpenID Connect" product. Every provider can sign the owner in: add only the ones you use.
 3. **Access group members and notification recipients**, in the gitignored `local.auto.tfvars`: `access_groups = { owner = { emails = [...] }, household = {...}, family = { emails = [...], includes = ["household"] } }` and `notification_emails = ["..."]`.
 4. **Budget alert**, in the dashboard (Billing → Billable Usage → Create budget alert): one email when the usage-based spend of the billing period crosses a dollar threshold, e.g. R2 beyond its free tier. Not managed here: provider 5.29.0 and earlier lack the `billing_budget_alert` type.
+
+## VolSync bucket
+
+`cloudflare_r2_bucket.volsync` is separate from the state bucket: a variable validation refuses the same name.
+`cloudflare_account_token.volsync` has one policy: the permission group `Workers R2 Storage Bucket Item Write`
+(`2efd5506f9c8494dacb1fa10a3e7d5b6`, read, write and list objects) on the resource
+`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>` only, as
+[R2 authentication](https://developers.cloudflare.com/r2/api/tokens/#access-policy) describes. The group ID is listed in
+[Create API token via API](https://developers.cloudflare.com/basin-catalog/manage-catalogs/#create-api-token-via-api).
+
+Its S3 credentials are sensitive outputs, for `mise run cluster:secrets` to seed as the restic credentials of VolSync.
+R2 derives them from the token, as
+[Get S3 API credentials from an API token](https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token)
+documents:
+
+| Output | Value |
+|---|---|
+| `volsync_r2_endpoint_url` | `https://<account_id>.r2.cloudflarestorage.com` |
+| `volsync_r2_bucket_name` | bucket name, `volsync` by default |
+| `volsync_r2_access_key_id` | token ID |
+| `volsync_r2_secret_access_key` | SHA-256 of the token value |
+
+Creating the token needs `Account API Tokens Write` on the write token. Rotate the credentials with
+`mise run tf apply -replace=cloudflare_account_token.volsync`, then seed them again.
+
+## Tests
+
+`tests/*.tftest.hcl` run offline with `mock_provider "cloudflare"`: no credentials, no Cloudflare API, no remote state.
+
+```sh
+mise run terraform:test
+```
 
 ## Usage
 

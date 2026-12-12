@@ -17,3 +17,27 @@ output "zone_name_servers" {
   description = "Cloudflare nameservers to set at each domain's registrar, keyed by domain"
   value       = { for d, m in module.domain : d => m.zone_name_servers }
 }
+
+output "volsync_r2_endpoint_url" {
+  description = "S3 endpoint of R2 for VolSync's restic repository"
+  value       = "https://${var.account_id}.r2.cloudflarestorage.com"
+  sensitive   = true
+}
+
+output "volsync_r2_bucket_name" {
+  description = "Name of the R2 bucket VolSync backs volumes up to"
+  value       = cloudflare_r2_bucket.volsync.name
+  sensitive   = true
+}
+
+output "volsync_r2_access_key_id" {
+  description = "S3 access key ID of the VolSync token: the token ID"
+  value       = cloudflare_account_token.volsync.id
+  sensitive   = true
+}
+
+output "volsync_r2_secret_access_key" {
+  description = "S3 secret access key of the VolSync token: the SHA-256 of the token value"
+  value       = sha256(cloudflare_account_token.volsync.value)
+  sensitive   = true
+}

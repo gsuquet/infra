@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#MISE description="Run terraform test in each Terraform root or module that has tests/*.tftest.hcl, after init -backend=false: offline, with mocked providers, no credentials and no remote state"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+# shellcheck source=SCRIPTDIR/../_lib/terraform.sh
+source .mise/tasks/_lib/terraform.sh
+
+require git terraform
+
+test_files=()
+while IFS= read -r file; do test_files+=("$file"); done < <(git ls-files --cached --others --exclude-standard -- '*.tftest.hcl')
+
+dirs=()
+if [ "${#test_files[@]}" -gt 0 ]; then
+  while IFS= read -r dir; do
+    if has_terraform_tests "$dir"; then dirs+=("$dir"); fi
+  done < <(terraform_folders_with_tf_files_of "${test_files[@]}")
+fi
+
+if [ "${#dirs[@]}" -eq 0 ]; then
+  log_error "No Terraform folder has tests/*.tftest.hcl"
+  exit 1
+fi
+
+fresh_data_dirs="$(mktemp -d)"
+trap 'rm -rf "$fresh_data_dirs"' EXIT
+
+failed=()
+for dir in "${dirs[@]}"; do
+  log_info "Testing $dir"
+  use_a_fresh_terraform_data_dir_in "$fresh_data_dirs"
+  if ! output="$(terraform_init_without_backend "$dir" readonly 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    failed+=("$dir")
+    continue
+  fi
+  terraform_test_offline "$dir" || failed+=("$dir")
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  log_error "terraform test failed in ${#failed[@]} of ${#dirs[@]} folder(s): ${failed[*]}"
+  exit 1
+fi
+log_info "terraform test passed in ${#dirs[@]} folder(s): ${dirs[*]}"

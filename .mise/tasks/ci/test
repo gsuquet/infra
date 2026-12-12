@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that ci:changes selects, for a commit that changes one file, the CI jobs of that file and no other: shell for a component cluster check and a tests/cluster/ check, as the lint-shell pre-commit hook does, json_toml for its own lint task, gitops and yaml for a cluster, tenant, promotion or GitHub App file at the repository root, gitops for ci:changes itself, whose ci:test runs there, every job that runs a lint task for _lib/gitops.sh, which every lint task sources, as the lint-renovate, lint-actions and lint-shell pre-commit hooks do, and not shell for a component manifest. Each case runs in a throwaway git repository"
+#MISE description="Check that ci:changes selects, for a commit that changes one file, the CI jobs of that file and no other: shell for a component cluster check and a tests/cluster/ check, as the lint-shell pre-commit hook does, json_toml for its own lint task, gitops and yaml for a cluster, tenant, promotion or GitHub App file at the repository root, gitops for ci:changes itself, whose ci:test runs there, and for terraform:test, which mise run test runs there, every job that runs a lint task for _lib/gitops.sh, which every lint task sources, as the lint-renovate, lint-actions and lint-shell pre-commit hooks do, and not shell for a component manifest. Each case runs in a throwaway git repository"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -63,6 +63,7 @@ check_selects .mise/tasks/ci/changes "gitops shell"
 check_selects .mise/tasks/_lib/gitops.sh "gitops json_toml lock renovate shell terraform workflows"
 check_selects .mise/tasks/_lib/terraform.sh "gitops shell terraform"
 check_selects .mise/tasks/lint/terraform-modules "shell terraform"
+check_selects .mise/tasks/terraform/test "gitops shell"
 check_selects modules/kind-cluster/main.tf "gitops terraform"
 
 check_hook_runs_on() {
