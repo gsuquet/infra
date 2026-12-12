@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects, as differing from Gateway API, copies with a file of crds/ or templates/ deleted, edited or added, or with a subchart"
+#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects, as differing from Gateway API, copies with a file of crds/ or templates/ deleted, edited or added, or with a subchart; and that vendor:local-path-provisioner --check, reading an archive built from the vendored chart, accepts a copy of the local-path-provisioner chart and rejects, as differing from the release, copies with a file of charts/local-path-provisioner/ deleted, edited or added, another entry in charts/ or a dependency, and an archive of another appVersion"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,7 +8,7 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
 source .mise/tasks/_lib/test-cases.sh
 
-require mise
+require mise tar yq
 
 refuse_the_case_folders_not_run_by vendor:test vendor
 
@@ -44,9 +44,11 @@ subjects:
 MANIFEST
 }
 
+vendor_check=(vendor:gateway-api --check)
+
 check_passes() {
   local label="$1" copy="$2"
-  if mise run vendor:gateway-api --check --chart "$copy" > "$copy.log" 2>&1; then
+  if mise run "${vendor_check[@]}" --chart "$copy" > "$copy.log" 2>&1; then
     log_info "$label: accepted"
   else
     cat "$copy.log" >&2
@@ -56,8 +58,8 @@ check_passes() {
 }
 
 check_fails() {
-  local label="$1" copy="$2"
-  if mise run vendor:gateway-api --check --chart "$copy" > "$copy.log" 2>&1; then
+  local label="$1" copy="$2" rejection_message="${3:-$rejection_message}"
+  if mise run "${vendor_check[@]}" --chart "$copy" > "$copy.log" 2>&1; then
     log_error "$label: accepted, expected rejected"
     failures=$((failures + 1))
   elif grep -qF -- "$rejection_message" "$copy.log"; then
@@ -109,8 +111,52 @@ dependency="$(copy_of_the_chart dependency)"
 printf 'dependencies:\n  - name: x\n    version: 0.1.0\n    repository: https://example.com\n' >> "$dependency/Chart.yaml"
 check_fails "a dependency in Chart.yaml" "$dependency"
 
+chart=components/local-path-provisioner/sources
+subchart=charts/local-path-provisioner
+version="$(yq '.appVersion' "$chart/Chart.yaml")"
+rejection_message="differs from the rancher/local-path-provisioner $version chart"
+
+archive_of_the_vendored_chart() {
+  local archive="$work/$1.tar.gz" top="$work/$1-archive/local-path-provisioner-${version#v}"
+  mkdir -p "$top/deploy/chart"
+  cp -R "$chart/$subchart" "$top/deploy/chart/local-path-provisioner"
+  [ -z "${2:-}" ] || yq -i ".appVersion = \"$2\"" "$top/deploy/chart/local-path-provisioner/Chart.yaml"
+  tar -czf "$archive" -C "$work/$1-archive" "local-path-provisioner-${version#v}"
+  printf '%s\n' "$archive"
+}
+
+vendor_check=(vendor:local-path-provisioner --check --archive "$(archive_of_the_vendored_chart release)")
+
+check_passes "the vendored local-path-provisioner chart" "$(copy_of_the_chart lpp-intact)"
+
+lpp_deleted="$(copy_of_the_chart lpp-deleted)"
+rm "$lpp_deleted/$subchart/templates/storageclass.yaml"
+check_fails "a deleted template of local-path-provisioner" "$lpp_deleted"
+
+lpp_edited="$(copy_of_the_chart lpp-edited)"
+printf 'replicaCount: 2\n' >> "$lpp_edited/$subchart/values.yaml"
+check_fails "edited local-path-provisioner chart values" "$lpp_edited"
+
+lpp_added="$(copy_of_the_chart lpp-added)"
+write_a_cluster_admin_binding "$lpp_added/$subchart/templates/x.yaml"
+check_fails "a ClusterRoleBinding to cluster-admin added to the local-path-provisioner templates" "$lpp_added"
+
+lpp_other_subchart="$(copy_of_the_chart lpp-other-subchart)"
+mkdir -p "$lpp_other_subchart/charts/x/templates"
+printf 'apiVersion: v2\nname: x\nversion: 0.1.0\n' > "$lpp_other_subchart/charts/x/Chart.yaml"
+write_a_cluster_admin_binding "$lpp_other_subchart/charts/x/templates/x.yaml"
+check_fails "a second subchart in charts/x/ with a ClusterRoleBinding to cluster-admin" "$lpp_other_subchart"
+
+lpp_dependency="$(copy_of_the_chart lpp-dependency)"
+printf 'dependencies:\n  - name: x\n    version: 0.1.0\n    repository: https://example.com\n' >> "$lpp_dependency/Chart.yaml"
+check_fails "a dependency in the local-path-provisioner Chart.yaml" "$lpp_dependency"
+
+vendor_check=(vendor:local-path-provisioner --check --archive "$(archive_of_the_vendored_chart other-release v0.0.1)")
+check_fails "an archive of another appVersion" "$(copy_of_the_chart lpp-other-release)" \
+  "the rancher/local-path-provisioner $version archive holds a chart of appVersion v0.0.1"
+
 if [ "$failures" -gt 0 ]; then
-  log_error "$failures vendor:gateway-api --check case(s) failed"
+  log_error "$failures vendor --check case(s) failed"
   exit 1
 fi
-log_info "vendor:gateway-api --check accepts the chart and rejects every deleted, edited or added file, subchart and dependency"
+log_info "vendor:gateway-api --check and vendor:local-path-provisioner --check accept their chart and reject every deleted, edited or added file, subchart and dependency"

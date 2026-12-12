@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+storage_class=local-path
+config_map=local-path-config
+check_namespace=local-path-provisioner-check
+claim=check
+writer=writer
+reader=reader
+mount=/data
+image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+token="written-by-cluster-check-$RANDOM$RANDOM"
+clean_up_seconds=60
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt "${1:-0}" ] || left="${1:-1}"
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+}
+
+claim_manifest() {
+  cat <<YAML
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: $claim
+  namespace: $check_namespace
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 16Mi
+YAML
+}
+
+pod_manifest() {
+  cat <<YAML
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $1
+  namespace: $check_namespace
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: $1
+      image: $image
+      command: ["sh", "-c", '$2']
+      env:
+        - name: TOKEN
+          value: $token
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: data
+          mountPath: $mount
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: $claim
+YAML
+}
+
+claim_phase() {
+  kubectl get persistentvolumeclaim --namespace "$check_namespace" "$claim" --output json --request-timeout="$(remaining_seconds)s" |
+    jq -r '.status.phase // "unknown"'
+}
+
+run_to_completion() {
+  pod_manifest "$1" "$2" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+  kubectl wait --namespace "$check_namespace" --for=jsonpath='{.status.phase}'=Succeeded --timeout="$(remaining_seconds)s" "pod/$1" >/dev/null ||
+    fail "pod $1 in $check_namespace did not succeed, PersistentVolumeClaim $claim is $(claim_phase 2>&1)"
+}
+
+default_classes="$(kubectl get storageclass --output json --request-timeout="$(remaining_seconds)s" |
+  jq -r '[.items[] | select(.metadata.annotations["storageclass.kubernetes.io/is-default-class"] == "true") | .metadata.name] | join(", ")')"
+[ "$default_classes" = "$storage_class" ] ||
+  fail "the default StorageClass is '${default_classes:-none}', expected $storage_class only"
+
+roots="$(kubectl get configmap --namespace "$NAMESPACE" "$config_map" --output json --request-timeout="$(remaining_seconds)s" |
+  jq -r '.data["config.json"] | fromjson | [.nodePathMap[]?.paths[]?] | .[]')"
+[ -n "$roots" ] || fail "configmap $config_map in $NAMESPACE lists no nodePathMap path"
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl create namespace "$check_namespace" --request-timeout="$(remaining_seconds)s" >/dev/null
+kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted --request-timeout="$(remaining_seconds)s" >/dev/null
+claim_manifest | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+
+run_to_completion "$writer" "printf %s \"\$TOKEN\" > $mount/check"
+run_to_completion "$reader" "cat $mount/check"
+
+read_back="$(kubectl logs --namespace "$check_namespace" "pod/$reader" --request-timeout="$(remaining_seconds)s")"
+[ "$read_back" = "$token" ] || fail "pod $reader read '$read_back' from the volume, expected '$token' that pod $writer wrote"
+
+bound="$(kubectl get persistentvolumeclaim --namespace "$check_namespace" "$claim" --output json --request-timeout="$(remaining_seconds)s" |
+  jq -r '"\(.status.phase // "unknown") \(.spec.storageClassName // "none") \(.spec.volumeName // "none")"')"
+read -r phase class volume <<<"$bound"
+[ "$phase" = Bound ] || fail "PersistentVolumeClaim $claim is $phase, expected Bound"
+[ "$class" = "$storage_class" ] || fail "PersistentVolumeClaim $claim got the StorageClass $class, expected the default $storage_class"
+
+path="$(kubectl get persistentvolume "$volume" --output json --request-timeout="$(remaining_seconds)s" |
+  jq -r '.spec.hostPath.path // .spec.local.path // ""')"
+while IFS= read -r root; do
+  case "$path" in
+  "${root%/}"/?*)
+    printf 'PersistentVolumeClaim %s bound PersistentVolume %s of the default StorageClass %s at %s, under %s, and pod %s read back what pod %s wrote\n' \
+      "$claim" "$volume" "$storage_class" "$path" "$root" "$reader" "$writer"
+    exit 0
+    ;;
+  esac
+done <<<"$roots"
+fail "PersistentVolume $volume lies at '$path', outside the nodePathMap paths of configmap $config_map: ${roots//$'\n'/, }"

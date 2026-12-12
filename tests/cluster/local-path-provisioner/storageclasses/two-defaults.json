@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "annotations": {
+          "storageclass.kubernetes.io/is-default-class": "true"
+        },
+        "name": "local-path"
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "storageclass.kubernetes.io/is-default-class": "true"
+        },
+        "name": "standard"
+      }
+    }
+  ]
+}

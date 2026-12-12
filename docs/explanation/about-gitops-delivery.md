@@ -35,7 +35,9 @@ overrides their values there. `manifests:render` sets
 `gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster) last, so a cluster file cannot change
 them. It fails when two components of a cluster render the same Namespace, or when a stage with `merge: auto` waits for
 an upstream whose App another cluster names. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs
-and runs Dataplane V2.
+and runs Dataplane V2. Only Talos gets `local-path-provisioner`, as kind ships its own `local-path` StorageClass: it is
+the default StorageClass and provisions under `/var/mnt/local-path-provisioner`, where Talos mounts the user volume
+named `local-path-provisioner`.
 
 **Cilium.** On kind and Talos, Cilium encrypts the traffic between pods of different nodes with WireGuard, and leaves
 node-to-node encryption off, since Cilium deprecates it in 1.21 and removes it in 1.22 (see the 1.21 Deprecated Options

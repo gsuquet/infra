@@ -41,6 +41,8 @@ Deployment kargo/kargo-webhooks-server container webhooks-server: requests={"cpu
 Deployment kargo/kargo-webhooks-server: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=["secret"] topologySpreadConstraints=[] securityContext={}
 Deployment kube-system/cilium-operator container cilium-operator: requests={"cpu":"20m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[9234,9963] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
 Deployment kube-system/cilium-operator: replicas=1 priorityClassName=system-cluster-critical hostNetwork=true hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=["configMap"] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment local-path-storage/local-path-provisioner container local-path-provisioner: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
+Deployment local-path-storage/local-path-provisioner: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=["configMap"] topologySpreadConstraints=[] securityContext={"runAsGroup":65534,"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}}
 Job argocd/argocd-redis-secret-init container secret-init: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Job argocd/argocd-redis-secret-init: replicas=- priorityClassName=- hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
 Job kube-system/hubble-generate-certs-<spec hash> container certgen: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
@@ -53,6 +55,7 @@ Namespace kargo-shared-resources: no pod-security label
 Namespace kargo-system-resources: no pod-security label
 Namespace kargo: pod-security.kubernetes.io/enforce=restricted
 Namespace kube-system: pod-security.kubernetes.io/enforce=privileged
+Namespace local-path-storage: pod-security.kubernetes.io/enforce=privileged
 Namespace platform: no pod-security label
 StatefulSet argocd/argocd-application-controller container application-controller: requests={"cpu":"100m","memory":"256Mi"} limits={"memory":"1Gi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 StatefulSet argocd/argocd-application-controller: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=["configMap","emptyDir","secret"] topologySpreadConstraints=[] securityContext={"seccompProfile":{"type":"RuntimeDefault"}}
