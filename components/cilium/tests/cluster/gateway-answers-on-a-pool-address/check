@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/kind-network.sh
+source .mise/tasks/_lib/kind-network.sh
+
+check_namespace=cilium-check-gateway
+gateway=pool-check
+redirect_hostname="gateway-check.invalid"
+poll_seconds=2
+lease_prefix=cilium-l2announce-
+lease_suffix="cilium-gateway-$gateway"
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+in_a_pool() {
+  local address="$1" block
+  while read -r block; do
+    ipv4_block_within "$address/32" "$block" && return 0
+  done < <(kubectl get ciliumloadbalancerippools --output json | jq -r '.items[].spec.blocks[]
+    | if .cidr then .cidr else "\(.start)-\(.stop)" end')
+  return 1
+}
+
+l2_announcement_holder() {
+  kubectl get leases --namespace "$NAMESPACE" --output json |
+    jq -r --arg prefix "$lease_prefix" --arg suffix "$lease_suffix" --arg namespace "$check_namespace" '.items[]
+      | select((.metadata.name | startswith($prefix) and endswith($suffix) and contains($namespace)) and (.spec.holderIdentity // "") != "")
+      | "\(.metadata.name) \(.spec.holderIdentity)"' | head -n 1
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+kind_node_container() {
+  printf '%s-control-plane\n' "$CLUSTER"
+}
+
+http_head_from_the_node_network() {
+  local url="$1" node network image
+  if [ "$TARGET" != kind ]; then
+    curl --silent --show-error --max-time 5 --head "$url"
+    return
+  fi
+  node="$(kind_node_container)"
+  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
+  image="$(docker inspect --format '{{.Config.Image}}' "$node")"
+  docker run --rm --network "$network" --entrypoint curl "$image" --silent --show-error --max-time 5 --head "$url"
+}
+
+kind_network_subnets() {
+  local node network
+  node="$(kind_node_container)"
+  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)" ||
+    fail "cannot find the Docker network of $node"
+  [ -n "$network" ] || fail "cannot find the Docker network of $node"
+  docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | { grep -v ':' || true; }
+}
+
+check_that_the_address_is_on_the_kind_network() {
+  local address="$1" subnet subnets
+  [ "$TARGET" = kind ] || return 0
+  subnets="$(kind_network_subnets)"
+  [ -n "$subnets" ] || fail "the kind Docker network has no IPv4 subnet"
+  while IFS= read -r subnet; do
+    [ -n "$subnet" ] || continue
+    ipv4_block_within "$address/32" "$subnet" && return 0
+  done <<<"$subnets"
+  fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters lie in $kind_network_subnet, which $kind_network_declaration declares, so with no kind cluster running, run docker network rm $kind_network, then mise run cluster:up creates it on that subnet; keep the pool of the cluster file"
+}
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl apply --filename - >/dev/null <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: $check_namespace
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: $gateway
+  namespace: $check_namespace
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: $gateway
+  namespace: $check_namespace
+spec:
+  parentRefs:
+    - name: $gateway
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            hostname: $redirect_hostname
+            statusCode: 302
+EOF
+
+kubectl wait --namespace "$check_namespace" --for=condition=Programmed --timeout="$(remaining_seconds)s" "gateway/$gateway" >/dev/null ||
+  fail "Gateway $gateway is not Programmed: $(kubectl get gateway --namespace "$check_namespace" "$gateway" --output jsonpath='{.status.conditions}')"
+address="$(kubectl get gateway --namespace "$check_namespace" "$gateway" --output jsonpath='{.status.addresses[0].value}')"
+[ -n "$address" ] || fail "Gateway $gateway is Programmed without an address"
+in_a_pool "$address" || fail "Gateway $gateway got $address, outside every CiliumLoadBalancerIPPool"
+check_that_the_address_is_on_the_kind_network "$address"
+printf 'Gateway %s got %s from the CiliumLoadBalancerIPPool\n' "$gateway" "$address"
+
+until announcement="$(l2_announcement_holder)" && [ -n "$announcement" ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "no node holds an L2 announcement lease of $address: none in $NAMESPACE starts with $lease_prefix, contains $check_namespace and ends with $lease_suffix with a holder"
+  sleep "$poll_seconds"
+done
+printf '%s announces %s over L2 (lease %s)\n' "${announcement#* }" "$address" "${announcement%% *}"
+
+until response="$(http_head_from_the_node_network "http://$address/" 2>&1)" && grep -qiE "^location: http://$redirect_hostname(:80)?/" <<<"$response"; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "Gateway $gateway does not answer on $address with its redirect: $response"
+  sleep "$poll_seconds"
+done
+printf 'Gateway %s answers on %s: %s\n' "$gateway" "$address" "$(head -n 1 <<<"$response" | tr -d '\r')"

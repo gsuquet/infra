@@ -2,7 +2,7 @@
 #MISE description="Write the gateway-api chart's crds/ and templates/, which hold nothing else, from the standard-install.yaml of the mise-pinned Gateway API release: CRDs to crds/, the safe-upgrades policy to templates/. After a new release, mise run manifests:test --update rewrites the expected renders that carry its bundle-version label"
 #MISE dir="{{config_root}}"
 #USAGE flag "--check" help="Write nothing: fail if the chart holds more than Chart.yaml without dependencies, crds/ and templates/, or if a file there is missing, edited or not from the pinned release"
-#USAGE flag "--chart <dir>" help="Chart to write or check (default: gitops/components/gateway-api/sources)"
+#USAGE flag "--chart <dir>" help="Chart to write or check (default: components/gateway-api/sources)"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -10,7 +10,7 @@ source .mise/tasks/_lib/gitops.sh
 
 require mise yq
 
-chart="$(path_from_the_caller_directory "${usage_chart:-gitops/components/gateway-api/sources}")"
+chart="$(path_from_the_caller_directory "${usage_chart:-components/gateway-api/sources}")"
 release_tool=github:kubernetes-sigs/gateway-api
 vendored_folders="crds templates"
 chart_file=Chart.yaml

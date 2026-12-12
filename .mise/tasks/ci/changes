@@ -55,11 +55,11 @@ changed_terraform_paths_or_none_for_all() {
   fi
 }
 
-needs_check gitops '^(gitops/|tests/|schemas/|clusters/|modules/kind-cluster/|\.mise/tasks/(ci|cluster|manifests|promote|schemas|vendor|_lib)/|\.mise/tasks/test$)'
+needs_check gitops '^(components/|tenants/|promotion/|github-apps/|tests/|schemas/|clusters/|modules/kind-cluster/|\.mise/tasks/(ci|cluster|manifests|promote|schemas|vendor|_lib)/|\.mise/tasks/test$)'
 needs_check json_toml '(\.(json|toml)$|^(\.mise/tasks/lint/json-toml|'"$lib_of_every_lint_task"')$)'
 needs_check lock '^(\.mise/tasks/lint/lock|'"$lib_of_every_lint_task"')$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate|'"$lib_of_every_lint_task"')$'
-needs_check shell '^(\.mise/tasks/|gitops/components/[^/]+/tests/cluster/|tests/cluster/|\.editorconfig$)'
+needs_check shell '^(\.mise/tasks/|components/[^/]+/tests/cluster/|tests/cluster/|\.editorconfig$)'
 needs_check terraform "$terraform_files|$terraform_tooling"
 echo "terraform_paths=$(changed_terraform_paths_or_none_for_all | sed '/^$/d' | LC_ALL=C sort -u | tr '\n' ' ')"
 needs_check workflows '^(\.github/workflows/|(\.mise/tasks/lint/actions|'"$lib_of_every_lint_task"')$)'

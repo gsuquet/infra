@@ -24,7 +24,7 @@
         },
         "cluster": {
           "$ref": "#/$defs/cluster",
-          "description": "Cluster of the stage, gitops/clusters/<cluster>/cluster.yaml. schemas:check fails if it does not exist."
+          "description": "Cluster of the stage, clusters/<cluster>/cluster.yaml. schemas:check fails if it does not exist."
         },
         "merge": {
           "default": "manual",
@@ -55,7 +55,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/promotion.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "gitops/promotion/default.yaml, or gitops/promotion/<component>.yaml for a component that follows its own pipeline: the stages through which mise run promote, and later Kargo, promote an infra commit of a component to the clusters.",
+  "description": "promotion/default.yaml, or promotion/<component>.yaml for a component that follows its own pipeline: the stages through which mise run promote, and later Kargo, promote an infra commit of a component to the clusters.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",

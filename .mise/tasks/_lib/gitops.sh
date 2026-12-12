@@ -29,7 +29,7 @@ retry_download() {
   printf '%s\n' "$output"
 }
 
-default_gitops_source() { printf '%s\n' "$PWD/gitops"; }
+default_gitops_source() { printf '%s\n' "$PWD"; }
 default_render_out() { printf '%s\n' "$PWD/rendered"; }
 
 path_from_the_caller_directory() {
@@ -41,7 +41,7 @@ path_from_the_caller_directory() {
 
 existing_gitops_roots() {
   local root
-  for root in ${GITOPS_ROOTS:-gitops tests/manifests/kind-clusters/gitops}; do
+  for root in ${GITOPS_ROOTS:-. tests/manifests/kind-clusters}; do
     [ -d "$root" ] && printf '%s\n' "$root"
   done
   return 0

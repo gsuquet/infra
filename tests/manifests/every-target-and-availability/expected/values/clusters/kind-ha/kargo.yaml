@@ -127,14 +127,14 @@ promotion:
     repository: gsuquet/gitops-platform
   infra:
     branch: main
-    componentFolder: gitops/components/%s
-    componentTestsFolder: gitops/components/%s/tests
+    componentFolder: components/%s
+    componentTestsFolder: components/%s/tests
     renderInputs:
-    - glob:gitops/clusters/*/cluster.yaml
-    - glob:gitops/components/*/component.yaml
-    - gitops/tenants
-    - gitops/promotion
-    - gitops/github-apps
+    - glob:clusters/*/cluster.yaml
+    - glob:components/*/component.yaml
+    - tenants
+    - promotion
+    - github-apps
     - .mise/tasks/manifests/render
     - .mise/tasks/_lib/gitops.sh
     - schemas/cluster.schema.json

@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Cluster name, equal to the cluster root folder and to gitops/clusters/<name>/"
+  description = "Cluster name, equal to the cluster root folder clusters/<name>/, which also holds its cluster.yaml"
   type        = string
   nullable    = false
 

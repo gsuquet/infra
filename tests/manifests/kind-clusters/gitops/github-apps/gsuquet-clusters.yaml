@@ -1,7 +1,0 @@
-# yaml-language-server: $schema=../../../../../schemas/github-app.schema.json
----
-apiVersion: infra.gsuquet.com/v1alpha1
-kind: GitHubApp
-name: gsuquet-clusters
-appID: 1234567
-installationID: 76543210

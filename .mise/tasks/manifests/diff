@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component. Each revision renders its GitOps tree, gitops/ or the same folders at the repository root when it has no gitops/ folder, with its own .mise/tasks/ and schemas/ (so it runs the code of --base and --head) and the tools of this checkout. Fails when either revision fails to render"
+#MISE description="Print as Markdown the diff of the rendered manifests of every cluster between two infra revisions, one section per component. Each revision renders its GitOps tree, the repository root or, for an older revision that still has it, its gitops/ folder, with its own .mise/tasks/ and schemas/ (so it runs the code of --base and --head) and the tools of this checkout. Fails when either revision fails to render"
 #MISE dir="{{config_root}}"
 #USAGE flag "--base <rev>" required=#true help="Revision rendered as the old side with its own tasks, for example origin/main"
 #USAGE flag "--head <rev>" default="HEAD" help="Revision rendered as the new side with its own tasks (committed content only)"

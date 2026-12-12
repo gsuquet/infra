@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../schemas/promotion.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: PromotionPipeline
+stages:
+  - cluster: loc-kind-01
+    promote: true
+    merge: manual
+  - cluster: loc-kind-02
+    promote: false
+    merge: manual

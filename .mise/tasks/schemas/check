@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/*/gitops fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each kind-cluster root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects the gitops/ and clusters/ of each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/* fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each kind-cluster root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -16,7 +16,7 @@ kind_local_path_provisioner_namespace=local-path-storage
 test_cases=tests/schemas
 cluster_test_fixtures=tests/cluster
 sync_wave_by_default="$(default_sync_wave)"
-deliberately_invalid_cluster_test_fixtures="tests/cluster/check-plan-refused/gitops/components/garbled/component.yaml"
+deliberately_invalid_cluster_test_fixtures="tests/cluster/check-plan-refused/components/garbled/component.yaml"
 
 failures=0
 fail() {
@@ -368,13 +368,6 @@ check_pipelines() {
   done < <(cluster_files "$root")
 }
 
-terraform_cluster_roots_of() {
-  case "$1" in
-    gitops) printf 'clusters\n' ;;
-    *) printf '%s/clusters\n' "$(dirname "$1")" ;;
-  esac
-}
-
 kind_cluster_node_images_of() {
   local file="$1" parser=hcl
   case "$file" in
@@ -388,9 +381,9 @@ kind_cluster_node_images_of() {
 check_the_kind_node_images() {
   local root="$1" cluster_root cluster_file file output line image kubernetes_version
   local kind_node_image='^kindest/node:v([0-9]+\.[0-9]+\.[0-9]+)(@sha256:[0-9a-f]{64})?$'
-  for cluster_root in "$(terraform_cluster_roots_of "$root")"/*/; do
+  for cluster_root in "$root"/clusters/*/; do
     [ -d "$cluster_root" ] || continue
-    cluster_file="$root/clusters/$(basename "$cluster_root")/cluster.yaml"
+    cluster_file="${cluster_root}cluster.yaml"
     for file in "$cluster_root"*.tf "$cluster_root"*.tf.json; do
       [ -f "$file" ] || continue
       if ! output="$(kind_cluster_node_images_of "$file" 2>&1)"; then
@@ -453,7 +446,7 @@ check_that_each_test_case_is_rejected() {
   cases="$(rejection_cases_of "$test_cases")" || fail "$test_cases: has a case without its $expected_error_file"
   while IFS= read -r case_folder; do
     [ -n "$case_folder" ] || continue
-    root="$case_folder/gitops"
+    root="$case_folder"
     message="$(expected_error_of "$case_folder")" || {
       fail "$case_folder: its $expected_error_file is not usable"
       continue
@@ -470,7 +463,7 @@ check_that_each_test_case_is_rejected() {
 
 fixtures_of_kind() {
   local file
-  for file in "$cluster_test_fixtures"/*/gitops/"$1"/*/"$2"; do
+  for file in "$cluster_test_fixtures"/*/"$1"/*/"$2"; do
     [ -f "$file" ] || continue
     case " $deliberately_invalid_cluster_test_fixtures " in
       *" $file "*) ;;
@@ -487,7 +480,7 @@ validate_the_fixtures_of_kind() {
 }
 
 check_the_cluster_test_fixtures() {
-  log_info "Checking the cluster and component files of $cluster_test_fixtures/*/gitops against their schemas, but $deliberately_invalid_cluster_test_fixtures"
+  log_info "Checking the cluster and component files of the $cluster_test_fixtures/* fixtures against their schemas, but $deliberately_invalid_cluster_test_fixtures"
   validate_the_fixtures_of_kind component components component.yaml
   validate_the_fixtures_of_kind cluster clusters cluster.yaml
 }

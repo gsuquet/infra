@@ -1,1 +1,1 @@
-node_image kindest/node:v1.36.0 runs Kubernetes 1.36.0, but tests/schemas/kind-node-image-version/gitops/clusters/loc-kind-01/cluster.yaml has kubernetesVersion: 1.37.0
+node_image kindest/node:v1.36.0 runs Kubernetes 1.36.0, but tests/schemas/kind-node-image-version/clusters/loc-kind-01/cluster.yaml has kubernetesVersion: 1.37.0

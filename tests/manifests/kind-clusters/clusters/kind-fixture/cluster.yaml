@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../../../../schemas/cluster.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Cluster
+name: kind-fixture
+target: kind
+githubApp: gsuquet-cluster-kind-fixture
+availability: single-node
+kubernetesVersion: 1.35.0
+apiVersions:
+  - example.com/v1alpha1/Greeting
+components:
+  - name: hello
+    values:
+      hello:
+        replicas: 2
+      layers:
+        upToCluster: cluster
+      gitops:
+        cluster:
+          availability: highly-available
+  - name: goodbye
+tenants:
+  - team-a

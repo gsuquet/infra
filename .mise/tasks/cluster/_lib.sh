@@ -14,7 +14,7 @@ cluster_root() {
 }
 
 cluster_file() {
-  local file="gitops/clusters/$1/cluster.yaml"
+  local file="clusters/$1/cluster.yaml"
   [ -f "$file" ] || {
     log_error "$file is missing"
     exit 1

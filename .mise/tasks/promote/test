@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run promote offline on the gitops/ of each case of tests/promote/, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by the App its cluster file names on infra origin/main and by no other, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
+#MISE description="Run promote offline on each case of tests/promote/, with local infra and gitops-platform repositories and a gh stub serving fixture commit statuses: check that a stage waits until each upstream kept the promoted commit deployed, by the App its cluster file names on infra origin/main and by no other, for the soak in one stay, then pushes a signed branch, opens the pull request and enables auto-merge only for merge: auto"
 #MISE dir="{{config_root}}"
 #USAGE arg "[case]" help="The case folder of tests/promote/ to run (default: each of them, one after the other)"
 set -euo pipefail
@@ -16,7 +16,7 @@ if [ -z "${usage_case:-}" ]; then
   run_the_task_on_each_case_of tests/promote promote:test
   exit
 fi
-fixture="$(existing_case_folder "$usage_case")/gitops"
+fixture="$(existing_case_folder "$usage_case")"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -86,17 +86,17 @@ write_the_signing_configs() {
 
 create_the_infra_repository() {
   mkdir -p "$infra"
-  cp -R "$fixture" "$infra/gitops"
+  cp -R "$fixture/." "$infra"
   mkdir -p "$infra/$(dirname "$cluster_schema")"
   cp "$cluster_schema" "$infra/$cluster_schema"
   ln -s "$PWD/.mise" "$infra/.mise"
   git init --quiet --initial-branch main "$infra"
   printf '.mise\n' >> "$infra/.git/info/exclude"
-  mkdir -p "$infra/gitops/clusters/stage-d"
-  yq '.name = "stage-d"' "$fixture/clusters/stage-a/cluster.yaml" > "$infra/gitops/clusters/stage-d/cluster.yaml"
-  git_as_the_test "$infra" add gitops "$cluster_schema"
+  mkdir -p "$infra/clusters/stage-d"
+  yq '.name = "stage-d"' "$fixture/clusters/stage-a/cluster.yaml" > "$infra/clusters/stage-d/cluster.yaml"
+  git_as_the_test "$infra" add --all
   git_as_the_test "$infra" commit --quiet --message "an older commit with a cluster outside the pipeline"
-  git_as_the_test "$infra" rm --quiet -r gitops/clusters/stage-d
+  git_as_the_test "$infra" rm --quiet -r clusters/stage-d
   git_as_the_test "$infra" commit --quiet --message "the commit promoted to stage-a"
   git_as_the_test "$infra" commit --quiet --allow-empty --message "a commit promoted nowhere yet"
   git init --quiet --bare "$work/infra.git"
@@ -412,7 +412,7 @@ platform_of_the_case="$gateway_api_reverted" check_promotes "no soak and a statu
   "kept 0h0m0s until the source changed" stage-b gateway-api --to "$promoted_commit"
 
 check_refuses_before_the_gate "a cluster that is no stage of the pipeline on infra main" \
-  "cluster 'stage-d' is not a stage of gitops/promotion/default.yaml on infra origin/main" stage-d argo-cd --to "$older_commit"
+  "cluster 'stage-d' is not a stage of promotion/default.yaml on infra origin/main" stage-d argo-cd --to "$older_commit"
 
 check_promotes "a status on the promotion commit" \
   "$(status "$platform_commit_promotion" "$argo_cd" success "$stage_a_app" 120 | statuses_of_the_case on-the-promotion)" \
@@ -465,8 +465,8 @@ verification_failures=2 check_opens_the_pull_request "two failed verification ca
 
 check_refuses_unsigned "an unsigned promotion commit" "promote/stage-a/cert-manager/${newest_commit:0:7}" stage-a cert-manager
 
-yq -i 'del(.githubApp)' "$infra/gitops/clusters/stage-a/cluster.yaml"
-git_as_the_test "$infra" add gitops/clusters/stage-a/cluster.yaml
+yq -i 'del(.githubApp)' "$infra/clusters/stage-a/cluster.yaml"
+git_as_the_test "$infra" add clusters/stage-a/cluster.yaml
 git_as_the_test "$infra" commit --quiet --message "stage-a moves to the default App"
 git_as_the_test "$infra" push --quiet origin main
 

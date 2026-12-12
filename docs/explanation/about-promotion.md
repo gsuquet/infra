@@ -6,8 +6,8 @@ unblock it.
 
 ## How it works
 
-A promotion pipeline lists the stages of a component: `gitops/promotion/<component>.yaml`, or else
-`gitops/promotion/default.yaml`, read from infra `origin/main`. Each stage names a `cluster`, its upstream stages
+A promotion pipeline lists the stages of a component: `promotion/<component>.yaml`, or else
+`promotion/default.yaml`, read from infra `origin/main`. Each stage names a `cluster`, its upstream stages
 (`after`), a `soak` duration, `promote` (whether a new commit starts a promotion, for Kargo) and `merge` (`auto` or
 `manual`, default `manual`). The names are Kargo's.
 
@@ -67,4 +67,4 @@ promoted commit, not `main`, so its render passes even then.
 
 * [About Kargo](about-kargo.md): the same pipelines run by Kargo.
 * `mise run promote --help`: the flags.
-* `mise run promote:test`: the gate on the fixture `tests/promote/three-stages/gitops`, with a gh stub.
+* `mise run promote:test`: the gate on the fixture `tests/promote/three-stages`, with a gh stub.

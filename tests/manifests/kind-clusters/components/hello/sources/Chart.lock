@@ -1,0 +1,6 @@
+dependencies:
+- name: hello
+  repository: file://../../../charts/hello
+  version: 0.1.0
+digest: sha256:aee28f24f4577809227c267c153bc8981af8802e62780b0935f29e343787e4ee
+generated: "2026-12-12T12:05:13.329104+01:00"

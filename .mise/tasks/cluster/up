@@ -36,7 +36,7 @@ refuse_while_another_kind_cluster_of_this_repository_runs() {
 
 refuse_a_pool_outside_the_kind_network() {
   local refusals refusal
-  refusals="$(kind_pool_refusals gitops/components "$cluster_file")" || {
+  refusals="$(kind_pool_refusals components "$cluster_file")" || {
     log_error "$cluster not created"
     exit 1
   }

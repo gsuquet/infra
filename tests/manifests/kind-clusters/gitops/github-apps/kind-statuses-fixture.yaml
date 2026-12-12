@@ -1,7 +1,0 @@
-# yaml-language-server: $schema=../../../../../schemas/github-app.schema.json
----
-apiVersion: infra.gsuquet.com/v1alpha1
-kind: GitHubApp
-name: kind-statuses-fixture
-appID: 3456789
-installationID: 98765432

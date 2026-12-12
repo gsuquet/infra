@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Open a gsuquet/gitops-platform pull request that sets the source file of a component of a cluster to an infra commit of origin/main, once the upstream stages of its promotion pipeline have deployed that commit for the soak time, as told by statuses that the GitHub App each upstream names on infra origin/main created"
 #MISE dir="{{config_root}}"
-#USAGE arg "<cluster>" help="Cluster: a stage of the component's promotion pipeline, with gitops/clusters/<cluster>/cluster.yaml at the promoted commit"
+#USAGE arg "<cluster>" help="Cluster: a stage of the component's promotion pipeline, with clusters/<cluster>/cluster.yaml at the promoted commit"
 #USAGE arg "<component>" help="Component enabled in that cluster.yaml"
 #USAGE flag "--to <commit>" help="Infra commit to promote, which must be on origin/main (default: origin/main after a fetch)"
 #USAGE flag "--dry-run" help="Print the branch, the commit, the file, the stage with the deployed statuses of its upstreams, its soak and merge mode, then stop before committing or pushing"
@@ -37,7 +37,7 @@ commit="$(git rev-parse --verify --quiet "$requested_commit^{commit}")" \
 git merge-base --is-ancestor "$commit" origin/main \
   || refuse "$commit is not on infra origin/main: merge it first, only merged commits are promoted"
 
-cluster_file="gitops/clusters/$cluster/cluster.yaml"
+cluster_file="clusters/$cluster/cluster.yaml"
 cluster_file_at_commit="$(git show "$commit:$cluster_file" 2> /dev/null)" \
   || refuse "cluster '$cluster' has no $cluster_file at $commit"
 COMPONENT="$component" yq -e '.components[] | select(.name == strenv(COMPONENT))' <<< "$cluster_file_at_commit" > /dev/null 2>&1 \
@@ -63,11 +63,11 @@ if git -C "$checkout" ls-remote --exit-code --heads origin "$branch" > /dev/null
   refuse "$gitops_platform already has the branch $branch: see its pull request with 'gh pr list --repo $gitops_platform --head $branch'"
 fi
 
-pipeline_file="gitops/promotion/$component.yaml"
+pipeline_file="promotion/$component.yaml"
 pipeline="$(git show "origin/main:$pipeline_file" 2> /dev/null)" || {
-  pipeline_file=gitops/promotion/default.yaml
+  pipeline_file=promotion/default.yaml
   pipeline="$(git show "origin/main:$pipeline_file" 2> /dev/null)" \
-    || refuse "infra origin/main has neither gitops/promotion/$component.yaml nor $pipeline_file"
+    || refuse "infra origin/main has neither promotion/$component.yaml nor $pipeline_file"
 }
 stage="$(CLUSTER="$cluster" yq -o=json -I=0 '.stages[] | select(.cluster == strenv(CLUSTER))' <<< "$pipeline")"
 [ -n "$stage" ] || refuse "cluster '$cluster' is not a stage of $pipeline_file on infra origin/main"
@@ -79,9 +79,9 @@ soak_seconds="$(jq -rn --arg soak "$soak" '[$soak | scan("([0-9]+)([hms])") | (.
 shared_upstream_apps_of_an_auto_merge_on_main() {
   local tree="$work/origin-main" refusals
   mkdir -p "$tree"
-  git archive origin/main gitops/clusters "$pipeline_file" "$cluster_schema" | tar -x -C "$tree" \
+  git archive origin/main clusters "$pipeline_file" "$cluster_schema" | tar -x -C "$tree" \
     || refuse "cannot extract the clusters, $pipeline_file and $cluster_schema of infra origin/main"
-  refusals="$(cluster_schema="$tree/$cluster_schema" auto_merges_after_an_upstream_on_a_shared_github_app "$tree/gitops" "$tree/$pipeline_file")" \
+  refusals="$(cluster_schema="$tree/$cluster_schema" auto_merges_after_an_upstream_on_a_shared_github_app "$tree" "$tree/$pipeline_file")" \
     || refuse "cannot tell the GitHub Apps of the clusters on infra origin/main"
   grep -F "stage '$cluster' merges" <<< "$refusals" || true
 }
@@ -125,8 +125,8 @@ statuses_during_the_stays_in() {
 
 github_app_of_the_upstream() {
   local upstream="$1" cluster_file="$work/$1.cluster.yaml" schema="$work/cluster.schema.json"
-  git show "origin/main:gitops/clusters/$upstream/cluster.yaml" > "$cluster_file" 2> /dev/null \
-    || refuse "upstream '$upstream' has no gitops/clusters/$upstream/cluster.yaml on infra origin/main"
+  git show "origin/main:clusters/$upstream/cluster.yaml" > "$cluster_file" 2> /dev/null \
+    || refuse "upstream '$upstream' has no clusters/$upstream/cluster.yaml on infra origin/main"
   git show "origin/main:$cluster_schema" > "$schema" 2> /dev/null \
     || refuse "infra origin/main has no $cluster_schema"
   github_app_of "$cluster_file" "$schema" || refuse "cannot tell the GitHub App of upstream '$upstream' on infra origin/main"

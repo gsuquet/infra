@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on a highly-available cluster the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each gitops/components/<component>/tests/cluster/<check>/ of the enabled components, then, on a highly-available cluster, a node drain when it has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, CLUSTER_FILE, AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; a non-zero exit fails it. The drain evicts the pods of one worker under the PodDisruptionBudgets within the deadline, uncordons it, then waits for the workloads and the Applications; it is skipped when an earlier check failed. Fails naming each failed check and its component"
+#MISE description="Check a running cluster from its cluster file and the catalog: every Argo CD Application Synced and Healthy, the Pod Security labels each enabled component declares on its namespace, on a highly-available cluster the replicas, readiness and PodDisruptionBudget of each Deployment and StatefulSet that the component's Application tracks with replicas above 0 (not those an operator or a hook creates), but its singleReplicaWorkloads, then the check of each components/<component>/tests/cluster/<check>/ of the enabled components, then, on a highly-available cluster, a node drain when it has at least 2 workers. A check is an executable run from the repository root with stdin /dev/null and CLUSTER, CLUSTER_FILE, AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; a non-zero exit fails it. The drain evicts the pods of one worker under the PodDisruptionBudgets within the deadline, uncordons it, then waits for the workloads and the Applications; it is skipped when an earlier check failed. Fails naming each failed check and its component"
 #MISE dir="{{config_root}}"
-#USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by clusters/<cluster>/"
-#USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: gitops/)"
+#USAGE arg "<cluster>" help="Cluster name: <gitops>/clusters/<cluster>/cluster.yaml, created by the Terraform root clusters/<cluster>/"
+#USAGE flag "--gitops <dir>" help="GitOps tree that holds clusters/ and components/ (default: the repository root)"
 #USAGE flag "--list" help="Print the checks that the cluster file selects, one per line, without a cluster"
 #USAGE flag "--timeout <seconds>" default="600" help="Deadline of the whole run, from its first check: every wait and each component check gets what is left of it"
 set -euo pipefail
@@ -15,9 +15,9 @@ source .mise/tasks/cluster/_lib.sh
 require jq yq
 
 cluster="${usage_cluster:?}"
-gitops="$(path_from_the_caller_directory "${usage_gitops:-$(default_gitops_source)}")"
-catalog="$gitops/components"
-cluster_file="$gitops/clusters/$cluster/cluster.yaml"
+gitops_tree="$(path_from_the_caller_directory "${usage_gitops:-$(default_gitops_source)}")"
+catalog="$gitops_tree/components"
+cluster_file="$gitops_tree/clusters/$cluster/cluster.yaml"
 timeout="${usage_timeout:-600}"
 poll_seconds=5
 control_plane_label=node-role.kubernetes.io/control-plane

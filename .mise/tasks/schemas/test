@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that schemas:check accepts the promotion pipelines of tests/promote/three-stages/gitops, the case of promote:test that it reads as a shared fixture, whose upstreams of merge: auto stages have their own GitHub App, and a copy whose upstream shares the default App before manual merges only, and rejects copies that put such an upstream on the App of another cluster, name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
+#MISE description="Check that schemas:check accepts the promotion pipelines of tests/promote/three-stages, the case of promote:test that it reads as a shared fixture, whose upstreams of merge: auto stages have their own GitHub App, and a copy whose upstream shares the default App before manual merges only, and rejects copies that put such an upstream on the App of another cluster, name an unknown cluster, an unknown upstream or component, a duplicate stage, a cycle, a stage or upstream without the component, an enabled component without a stage, or no default pipeline"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -8,7 +8,7 @@ source .mise/tasks/_lib/gitops.sh
 
 require mise yq
 
-fixture=tests/promote/three-stages/gitops
+fixture=tests/promote/three-stages
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
