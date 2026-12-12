@@ -1,5 +1,29 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "if": {
+    "properties": {
+      "gitops": {
+        "properties": {
+          "cluster": {
+            "properties": {
+              "target": {
+                "const": "kind"
+              }
+            },
+            "required": [
+              "target"
+            ]
+          }
+        },
+        "required": [
+          "cluster"
+        ]
+      }
+    },
+    "required": [
+      "gitops"
+    ]
+  },
   "properties": {
     "l2AnnouncementPolicy": {
       "additionalProperties": false,
@@ -20,7 +44,7 @@
     },
     "loadBalancerIPPool": {
       "additionalProperties": false,
-      "description": "Address pool that Cilium LB IPAM assigns to the LoadBalancer Services of the cluster, its Gateways included; on kind, inside the subnet of the kind Docker network.",
+      "description": "Address pool that Cilium LB IPAM assigns to the LoadBalancer Services of the cluster, its Gateways included; on kind, inside the subnet of the kind Docker network. Required on kind; a cluster without it renders no CiliumLoadBalancerIPPool and no CiliumL2AnnouncementPolicy.",
       "properties": {
         "blocks": {
           "description": "Blocks of the CiliumLoadBalancerIPPool, each a CIDR or a start and stop address.",
@@ -70,8 +94,12 @@
     }
   },
   "required": [
-    "loadBalancerIPPool",
     "l2AnnouncementPolicy"
   ],
+  "then": {
+    "required": [
+      "loadBalancerIPPool"
+    ]
+  },
   "type": "object"
 }

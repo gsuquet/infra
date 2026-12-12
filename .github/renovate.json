@@ -4,6 +4,18 @@
   "configMigration": true,
   "customManagers": [
     {
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "rancher/local-path-provisioner",
+      "description": "local-path-provisioner chart, which upstream publishes in Git only: the appVersion of the catalog chart names the release that mise run vendor:local-path-provisioner vendors in charts/local-path-provisioner/",
+      "managerFilePatterns": [
+        "/^components/local-path-provisioner/sources/Chart\\.yaml$/"
+      ],
+      "matchStrings": [
+        "appVersion: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ]
+    },
+    {
       "currentValueTemplate": "master",
       "customType": "regex",
       "datasourceTemplate": "git-refs",
@@ -38,7 +50,8 @@
     "**/tests/**",
     "**/__fixtures__/**",
     "**/.mise/locks/**",
-    "**/.config/mise/locks/**"
+    "**/.config/mise/locks/**",
+    "components/*/sources/charts/**"
   ],
   "internalChecksFilter": "strict",
   "labels": [
@@ -105,6 +118,13 @@
       "matchManagers": [
         "helmv3"
       ]
+    },
+    {
+      "description": "local-path-provisioner (appVersion of components/local-path-provisioner/sources/Chart.yaml): CI fails until mise run vendor:local-path-provisioner rewrites charts/local-path-provisioner/ and mise run manifests:test --update rewrites the expected renders it changes",
+      "matchPackageNames": [
+        "rancher/local-path-provisioner"
+      ],
+      "semanticCommitScope": "gitops"
     },
     {
       "dependencyDashboardApproval": true,

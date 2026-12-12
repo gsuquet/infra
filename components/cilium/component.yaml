@@ -6,7 +6,7 @@ name: cilium
 description: >-
   Cilium as the CNI, with kube-proxy replacement, WireGuard enforced between pods,
   Hubble, and the Gateway API controller with its GatewayClass, whose Gateways
-  get addresses from the cluster's LB IPAM pool, announced over L2.
+  get addresses from the LB IPAM pool of the cluster, when it has one, announced over L2.
 namespace: kube-system
 baseline: true
 podSecurity:

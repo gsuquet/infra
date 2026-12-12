@@ -107,6 +107,12 @@ spec:
         name: gke-ha--kargo
     - autoPromotionEnabled: true
       stageSelector:
+        name: talos-single--local-path-provisioner
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--local-path-provisioner
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--tenants
     - autoPromotionEnabled: true
       stageSelector:

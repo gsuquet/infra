@@ -2,6 +2,7 @@
 extends: default
 ignore: |
   /components/*/sources/crds/
+  /components/*/sources/charts/
   **/sources/templates/
   /tests/*/*/charts/*/templates/
   /rendered/

@@ -1,4 +1,6 @@
 cilium:
+  bpf:
+    hostLegacyRouting: true
   certgen:
     resources:
       limits:
@@ -6,6 +8,10 @@ cilium:
       requests:
         cpu: 10m
         memory: 32Mi
+  cgroup:
+    autoMount:
+      enabled: false
+    hostRoot: /sys/fs/cgroup
   cni:
     resources:
       limits:
@@ -45,6 +51,8 @@ cilium:
       memory: 32Mi
   ipam:
     mode: kubernetes
+  k8sServiceHost: localhost
+  k8sServicePort: 7445
   kubeProxyReplacement: true
   l2announcements:
     enabled: true
@@ -69,9 +77,24 @@ cilium:
       cpu: 100m
       memory: 256Mi
   rollOutCiliumPods: true
+  securityContext:
+    capabilities:
+      ciliumAgent:
+      - CHOWN
+      - KILL
+      - NET_ADMIN
+      - NET_RAW
+      - IPC_LOCK
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+      cleanCiliumState:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_RESOURCE
 l2AnnouncementPolicy:
   interfaces: []
-loadBalancerIPPool:
-  blocks:
-  - cidr: 192.0.2.0/28
 

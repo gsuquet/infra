@@ -1,3 +1,4 @@
+{{- if .Values.loadBalancerIPPool -}}
 apiVersion: cilium.io/v2alpha1
 kind: CiliumL2AnnouncementPolicy
 metadata:
@@ -10,3 +11,4 @@ spec:
   interfaces:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- end }}

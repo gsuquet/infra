@@ -1,0 +1,9 @@
+{
+  "spec": {
+    "storageClassName": "local-path",
+    "volumeName": "pvc-0f6e2d4c"
+  },
+  "status": {
+    "phase": "Bound"
+  }
+}

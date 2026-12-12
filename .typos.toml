@@ -2,4 +2,4 @@
 hom = "hom"
 
 [files]
-extend-exclude = [".mise/locks/", "components/*/sources/crds/"]
+extend-exclude = [".mise/locks/", "components/*/sources/crds/", "components/*/sources/charts/"]

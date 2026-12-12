@@ -206,6 +206,9 @@ jobs:
       - name: Compare the vendored Gateway API files with the pinned release
         run: mise run vendor:gateway-api --check
 
+      - name: Compare the vendored local-path-provisioner chart with the release its appVersion names
+        run: mise run vendor:local-path-provisioner --check
+
       - name: Render every cluster to rendered/
         run: mise run manifests:render
 
