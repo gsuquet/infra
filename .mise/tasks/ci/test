@@ -54,7 +54,7 @@ check_selects() {
 check_selects components/argo-cd/tests/cluster/admin-login-follows-the-cluster-file/check "gitops shell"
 check_selects tests/cluster/check-run/components/alpha/tests/cluster/answers/check "gitops shell"
 check_selects components/argo-cd/component.yaml "gitops yaml"
-check_selects clusters/loc-kind-01/cluster.yaml "gitops yaml"
+check_selects clusters/kind-loc-01/cluster.yaml "gitops yaml"
 check_selects tenants/example.yaml "gitops yaml"
 check_selects promotion/default.yaml "gitops yaml"
 check_selects github-apps/gsuquet-clusters.yaml "gitops yaml"

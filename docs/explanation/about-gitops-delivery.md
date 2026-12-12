@@ -78,7 +78,7 @@ one replica: see [About Kargo](about-kargo.md#why-it-works-this-way).
 `policy.default: role:readonly`: with no SSO and no local account, no one logs in to the UI or the API, and
 `role:readonly` is the floor every authenticated account gets: an account added later reads everything, and gets more
 only through `policy.csv`. Operators use `argocd --core` or `argocd admin dashboard`, which skip Argo CD's RBAC and act
-with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as `loc-kind-01`, sets
+with the caller's Kubernetes permissions. A cluster that needs the `admin` account, such as `kind-loc-01`, sets
 `configs.cm.admin.enabled: true` under the `argo-cd` values of its cluster file; that account then holds `role:admin`
 through Argo CD's built-in policy, reached with `kubectl port-forward`. The repo-server and the server follow the high
 availability rule. The application controller runs one replica everywhere: Argo CD gives each managed cluster to a

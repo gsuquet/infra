@@ -1,6 +1,6 @@
 ---
 apiVersion: infra.gsuquet.com/v1alpha1
 kind: GitHubApp
-name: gsuquet-cluster-loc-kind-01
+name: gsuquet-cluster-kind-loc-01
 appID: 1234567
 installationID: 76543211
