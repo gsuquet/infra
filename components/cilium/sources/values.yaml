@@ -69,7 +69,5 @@ cilium:
       enabled: true
       minAvailable: 1
       maxUnavailable: null
-loadBalancerIPPool:
-  blocks: []
 l2AnnouncementPolicy:
   interfaces: []
