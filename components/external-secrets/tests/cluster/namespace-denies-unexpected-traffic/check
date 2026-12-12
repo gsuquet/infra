@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=external-secrets-check-network
+probe=network-check
+image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+api_server=kubernetes.default.svc
+unlisted_host=example.com
+https_port=443
+connect_seconds=5
+exec_seconds=$((connect_seconds + 10))
+clean_up_seconds=30
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt "${1:-0}" ] || left="${1:-1}"
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+before_the_deadline() {
+  [ "$SECONDS" -lt "$deadline" ] || fail "the check ran out of its $CHECK_TIMEOUT_SECONDS seconds before $*"
+}
+
+delete_the_probes() {
+  kubectl delete pod --namespace "$NAMESPACE" "$probe" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" --request-timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+}
+
+probe_pod() {
+  cat <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $probe
+  namespace: $1
+  labels:
+    app.kubernetes.io/name: $probe
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: $probe
+      image: $image
+      command: ["sleep", "3600"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+EOF
+}
+
+start_the_probes() {
+  delete_the_probes
+  trap delete_the_probes EXIT
+  kubectl create namespace "$check_namespace" --request-timeout="$(remaining_seconds)s" >/dev/null
+  kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$check_namespace" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+  probe_pod "$NAMESPACE" | kubectl apply --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+  kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
+    fail "the probe pod in $check_namespace is not Ready"
+  kubectl wait --namespace "$NAMESPACE" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
+    fail "the probe pod in $NAMESPACE is not Ready"
+}
+
+probe_reaches() {
+  before_the_deadline "probing $2:$3 from $1"
+  kubectl exec --namespace "$1" "$probe" --request-timeout="${exec_seconds}s" -- \
+    nc -z -w "$connect_seconds" "$2" "$3" </dev/null >/dev/null 2>&1
+}
+
+expect_probe_reaches() {
+  probe_reaches "$1" "$2" "$3" || fail "the probe pod in $1 cannot reach $2:$3, which it must: $4"
+  printf 'reached %s:%s from %s\n' "$2" "$3" "$1"
+}
+
+expect_probe_denied() {
+  ! probe_reaches "$1" "$2" "$3" || fail "the probe pod in $1 reached $2:$3, which the network policies of $NAMESPACE must deny"
+  printf 'denied %s:%s from %s\n' "$2" "$3" "$1"
+}
+
+expect_probe_resolves() {
+  local address
+  before_the_deadline "resolving $2 from $1"
+  address="$(kubectl exec --namespace "$1" "$probe" --request-timeout="${exec_seconds}s" -- nslookup "$2" </dev/null 2>/dev/null |
+    awk '/^Address: / { print $2 }' | grep -E '^[0-9]+(\.[0-9]+){3}$' | head -n 1)" || true
+  [ -n "$address" ] || fail "the probe pod in $1 cannot resolve $2, which it must: without it, a denial cannot be told from a host that is down"
+  printf '%s\n' "$address"
+}
+
+cluster_ip_of() {
+  kubectl get service --namespace "$1" "$2" --request-timeout="$(remaining_seconds)s" --output jsonpath='{.spec.clusterIP}'
+}
+
+webhook_answers_the_api_server() {
+  before_the_deadline "asking the API server to validate a SecretStore"
+  kubectl create --dry-run=server --request-timeout="$(remaining_seconds)s" --filename - >/dev/null <<YAML
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: $probe
+  namespace: $check_namespace
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: $check_namespace
+      server:
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: default
+YAML
+}
+
+start_the_probes
+
+api_server_address="$(cluster_ip_of default kubernetes)" || fail "cannot read the address of the kubernetes Service"
+dns_address="$(cluster_ip_of kube-system kube-dns)" || fail "cannot read the address of the kube-dns Service"
+
+expect_probe_reaches "$check_namespace" "$api_server" "$https_port" "without it, a denial cannot be told from a broken pod network"
+expect_probe_reaches "$check_namespace" "$unlisted_host" "$https_port" "without it, a denial cannot be told from a host that is down"
+unlisted_address="$(expect_probe_resolves "$check_namespace" "$unlisted_host")"
+expect_probe_denied "$check_namespace" "external-secrets-webhook.$NAMESPACE.svc" "$https_port"
+
+webhook_answers_the_api_server || fail "the API server could not get an answer from external-secrets-webhook to validate a SecretStore"
+printf 'the API server called external-secrets-webhook to validate a SecretStore\n'
+
+expect_probe_reaches "$NAMESPACE" "$api_server_address" "$https_port" "every pod of $NAMESPACE talks to the API server"
+expect_probe_denied "$NAMESPACE" "$dns_address" 53
+expect_probe_denied "$NAMESPACE" "$unlisted_address" "$https_port"
