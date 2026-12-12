@@ -28,6 +28,12 @@ Deployment cert-manager/cert-manager-cainjector: replicas=1 priorityClassName=pl
 Deployment cert-manager/cert-manager-webhook container cert-manager-webhook: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}
 Deployment cert-manager/cert-manager-webhook: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment cert-manager/cert-manager: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=[] topologySpreadConstraints=[] securityContext={"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment external-secrets/external-secrets container external-secrets: requests={"cpu":"20m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment external-secrets/external-secrets-cert-controller container cert-controller: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment external-secrets/external-secrets-cert-controller: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=[] topologySpreadConstraints=[] securityContext={}
+Deployment external-secrets/external-secrets-webhook container webhook: requests={"cpu":"10m","memory":"32Mi"} limits={"memory":"128Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}
+Deployment external-secrets/external-secrets-webhook: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=["secret"] topologySpreadConstraints=[] securityContext={}
+Deployment external-secrets/external-secrets: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=true volumeTypes=[] topologySpreadConstraints=[] securityContext={}
 Deployment kargo/kargo-api container api: requests={"cpu":"20m","memory":"64Mi"} limits={"memory":"256Mi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
 Deployment kargo/kargo-api: replicas=1 priorityClassName=platform-critical hostNetwork=false hostPID=false hostIPC=false automountServiceAccountToken=- volumeTypes=["projected"] topologySpreadConstraints=[] securityContext={}
 Deployment kargo/kargo-controller container controller: requests={"cpu":"50m","memory":"128Mi"} limits={"memory":"1Gi"} hostPorts=[] securityContext={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}
@@ -49,6 +55,7 @@ Job kube-system/hubble-generate-certs-<spec hash>: replicas=- priorityClassName=
 Namespace argocd: pod-security.kubernetes.io/enforce=restricted
 Namespace cert-manager: pod-security.kubernetes.io/enforce=restricted
 Namespace cilium-secrets: no pod-security label
+Namespace external-secrets: pod-security.kubernetes.io/enforce=restricted
 Namespace fixture-app: pod-security.kubernetes.io/enforce=restricted
 Namespace kargo-shared-resources: no pod-security label
 Namespace kargo-system-resources: no pod-security label

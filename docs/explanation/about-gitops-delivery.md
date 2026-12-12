@@ -89,9 +89,9 @@ single controller shard and never moves it to another replica, so with one clust
 A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
 serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
 on each. The notifications controller runs one replica too, since each replica would post every deployed status.
-`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and Kargo. The class
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager, External Secrets and Kargo. The class
 lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
-exists before Argo CD syncs cert-manager or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
+exists before Argo CD syncs cert-manager, External Secrets or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
 deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
 would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a cluster before any component that uses
 `platform-critical`: otherwise that component's new pods are refused admission and its Application goes Progressing,
@@ -115,8 +115,25 @@ whoever may create a Certificate gets any name, or a CA, from `cluster-ca` until
 namespace and verifies it against the CA with `openssl`. Let's Encrypt issuers wait for External Secrets
 ([#45](https://github.com/gsuquet/infra/issues/45)).
 
-**Network policies.** On kind and Talos, `argocd` and `cert-manager` deny the traffic their components do not
-need, with Cilium network policies that the `kind` and `talos` values layers of `argo-cd` and `cert-manager` turn on
+**External Secrets.** The `external-secrets` component installs the External Secrets Operator with every CRD of its
+chart, the generators such as `Password` among them, and builds no store: the `secrets` stores come with
+[#184](https://github.com/gsuquet/infra/issues/184). The controller, the webhook and the cert-controller follow the high
+availability rule; the controller and the cert-controller elect a leader, and both webhook replicas answer the API
+server. The cert-controller writes the webhook's certificate and injects its CA into the
+`ValidatingWebhookConfigurations`, a field the render leaves out, as cainjector does for cert-manager, so Argo CD's
+server-side apply leaves it alone. Its
+roles do not aggregate into `view`, `edit` and `admin`, as cert-manager's. An `ExternalSecret` that feeds a password to
+two sides, such as a broker and its clients, sets `refreshPolicy: CreatedOnce` and `target.immutable: true`: the default
+`Periodic` policy asks a `Password` generator for a new value at every `refreshInterval`, `CreatedOnce` alone still
+generates a new one when the `ExternalSecret` is recreated, and only an immutable target keeps the existing value then
+(see [Update behavior with 3 different refresh
+policies](https://github.com/external-secrets/external-secrets/blob/v2.15.0/docs/api/externalsecret.md)). `cluster:check`
+generates a password through such an `ExternalSecret` within a minute, restarts the controller, and checks that the
+password has not changed once the restarted controller serves a second `ExternalSecret`.
+
+**Network policies.** On kind and Talos, `argocd`, `cert-manager` and `external-secrets` deny the traffic their
+components do not need, with Cilium network policies that the `kind` and `talos` values layers of `argo-cd`,
+`cert-manager` and `external-secrets` turn on
 (`ciliumNetworkPolicies.enabled`); GKE renders none until it gets its own policies with its first cluster. In each
 namespace, the `default-deny` policy selects every pod, so Cilium drops whatever no policy allows, and allows only:
 ingress from the namespace's own pods and from `host`, the pod's own node and its host-network pods, the kubelet
@@ -133,13 +150,18 @@ opens their one port to every other node and its host-network pods. On kind and 
 also turns off the chart's own NetworkPolicies: Cilium enforces them too and adds their allows to its own, and the
 chart's allow every ingress to `argocd-server` and to the metrics ports. Allows add up and a deny always wins, so a
 later policy that denies, such as the tenant isolation of [#82](https://github.com/gsuquet/infra/issues/82), must not
-select these namespaces. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
+select these namespaces. `external-secrets` allows less: its pods talk to no one but the API server, so its
+`default-deny` allows ingress from `host` and egress to the API server only, without kube-dns or the namespace's own
+pods, and the API server, from `kube-apiserver` or `remote-node`, reaches the webhook on its port named `webhook`. A
+store that names its server by DNS, such as the Kubernetes provider's default `kubernetes.default`, needs kube-dns added
+to it. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
 model: the API server reaches its Kubernetes webhook server on the port named `webhooks-server`, and only its controller
 reaches the names of `ciliumNetworkPolicies.controllerHosts` (see [About Kargo](about-kargo.md#how-it-works)).
 `cluster:check` runs a probe pod outside and inside each namespace, and checks that the outside pod cannot reach its
 services, that the inside pod reaches the API server and its neighbours but no other host, that each workload with
 allowed names reaches them and not the names of the other workload or another host, and that the API server still calls
-the cert-manager webhook.
+the cert-manager webhook. In `external-secrets`, the inside pod reaches the API server by its address and neither
+kube-dns nor the address of another host, and the API server still calls the External Secrets webhook.
 
 **Values layers.** A component's defaults are its highly available configuration. A cluster relaxes them only
 through two optional layers of the component, merged in this order:
@@ -202,7 +224,7 @@ that head, with a link to the run. When another step of the job fails, the comme
 which its heading names.
 
 **Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
-`cilium`, `cert-manager` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
+`cilium`, `cert-manager`, `external-secrets` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
 tenant Applications and the root Application take the wave after the highest component wave.
 
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from

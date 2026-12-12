@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=external-secrets-check-generator
+generator=check
+external_secret=check
+probe=check-after-restart
+controller=external-secrets
+generated_within_seconds=60
+poll_seconds=2
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+external_secret_of() {
+  cat <<YAML
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: $1
+  namespace: $check_namespace
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: $1
+    creationPolicy: Orphan
+    immutable: true
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: $generator
+YAML
+}
+
+password_of() {
+  kubectl get secret --namespace "$check_namespace" "$1" --output json 2>/dev/null | jq -r '.data.password // ""'
+}
+
+wait_for_the_password_of() {
+  local secret="$1" until=$((SECONDS + generated_within_seconds)) password
+  [ "$until" -le "$deadline" ] || until="$deadline"
+  while :; do
+    password="$(password_of "$secret")"
+    if [ -n "$password" ]; then
+      printf '%s\n' "$password"
+      return 0
+    fi
+    [ "$SECONDS" -lt "$until" ] || return 1
+    sleep "$poll_seconds"
+  done
+}
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl create namespace "$check_namespace" >/dev/null
+kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
+kubectl apply --filename - >/dev/null <<YAML
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: $generator
+  namespace: $check_namespace
+spec:
+  length: 32
+---
+$(external_secret_of "$external_secret")
+YAML
+
+started=$SECONDS
+before="$(wait_for_the_password_of "$external_secret")" ||
+  fail "ExternalSecret $external_secret produced no Secret with a password within ${generated_within_seconds}s: $(kubectl get externalsecret --namespace "$check_namespace" "$external_secret" --output jsonpath='{.status.conditions}' 2>&1)"
+printf 'ExternalSecret %s produced Secret %s from the Password generator in %ss\n' "$external_secret" "$external_secret" "$((SECONDS - started))"
+
+kubectl rollout restart --namespace "$NAMESPACE" "deployment/$controller" >/dev/null ||
+  fail "cannot restart deployment/$controller in $NAMESPACE"
+kubectl rollout status --namespace "$NAMESPACE" --timeout="$(remaining_seconds)s" "deployment/$controller" >/dev/null ||
+  fail "deployment/$controller in $NAMESPACE did not roll out after its restart"
+
+external_secret_of "$probe" | kubectl apply --filename - >/dev/null
+wait_for_the_password_of "$probe" >/dev/null ||
+  fail "the restarted controller produced no Secret for ExternalSecret $probe within ${generated_within_seconds}s, so it cannot tell whether $external_secret keeps its password"
+
+after="$(password_of "$external_secret")"
+[ -n "$after" ] || fail "Secret $external_secret lost its password after the restart of deployment/$controller"
+[ "$after" = "$before" ] || fail "Secret $external_secret holds another password after the restart of deployment/$controller: refreshPolicy CreatedOnce with an immutable target must keep it"
+printf 'Secret %s kept its password through the restart of deployment/%s, which then produced Secret %s\n' "$external_secret" "$controller" "$probe"

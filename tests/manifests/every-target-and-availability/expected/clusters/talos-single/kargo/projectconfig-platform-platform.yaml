@@ -77,6 +77,24 @@ spec:
         name: talos-ha--cilium
     - autoPromotionEnabled: true
       stageSelector:
+        name: kind-single--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-single--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-ha--external-secrets
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--gateway-api
     - autoPromotionEnabled: true
       stageSelector:

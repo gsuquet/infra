@@ -26,6 +26,7 @@ components:
             admin.enabled: true
   - name: argo-cd-apps
   - name: cert-manager
+  - name: external-secrets
   - name: tenants
 tenants:
   - example
