@@ -91,6 +91,9 @@ locals {
         minSize = var.local_path_min_size
         grow    = true
       }
+      mount = {
+        secure = true
+      }
     }),
   ]
 }

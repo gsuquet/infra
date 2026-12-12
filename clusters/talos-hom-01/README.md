@@ -25,7 +25,7 @@ machine secrets of the cluster.
 | Discovery | `DiscoveryServiceConfig` deleted | One node needs no `discovery.talos.dev` at runtime |
 | Install | `UnattendedInstallConfig` on `/dev/sda`, `wipe: false`, installer of the schematic | Upgrades use the same overlay |
 | `EPHEMERAL` | at most 64 GiB | Leaves the rest of the SSD to the user volume |
-| User volume | `local-path-provisioner` partition of the system disk, at least 20 GiB, grows over the free space | `local-path-provisioner` writes under `/var/mnt/local-path-provisioner` |
+| User volume | `local-path-provisioner` partition of the system disk, at least 20 GiB, grows over the free space, mounted `secure` (nosuid, nodev, noexec) | `local-path-provisioner` writes under `/var/mnt/local-path-provisioner`; its helper pods run `sh` from their image on a ConfigMap script, and only `mkdir` and `rm -rf` in the volume |
 
 The user volume is a partition, not a `directory` volume: a directory lives on `EPHEMERAL`, so a full volume would
 fill the space of images, logs and `emptyDir` and evict pods, as the

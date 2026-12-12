@@ -192,8 +192,9 @@ run "the_local_path_provisioner_volume_is_a_partition_of_the_system_disk" {
           minSize      = "20GiB"
           grow         = true
         }
+        mount = { secure = true }
     }]
-    error_message = "The only user volume must be the local-path-provisioner partition of the system disk, mounted at /var/mnt/local-path-provisioner."
+    error_message = "The only user volume must be the local-path-provisioner partition of the system disk, mounted at /var/mnt/local-path-provisioner with nosuid, nodev and noexec."
   }
 
   assert {
