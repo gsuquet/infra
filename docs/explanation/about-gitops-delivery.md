@@ -48,8 +48,9 @@ only: traffic from a node or its host-network pods, such as the API server's cal
 `remote-node`, still crosses unencrypted, and strict mode lets it in. Strict mode needs WireGuard already running on
 every node: in the same agent rollout as WireGuard, an agent that has restarted drops the pod traffic of the nodes that
 have not. Gateways, and every other LoadBalancer Service, get an address from
-the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, which the render
-requires, and a node announces it over L2 (ARP). On kind, the pool lies in the subnet of the `kind` Docker network,
+the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, and a node
+announces it over L2 (ARP). The render requires the pool on kind; a cluster without it, such as a Talos cluster reached
+only through Cloudflare Tunnel, renders neither the pool nor the L2 announcement policy. On kind, the pool lies in the subnet of the `kind` Docker network,
 above the addresses Docker gives the nodes. `cluster:up` owns that network: it creates it IPv4-only on the subnet that
 [`.mise/tasks/_lib/kind-network.sh`](../../.mise/tasks/_lib/kind-network.sh) declares, 172.18.0.0/16, and refuses a
 network on another subnet, while `schemas:check` and `cluster:up` refuse a pool outside it. Each kind cluster has its own
@@ -178,7 +179,9 @@ security context of its pods, and the requests, limits, host ports and security 
 HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
 fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
 clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to set on every
-generated cluster (the Gateway address pool of `cilium`, from the documentation range 192.0.2.0/28), `tenants/` the
+generated cluster, and `cluster-values/<cluster>.yaml` those of one generated cluster, merged over them: the Gateway
+address pool of `cilium`, from the documentation range 192.0.2.0/28, on every generated cluster but `talos-single`,
+which renders a cluster without a pool. `tenants/` holds the
 tenant every generated cluster onboards, and `github-apps/` the default GitHub App whose fixture IDs each generated
 cluster renders.
 

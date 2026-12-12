@@ -1,5 +1,2 @@
 ---
-cilium:
-  loadBalancerIPPool:
-    blocks:
-      - cidr: 192.0.2.0/28
+{}
