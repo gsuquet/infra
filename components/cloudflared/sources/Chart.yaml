@@ -1,0 +1,8 @@
+---
+apiVersion: v2
+name: cloudflared
+description: >-
+  cloudflared running the remotely managed Cloudflare Tunnel of the cluster
+  with the token seeded as cloudflared-tunnel.
+type: application
+version: 0.1.0

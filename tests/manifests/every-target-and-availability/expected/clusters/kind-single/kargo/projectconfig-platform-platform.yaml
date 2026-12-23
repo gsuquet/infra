@@ -77,6 +77,18 @@ spec:
         name: talos-ha--cilium
     - autoPromotionEnabled: true
       stageSelector:
+        name: kind-single--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--external-secrets
     - autoPromotionEnabled: true
       stageSelector:

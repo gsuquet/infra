@@ -128,3 +128,33 @@ variable "volsync_bucket_location" {
     error_message = "Must be one of apac, eeur, enam, weur, wnam, oc."
   }
 }
+
+variable "tunnel_name" {
+  description = "Name of the Cloudflare Tunnel that the cloudflared component of the home cluster runs"
+  type        = string
+  default     = "talos-hom-01"
+  nullable    = false
+}
+
+variable "tunnel_routes" {
+  description = "Public hostnames of the tunnel, each under a key of domains, and the ClusterIP Service each one reaches"
+  type = map(object({
+    service = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([
+      for r in values(var.tunnel_routes) : can(regex("^https?://[a-z0-9]([-a-z0-9]*[a-z0-9])?\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?\\.svc\\.cluster\\.local:[0-9]+$", r.service))
+    ])
+    error_message = "Each service must be http(s)://<service>.<namespace>.svc.cluster.local:<port>."
+  }
+
+  validation {
+    condition = alltrue([
+      for h in keys(var.tunnel_routes) : length([for d in keys(var.domains) : d if endswith(h, ".${d}")]) == 1
+    ])
+    error_message = "Each hostname must be a subdomain of exactly one key of domains."
+  }
+}

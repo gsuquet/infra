@@ -19,5 +19,6 @@ components:
   - name: external-secrets
   - name: secrets
   - name: local-path-provisioner
+  - name: cloudflared
   - name: tenants
 tenants: []

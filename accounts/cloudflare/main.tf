@@ -165,3 +165,38 @@ module "domain" {
   proton        = each.value.proton
   hsts_max_age  = each.value.hsts_max_age
 }
+
+resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
+  account_id = var.account_id
+  name       = var.tunnel_name
+  config_src = "cloudflare"
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
+  account_id = var.account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
+
+  config = {
+    ingress = concat(
+      [for hostname, route in var.tunnel_routes : { hostname = hostname, service = route.service }],
+      [{ service = "http_status:404" }],
+    )
+  }
+}
+
+resource "cloudflare_dns_record" "tunnel_route" {
+  for_each = var.tunnel_routes
+
+  zone_id = module.domain[local.tunnel_route_domains[each.key]].zone_id
+  name    = each.key
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+  comment = "Route of the Cloudflare Tunnel ${cloudflare_zero_trust_tunnel_cloudflared.this.name}"
+}
+
+data "cloudflare_zero_trust_tunnel_cloudflared_token" "this" {
+  account_id = var.account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
+}

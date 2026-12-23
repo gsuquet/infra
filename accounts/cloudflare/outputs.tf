@@ -41,3 +41,14 @@ output "volsync_r2_secret_access_key" {
   value       = sha256(cloudflare_account_token.volsync.value)
   sensitive   = true
 }
+
+output "tunnel_id" {
+  description = "ID of the Cloudflare Tunnel"
+  value       = cloudflare_zero_trust_tunnel_cloudflared.this.id
+}
+
+output "tunnel_token" {
+  description = "Token that the cloudflared connector runs the tunnel with, for mise run cluster:secrets to seed as cloudflared-tunnel"
+  value       = data.cloudflare_zero_trust_tunnel_cloudflared_token.this.token
+  sensitive   = true
+}
