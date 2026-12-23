@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run terraform test in each Terraform root or module that has tests/*.tftest.hcl, after init -backend=false: offline, with mocked providers, no credentials and no remote state"
+#MISE description="Run terraform test in each Terraform root or module that has test files, after init -backend=false: with mocked providers, no network, no credentials and no remote state. First refuse a test file outside tests/, in JSON, with a provider block, an aliased mock, or a run with its own providers or module, and a provider that the root or module does not declare or that a test file does not mock. Then check that each case of tests/terraform/ is refused with its expected-error, and that the case unmocked-provider reaches no endpoint once past the refusals"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -7,41 +7,82 @@ set -euo pipefail
 source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/terraform.sh
 source .mise/tasks/_lib/terraform.sh
+# shellcheck source=SCRIPTDIR/../_lib/test-cases.sh
+source .mise/tasks/_lib/test-cases.sh
 
-require git terraform
+require git jq terraform yq
 
-test_files=()
-while IFS= read -r file; do test_files+=("$file"); done < <(git ls-files --cached --others --exclude-standard -- '*.tftest.hcl')
+fresh_data_dirs="$(mktemp -d)"
+trap 'rm -rf "$fresh_data_dirs"' EXIT
+failures=0
+
+fail() {
+  log_error "$*"
+  failures=$((failures + 1))
+}
+
+folders_with_test_files() {
+  local files=() file
+  while IFS= read -r file; do files+=("$file"); done < <(
+    git ls-files --cached --others -- '*.tftest.hcl' '*.tftest.json' ":!$terraform_test_cases" | grep -Ev '(^|/)\.terraform/'
+  )
+  if [ "${#files[@]}" -gt 0 ]; then terraform_folders_of "${files[@]}"; fi
+}
+
+init_and_test() {
+  local dir="$1" output
+  terraform_test_files_stay_on_the_mocks "$dir" || return 1
+  use_a_fresh_terraform_data_dir_in "$fresh_data_dirs"
+  if ! output="$(terraform_init_without_backend "$dir" readonly 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    return 1
+  fi
+  terraform_test_offline "$dir"
+}
+
+check_is_refused() {
+  local label="$1" expected="$2" output
+  shift 2
+  if output="$("$@" 2>&1)"; then
+    fail "$label: passed, expected '$expected'"
+  elif ! grep -qF -- "$expected" <<< "$output"; then
+    printf '%s\n' "$output" >&2
+    fail "$label: failed without '$expected'"
+  else
+    log_info "$label: refused, $expected"
+  fi
+}
+
+test_past_the_refusals() {
+  use_a_fresh_terraform_data_dir_in "$fresh_data_dirs"
+  terraform_init_without_backend "$1" readonly && terraform_test_without_network_nor_credentials "$1"
+}
 
 dirs=()
-if [ "${#test_files[@]}" -gt 0 ]; then
-  while IFS= read -r dir; do
-    if has_terraform_tests "$dir"; then dirs+=("$dir"); fi
-  done < <(terraform_folders_with_tf_files_of "${test_files[@]}")
-fi
-
+while IFS= read -r dir; do dirs+=("$dir"); done < <(folders_with_test_files)
 if [ "${#dirs[@]}" -eq 0 ]; then
   log_error "No Terraform folder has tests/*.tftest.hcl"
   exit 1
 fi
 
-fresh_data_dirs="$(mktemp -d)"
-trap 'rm -rf "$fresh_data_dirs"' EXIT
-
-failed=()
 for dir in "${dirs[@]}"; do
   log_info "Testing $dir"
-  use_a_fresh_terraform_data_dir_in "$fresh_data_dirs"
-  if ! output="$(terraform_init_without_backend "$dir" readonly 2>&1)"; then
-    printf '%s\n' "$output" >&2
-    failed+=("$dir")
+  if ! compgen -G "$dir/*.tf" > /dev/null; then
+    fail "$dir: has test files but no .tf file"
     continue
   fi
-  terraform_test_offline "$dir" || failed+=("$dir")
+  init_and_test "$dir" || fail "$dir: terraform test failed"
 done
 
-if [ "${#failed[@]}" -gt 0 ]; then
-  log_error "terraform test failed in ${#failed[@]} of ${#dirs[@]} folder(s): ${failed[*]}"
+cases="$(rejection_cases_of "$terraform_test_cases")"
+while IFS= read -r case_folder; do
+  check_is_refused "$case_folder" "$(expected_error_of "$case_folder")" init_and_test "$case_folder"
+done <<< "$cases"
+check_is_refused "$terraform_test_cases/unmocked-provider past the refusals" "proxyconnect tcp: dial tcp 127.0.0.1:1" \
+  test_past_the_refusals "$terraform_test_cases/unmocked-provider"
+
+if [ "$failures" -gt 0 ]; then
+  log_error "$failures problem(s) found"
   exit 1
 fi
 log_info "terraform test passed in ${#dirs[@]} folder(s): ${dirs[*]}"

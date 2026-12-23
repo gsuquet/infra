@@ -202,6 +202,7 @@ terraform.rc
 *.tfplan
 local.auto.tfvars
 **/modules/**/.terraform.lock.hcl
+/tests/terraform/**/.terraform.lock.hcl
 
 ### Terragrunt ###
 **/.terragrunt-cache/*

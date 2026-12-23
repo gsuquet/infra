@@ -143,11 +143,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install terraform tflint trivy yq
+      - name: Install jq terraform tflint trivy yq
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           minimum_release_age: 3d
-          install_args: terraform tflint trivy yq
+          install_args: jq terraform tflint trivy yq
 
       - name: Point Terraform to a plugin cache
         run: |
@@ -162,7 +162,7 @@ jobs:
           restore-keys: |
             terraform-plugins-${{ runner.os }}-
 
-      - name: Check the changed roots and modules with fmt, validate, tflint and trivy
+      - name: Check the changed roots and modules with fmt, validate, terraform test, tflint and trivy
         env:
           TERRAFORM_PATHS: ${{ needs.changes.outputs.terraform_paths }}
         run: |

@@ -209,8 +209,10 @@ components/<c>/tests/cluster/<check>/check
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
                                          CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
-<terraform root or module>/tests/        Terraform test files with mocked providers, run offline by terraform:test, and
-                                         by lint:terraform for the folders it checks
+<terraform root or module>/tests/        Terraform test files in HCL, which mock every provider and call no other
+                                         module, run by terraform:test without network nor credentials, and by
+                                         lint:terraform for the folders it checks
+tests/terraform/<case>/                  Terraform module whose test files terraform:test refuses
 ```
 
 `mise run test` fails on a test folder no task runs.
