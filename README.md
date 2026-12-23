@@ -45,7 +45,7 @@ Before using infra, ensure you have:
 * a commit signing key configured in Git, since gitops-platform accepts signed commits only;
 * Docker, for a kind cluster, and OpenSSL, for its `cluster:check`;
 * [Proton Pass](https://proton.me/pass) CLI access to the vault that holds the Cloudflare tokens, for the
-  Cloudflare account only.
+  Cloudflare account and the Terraform state of the Talos cluster only.
 
 ## Instructions for using infra
 
@@ -105,6 +105,8 @@ mise run manifests:render --cluster kind-loc-01
 
 The Cloudflare account has its own credentials and prerequisites: see
 [`accounts/cloudflare/README.md`](accounts/cloudflare/README.md).
+The Talos cluster `talos-hom-01` is installed by hand once: see
+[`clusters/talos-hom-01/README.md`](clusters/talos-hom-01/README.md).
 
 ### Run infra
 
