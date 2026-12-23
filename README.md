@@ -176,7 +176,6 @@ The Talos cluster `talos-hom-01` is installed by hand once: see
 | A Renovate chart, Gateway API or local-path-provisioner bump fails CI | On its branch, run `vendor:gateway-api` (Gateway API) or `vendor:local-path-provisioner` (local-path-provisioner, whose chart upstream publishes in Git only), then `manifests:test --update`: Renovate runs no post-upgrade command. |
 | Logging in to Argo CD as `admin` fails with `Account admin is disabled` | The `admin` account is off unless the cluster file sets `configs.cm.admin.enabled: true` under its `argo-cd` values, as `kind-loc-01` does; to turn it on, change the cluster file, merge, and promote `argo-cd` to that cluster. Without it, use `argocd --core` or `argocd admin dashboard` (the UI) with the cluster's kubeconfig; both act with your Kubernetes permissions. |
 | On kind or Talos, Argo CD times out reaching a Git host, or the notifications controller GitHub | Add the name to `ciliumNetworkPolicies.repoServerHosts` or `notificationsHosts` under the `argo-cd` values of the cluster file, and promote `argo-cd`. If Argo CD cannot sync that change, `kubectl -n argocd delete ciliumnetworkpolicies.cilium.io default-deny` opens the namespace until Argo CD syncs the change and recreates the policy. |
-| On kind or Talos, a Kargo Warehouse or Promotion times out reaching a Git host or API | Add the name to `ciliumNetworkPolicies.controllerHosts` under the `kargo` values of the cluster file, and promote `kargo`. |
 | Argo CD is broken and cannot sync itself | `mise run cluster:bootstrap --force [--only <component>] <cluster>` re-applies the bootstrap files from gitops-platform `main`. |
 | A component reports no `deployed/<cluster>/<component>` status | Check that `~/.config/infra/github-apps/<app>.pem` of the cluster's App existed at bootstrap, then re-run `cluster:bootstrap --force --only argo-cd`. |
 | `schemas:check` or `manifests:render` refuses a stage with `merge: auto` after an upstream whose App another cluster names | Give the upstream its own App (Configure step 2), or set `merge: manual`: any cluster holding a shared key could post the upstream's statuses. |
@@ -233,8 +232,6 @@ Explanation:
 * [About deployed statuses](docs/explanation/about-deployed-statuses.md): when Argo CD reports a component deployed
   or failed, and why some commits get no status.
 * [About promotion](docs/explanation/about-promotion.md): how `mise run promote` scores the soak of an upstream.
-* [About Kargo](docs/explanation/about-kargo.md): the Kargo resources rendered from the same pipelines, and how they
-  differ from `promote`.
 * [About tenants](docs/explanation/about-tenants.md): what isolates a tenant project.
 * [About seeded secrets](docs/explanation/about-seeded-secrets.md): how a person seeds the few secrets of a cluster,
   and how a namespace reads only those granted to it.

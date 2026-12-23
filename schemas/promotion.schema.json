@@ -14,7 +14,7 @@
       },
       "properties": {
         "after": {
-          "description": "Upstream stages, by cluster name. The stage is promoted to an infra commit once every upstream has posted deployed/<upstream>/<component> success for it and kept it for at least the soak time (Kargo: requestedFreight sources.stages with availabilityStrategy All; Kargo's default is OneOf).",
+          "description": "Upstream stages, by cluster name. The stage is promoted to an infra commit once every upstream has posted deployed/<upstream>/<component> success for it and kept it for at least the soak time.",
           "items": {
             "$ref": "#/$defs/cluster"
           },
@@ -35,12 +35,12 @@
           ]
         },
         "promote": {
-          "description": "Whether a new infra commit starts a promotion of the stage (Kargo: auto-promotion). mise run promote promotes on request either way.",
+          "description": "Whether a new infra commit should start a promotion of the stage without a person. mise run promote promotes on request either way and only prints it.",
           "type": "boolean"
         },
         "soak": {
           "default": "0s",
-          "description": "How long every upstream must have kept the commit deployed, in one continuous stay, before the stage is promoted, as hours, minutes and seconds, for example 1h30m (Kargo: requiredSoakTime).",
+          "description": "How long every upstream must have kept the commit deployed, in one continuous stay, before the stage is promoted, as hours, minutes and seconds, for example 1h30m.",
           "pattern": "^([0-9]+[hms])+$",
           "type": "string"
         }
@@ -55,7 +55,7 @@
   "$id": "https://github.com/gsuquet/infra/schemas/promotion.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "promotion/default.yaml, or promotion/<component>.yaml for a component that follows its own pipeline: the stages through which mise run promote, and later Kargo, promote an infra commit of a component to the clusters.",
+  "description": "promotion/default.yaml, or promotion/<component>.yaml for a component that follows its own pipeline: the stages through which mise run promote promotes an infra commit of a component to the clusters.",
   "properties": {
     "apiVersion": {
       "const": "infra.gsuquet.com/v1alpha1",
