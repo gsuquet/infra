@@ -9,7 +9,9 @@ source .mise/tasks/_lib/gitops.sh
 require shellcheck shfmt
 
 has_a_shell_shebang_or_a_shellcheck_shell_directive() {
-  head -1 "$1" | grep -qE '^#!.*(bash|sh)$' || head -1 "$1" | grep -q '^# shellcheck shell='
+  local first_line
+  first_line="$(head -n 1 "$1")"
+  [[ "$first_line" =~ ^#!.*(bash|sh)$ || "$first_line" == '# shellcheck shell='* ]]
 }
 
 files=()
