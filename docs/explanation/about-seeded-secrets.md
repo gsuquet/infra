@@ -37,7 +37,7 @@ ServiceAccount `get` on the granted names only:
 
 * a tenant project lists them under `secrets` in its tenant file, and the `tenants` component renders its store;
 * a platform component lists them under `secretsStore.secrets` in its values and renders its own store, with the
-  same objects as the `tenants` component's `_secrets-store.tpl`.
+  same objects as the `tenants` component's `_secrets-store.tpl`, as `cloudflared` does for `cloudflared-tunnel`.
 
 ```yaml
 apiVersion: external-secrets.io/v1
