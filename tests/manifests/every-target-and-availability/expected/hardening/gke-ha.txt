@@ -43,6 +43,7 @@ Namespace kargo-shared-resources: no pod-security label
 Namespace kargo-system-resources: no pod-security label
 Namespace kargo: pod-security.kubernetes.io/enforce=restricted
 Namespace platform: no pod-security label
+Namespace secrets: pod-security.kubernetes.io/enforce=restricted
 PodDisruptionBudget argocd/argocd-repo-server: selector={"matchLabels":{"app.kubernetes.io/instance":"argo-cd","app.kubernetes.io/name":"argocd-repo-server"}} minAvailable=1 maxUnavailable=-
 PodDisruptionBudget argocd/argocd-server: selector={"matchLabels":{"app.kubernetes.io/instance":"argo-cd","app.kubernetes.io/name":"argocd-server"}} minAvailable=1 maxUnavailable=-
 PodDisruptionBudget cert-manager/cert-manager-cainjector: selector={"matchLabels":{"app.kubernetes.io/component":"cainjector","app.kubernetes.io/instance":"cert-manager","app.kubernetes.io/name":"cainjector"}} minAvailable=1 maxUnavailable=-

@@ -114,6 +114,13 @@ missing_github_app_file() {
   [ -f "$file" ] || printf "GitHub App '%s' has no %s\n" "$2" "$file"
 }
 
+seeded_secrets_of() {
+  local file
+  for file in "$1"/secrets/*.env; do
+    if [ -f "$file" ]; then basename "$file" .env; fi
+  done | LC_ALL=C sort
+}
+
 cluster_files() {
   [ -d "$1/clusters" ] || return 0
   find "$1/clusters" -mindepth 2 -maxdepth 2 -type f -name cluster.yaml | LC_ALL=C sort

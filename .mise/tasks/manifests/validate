@@ -8,7 +8,7 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-require kubeconform yq
+require kubeconform yq jq
 
 source_dir="$(path_from_the_caller_directory "${usage_source:-$(default_gitops_source)}")"
 out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
@@ -16,9 +16,22 @@ out="$(path_from_the_caller_directory "${usage_out:-$(default_render_out)}")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-nullable_becomes_a_null_type='(.. | select(tag == "!!map" and .nullable == true and has("type"))) |= (.type = [.type, "null"] | del(.nullable))'
-deny_unlisted_properties='(.. | select(tag == "!!map" and has("properties") and (has("additionalProperties") | not) and .["x-kubernetes-preserve-unknown-fields"] != true)) |= .additionalProperties = false'
-openapi_to_strict_json_schema="$nullable_becomes_a_null_type | $deny_unlisted_properties"
+# shellcheck disable=SC2016
+openapi_to_strict_json_schema='
+  def strict:
+    if type != "object" then .
+    else
+      (if .nullable == true and has("type") then .type = [.type, "null"] | del(.nullable) else . end)
+      | (if has("properties") then
+          .properties |= with_entries(.value |= strict)
+          | (if has("additionalProperties") or .["x-kubernetes-preserve-unknown-fields"] == true then . else .additionalProperties = false end)
+        else . end)
+      | (if (.additionalProperties | type) == "object" then .additionalProperties |= strict else . end)
+      | (if (.items | type) == "object" then .items |= strict else . end)
+      | reduce ("allOf", "anyOf", "oneOf") as $combinator (.; if (.[$combinator] | type) == "array" then .[$combinator] |= map(strict) else . end)
+      | (if (.not | type) == "object" then .not |= strict else . end)
+    end;
+  strict'
 
 write_json_schemas_of_rendered_crds() {
   local rendered="$1" schemas="$2" crd group kind version
@@ -28,9 +41,8 @@ write_json_schemas_of_rendered_crds() {
     kind="$(yq '.spec.names.kind | downcase' "$crd")"
     while IFS= read -r version; do
       mkdir -p "$schemas/$group"
-      VERSION="$version" yq -o=json \
-        ".spec.versions[] | select(.name == strenv(VERSION)) | .schema.openAPIV3Schema | $openapi_to_strict_json_schema" \
-        "$crd" > "$schemas/$group/${kind}_${version}.json"
+      VERSION="$version" yq -o=json '.spec.versions[] | select(.name == strenv(VERSION)) | .schema.openAPIV3Schema' "$crd" \
+        | jq "$openapi_to_strict_json_schema" > "$schemas/$group/${kind}_${version}.json"
     done < <(yq '.spec.versions[].name' "$crd")
   done < <(grep -rlE '^kind: CustomResourceDefinition$' "$rendered" | LC_ALL=C sort)
 }

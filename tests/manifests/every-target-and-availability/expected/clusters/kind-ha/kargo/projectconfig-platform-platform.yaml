@@ -131,6 +131,24 @@ spec:
         name: talos-ha--local-path-provisioner
     - autoPromotionEnabled: true
       stageSelector:
+        name: kind-single--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-single--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: gke-ha--secrets
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--tenants
     - autoPromotionEnabled: true
       stageSelector:

@@ -151,5 +151,5 @@ webhook_answers_the_api_server || fail "the API server could not get an answer f
 printf 'the API server called external-secrets-webhook to validate a SecretStore\n'
 
 expect_probe_reaches "$NAMESPACE" "$api_server_address" "$https_port" "every pod of $NAMESPACE talks to the API server"
-expect_probe_denied "$NAMESPACE" "$dns_address" 53
+expect_probe_reaches "$NAMESPACE" "$dns_address" 53 "the Kubernetes provider of the secrets stores resolves $api_server"
 expect_probe_denied "$NAMESPACE" "$unlisted_address" "$https_port"

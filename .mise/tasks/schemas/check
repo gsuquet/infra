@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/* fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each kind-cluster root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, and that schemas:check rejects each case of tests/schemas/ with its expected-error"
+#MISE description="Check the JSON schemas, their tests, every cluster, component, tenant, GitHub App and promotion pipeline file, that no cluster file sets profile, replaced by availability, that each cluster's GitHub App has a file and no two Apps share an appID, that no stage with merge: auto waits for an upstream whose App another cluster names, the cluster and component files of every tests/cluster/* fixture but the deliberately invalid ones, that a component declares each singleReplicaWorkloads kind and name once, that each component it requires is in the catalog, supports each of its targets and has an earlier syncWave, so requires has no cycle, that a cluster enables each component that an enabled one requires, that components sharing a namespace declare no conflicting podSecurity level, that each sources/values-* of a component is a values-<name>.yaml whose name is one of its targets or an availability other than the default, that each cilium loadBalancerIPPool block of a kind cluster, after the values layers, lies inside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, that the node_image of each kind-cluster root of clusters/ is kindest/node:v<kubernetesVersion of its cluster.yaml>, that each clusters/<cluster>/secrets/<name>.env holds KEY=pass://... or KEY=terraform-output://accounts/<account>/<output> lines, each key once, and that each seeded Secret that a component's secretsStore.secrets value, after its values layers, or a tenant project's secrets grant on a cluster has its file there, on a cluster that enables secrets, and that schemas:check rejects each case of tests/schemas/ with its expected-error"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -267,6 +267,63 @@ check_cluster() {
     [ -n "$tenant" ] || continue
     [ -f "$root/tenants/$tenant.yaml" ] || fail "$file: tenant '$tenant' has no $root/tenants/$tenant.yaml"
   done < <(yq '.tenants[]' "$file")
+
+  check_the_seeded_secrets "$root" "$file"
+}
+
+check_the_seed_file() {
+  local seed="$1" line number=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    number=$((number + 1))
+    [ -n "$line" ] || continue
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*=(pass://[^[:space:]]+|terraform-output://accounts/[a-z0-9-]+/[a-z0-9_]+)$ ]] \
+      || fail "$seed:$number: expected KEY=pass://<vault>/<item>/<field> or KEY=terraform-output://accounts/<account>/<output>"
+  done < "$seed"
+  [ -n "$(sed '/^$/d' "$seed")" ] || fail "$seed: no key"
+  [ -z "$(sed '/^$/d; s/=.*//' "$seed" | LC_ALL=C sort | uniq -d)" ] || fail "$seed: a key is listed more than once"
+}
+
+secrets_store_grants_of() {
+  local catalog="$1" file="$2" component="$3" sources layer layers=() cluster_target availability
+  cluster_target="$(target_of "$file")" || return 0
+  availability="$(availability_of "$file")" || return 0
+  sources="$catalog/$component/sources"
+  for layer in "$sources/values.yaml" "$sources/values-$cluster_target.yaml" "$sources/values-$availability.yaml"; do
+    if [ -f "$layer" ]; then layers+=("$layer"); fi
+  done
+  # shellcheck disable=SC2016
+  COMPONENT="$component" yq ea '(. // {}) as $layer ireduce ({}; . * $layer)
+    | .secretsStore.secrets // [] | .[] | "component " + strenv(COMPONENT) + " " + .' \
+    ${layers[@]+"${layers[@]}"} <(COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$file")
+}
+
+check_the_seeded_secrets() {
+  local root="$1" file="$2" dir seed grant kind subject
+  dir="$(dirname "$file")"
+  for seed in "$dir"/secrets/*.env; do
+    [ -f "$seed" ] || continue
+    [[ "$(basename "$seed" .env)" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "$seed: a seeded Secret is named like a Kubernetes object"
+    check_the_seed_file "$seed"
+  done
+  if [ -n "$(seeded_secrets_of "$dir")" ] && ! cluster_enables "$file" secrets; then
+    fail "$file: $dir/secrets/ seeds Secrets, but the cluster does not enable the component 'secrets' that holds them"
+  fi
+  while IFS=' ' read -r kind subject seed; do
+    [ -n "$kind" ] || continue
+    grant="$kind $subject"
+    [ -f "$dir/secrets/$seed.env" ] || fail "$file: $grant reads the seeded Secret '$seed', which has no $dir/secrets/$seed.env"
+    cluster_enables "$file" secrets || fail "$file: $grant reads the seeded Secret '$seed', but the cluster does not enable the component 'secrets'"
+  done < <(
+    while IFS= read -r component; do
+      [ -f "$root/components/$component/component.yaml" ] || continue
+      secrets_store_grants_of "$root/components" "$file" "$component"
+    done < <(yq '.components[].name' "$file")
+    while IFS= read -r tenant; do
+      [ -f "$root/tenants/$tenant.yaml" ] || continue
+      # shellcheck disable=SC2016
+      yq '.name as $t | .projects[] | .name as $p | (.secrets // [])[] | "project " + $t + "-" + $p + " " + .' "$root/tenants/$tenant.yaml"
+    done < <(yq '.tenants[]' "$file")
+  )
 }
 
 stages_in_or_after_a_cycle() {

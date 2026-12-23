@@ -1,0 +1,8 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: hello
+description: A component.
+namespace: hello
+targets:
+  - kind
