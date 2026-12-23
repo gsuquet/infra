@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, with kind's bridge driver, IP masquerade and the MTU of the default bridge, refuse it on another IPv4 subnet or when Docker reports an overlap, naming the networks that hold the subnet, and run kind on it, then create or update a cluster with Terraform, merge it into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap)"
+#MISE description="Run Terraform with the state credentials of clusters/<cluster>/pass/state.env through pass-cli when the root has that file. For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, with kind's bridge driver, IP masquerade and the MTU of the default bridge, refuse it on another IPv4 subnet or when Docker reports an overlap, naming the networks that hold the subnet, and run kind on it, then create or update a cluster with Terraform, merge a kind cluster into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap), from this checkout for a kind cluster and from gitops-platform main for any other target, which runs none of the kind and Docker steps"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
 #USAGE flag "--yes" help="Apply without the Terraform approval prompt"
@@ -14,12 +14,14 @@ source .mise/tasks/cluster/_lib.sh
 
 kind_command="${KIND:-kind}"
 docker_command="${DOCKER:-docker}"
+mise_command="${MISE:-mise}"
 require "$terraform_command" "$kubectl_command" yq
 
 cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"
 cluster_file="$(cluster_file "$cluster")"
 target="$(target_of "$cluster_file")"
+if needs_state_credentials "$root"; then require "$pass_cli_command"; fi
 
 refuse_while_another_kind_cluster_of_this_repository_runs() {
   local running other
@@ -124,12 +126,18 @@ fi
 
 apply=(apply -input=false)
 [ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
-"$terraform_command" -chdir="$root" init -input=false > /dev/null
-"$terraform_command" -chdir="$root" "${apply[@]}"
-mise run cluster:kubeconfig "$cluster"
+terraform_in "$root" init -input=false > /dev/null
+terraform_in "$root" "${apply[@]}"
+[ "$target" != kind ] || "$mise_command" run cluster:kubeconfig "$cluster"
 
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
 export KUBECONFIG
+if [ "$target" != kind ]; then
+  case "$KUBECONFIG" in
+    /*) log_info "$cluster is not merged into the global kubeconfig: use KUBECONFIG=$KUBECONFIG" ;;
+    *) log_info "$cluster is not merged into the global kubeconfig: use KUBECONFIG=$PWD/$KUBECONFIG" ;;
+  esac
+fi
 if bootstrapped; then
   log_info "$cluster is already bootstrapped: Argo CD owns its content"
   exit 0
@@ -137,4 +145,4 @@ fi
 
 bootstrap=(cluster:bootstrap)
 [ "$target" = kind ] && bootstrap+=(--allow-unmerged)
-mise run "${bootstrap[@]}" "$cluster"
+"$mise_command" run "${bootstrap[@]}" "$cluster"

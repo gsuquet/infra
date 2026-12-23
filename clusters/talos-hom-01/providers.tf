@@ -1,0 +1,3 @@
+provider "talos" {}
+
+provider "local" {}

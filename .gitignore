@@ -217,6 +217,7 @@ terragrunt-debug.tfvars.json
 #### Repository ####
 /rendered/
 **/clusters/*/kubeconfig
+**/clusters/*/talosconfig
 
 /.claude/worktrees/
 /.claude/settings.local.json
