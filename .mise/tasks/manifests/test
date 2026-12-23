@@ -149,9 +149,9 @@ cp -R "$fixture" "$merge_flipped_fixture"
 CLUSTER="$host_cluster" yq -i '(.stages[] | select(.cluster == strenv(CLUSTER))).merge = "manual"' "$merge_flipped_pipeline"
 mise run manifests:render --source "$merge_flipped_fixture" --commit "$commit_in_the_expected_source_files" \
   --out "$merge_flipped_render" --cluster "$host_cluster" --component "$kargo_component" 2> "$work/merge-flipped.log" || {
-  cat "$work/merge-flipped.log" >&2
-  exit 1
-}
+    cat "$work/merge-flipped.log" >&2
+    exit 1
+  }
 changed_files="$(diff -rq "$rendered/clusters/$host_cluster/$kargo_component" "$merge_flipped_render/clusters/$host_cluster/$kargo_component" || true)"
 expected_changed_files="Files $rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage and $merge_flipped_render/clusters/$host_cluster/$kargo_component/$merge_flipped_stage differ"
 changed_lines="$(diff -U1 "$rendered/clusters/$host_cluster/$kargo_component/$merge_flipped_stage" \
@@ -733,7 +733,7 @@ elif ! grep -qF -- "+  $greeter_change" "$diff_work/change.md"; then
   cat "$diff_work/change.md" >&2
   log_error "manifests:diff change: does not show the added line '$greeter_change'"
   diff_failures=$((diff_failures + 1))
-elif ! head -n 1 "$diff_work/change.md" | grep -qF -- "→ \`$head_name\`"; then
+elif ! grep -qF -- "→ \`$head_name\`" <<< "$(head -n 1 "$diff_work/change.md")"; then
   cat "$diff_work/change.md" >&2
   log_error "manifests:diff change: the heading does not name the head '$head_name' of --head-name"
   diff_failures=$((diff_failures + 1))

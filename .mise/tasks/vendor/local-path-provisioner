@@ -40,9 +40,9 @@ extract_the_release_chart_into() {
     source_archive="$work/release.tar.gz"
     retry_download curl --fail --silent --show-error --location --output "$source_archive" \
       "https://github.com/$repository/archive/refs/tags/$version.tar.gz" > /dev/null || {
-      log_error "cannot download $repository $version"
-      exit 1
-    }
+        log_error "cannot download $repository $version"
+        exit 1
+      }
   fi
   mkdir -p "$work/release"
   tar -xzf "$source_archive" -C "$work/release" || {
