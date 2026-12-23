@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#MISE description="Write the VolumeSnapshot CRD of the kubernetes-csi/external-snapshotter release that this task pins to crds/ of the volsync chart, which holds nothing else: VolSync's controller watches VolumeSnapshots and stops when their CRD is missing, even when it copies no snapshot"
+#MISE dir="{{config_root}}"
+#USAGE flag "--check" help="Write nothing: fail if crds/ holds more than the CRD, or if the CRD is missing, edited or not from the release"
+#USAGE flag "--chart <dir>" help="Chart to write or check (default: components/volsync/sources)"
+#USAGE flag "--release-file <file>" help="CRD file of the release to read instead of downloading it from GitHub (default: downloaded)"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+require curl diff
+
+chart="$(path_from_the_caller_directory "${usage_chart:-components/volsync/sources}")"
+repository=kubernetes-csi/external-snapshotter
+version=v8.7.1
+file_in_the_release=client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml
+vendored_file=customresourcedefinition-volumesnapshots.snapshot.storage.k8s.io.yaml
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/release" "$work/vendored"
+
+if [ -n "${usage_release_file:-}" ]; then
+  cp "$(path_from_the_caller_directory "$usage_release_file")" "$work/release/$vendored_file"
+else
+  retry_download curl --fail --silent --show-error --location --output "$work/release/$vendored_file" \
+    "https://raw.githubusercontent.com/$repository/$version/$file_in_the_release" > /dev/null || {
+      log_error "cannot download $file_in_the_release of $repository $version"
+      exit 1
+    }
+fi
+
+if [ "${usage_check:-false}" != "true" ]; then
+  rm -rf "${chart:?}/crds"
+  cp -R "$work/release" "$chart/crds"
+  log_info "$chart/crds: VolumeSnapshot CRD of $repository $version written"
+fi
+
+[ ! -d "$chart/crds" ] || cp -R "$chart/crds/." "$work/vendored/"
+if ! diff -r "$work/release" "$work/vendored" > "$work/diff" 2>&1; then
+  head -n 40 "$work/diff" >&2
+  log_error "$chart/crds differs from the VolumeSnapshot CRD of $repository $version: run 'mise run vendor:volume-snapshot-crd'"
+  exit 1
+fi
+log_info "$chart/crds holds the VolumeSnapshot CRD of $repository $version and nothing else"
