@@ -1,0 +1,1 @@
+kind-loc-01/cluster.yaml: project example-demo reads the seeded Secret 'greeting', which has no

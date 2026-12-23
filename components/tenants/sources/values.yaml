@@ -26,3 +26,4 @@ limitRangeSpec:
         cpu: 200m
         memory: 256Mi
         ephemeral-storage: 2Gi
+secretsNamespace: secrets

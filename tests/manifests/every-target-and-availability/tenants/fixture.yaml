@@ -6,3 +6,5 @@ name: fixture
 description: Tenant onboarded by every generated cluster, so that onboarding a real tenant changes no expected render.
 projects:
   - name: app
+    secrets:
+      - app-token

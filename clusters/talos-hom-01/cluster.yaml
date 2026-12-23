@@ -17,6 +17,7 @@ components:
   - name: argo-cd-apps
   - name: cert-manager
   - name: external-secrets
+  - name: secrets
   - name: local-path-provisioner
   - name: tenants
 tenants: []

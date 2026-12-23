@@ -44,3 +44,5 @@ spec:
       kind: NetworkPolicy
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
+    - group: external-secrets.io
+      kind: ExternalSecret

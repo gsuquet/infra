@@ -26,9 +26,13 @@ Per project, the `tenants` component renders the namespace `<tenant>-<project>`,
 `restricted`, carries the label `network.infra.gsuquet.com/policy: default-deny`, and holds a ResourceQuota and a
 LimitRange, with their defaults in the component's `sources/values.yaml`.
 
+A project that lists `secrets` also gets a SecretStore named `secrets` that reads only those seeded Secrets: see
+[About seeded secrets](about-seeded-secrets.md).
+
 Per tenant, `argo-cd-apps` renders an AppProject limited to gitops-tenants and the tenant's project namespaces, with
 no cluster-scoped resource and only the namespaced kinds its template lists: workloads, Services, ConfigMaps,
-Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies and HTTPRoutes. Per
+Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies, HTTPRoutes and
+ExternalSecrets. Per
 project, it renders an Application that syncs the `*.yaml` files of `clusters/<cluster>/<tenant>/<project>/` from
 gitops-tenants `main`.
 
@@ -65,8 +69,6 @@ Applications.
 * Admission policies that refuse ExternalName Services and blocking PodDisruptionBudgets: [#83](https://github.com/gsuquet/infra/issues/83).
 * Tenant Applications syncing as a per-tenant ServiceAccount:
   [#81](https://github.com/gsuquet/infra/issues/81).
-* A secret store: External Secrets Operator, with a store named `secrets` in each project namespace, comes with
-  [#45](https://github.com/gsuquet/infra/issues/45); its backend is still open.
 
 ## Related
 

@@ -77,6 +77,7 @@ mise run manifests:render --cluster kind-loc-01
     ```text
     clusters/<cluster>/                      one cluster: its cluster.yaml (target, availability, components and
                                              tenants) and the Terraform root that creates it
+    clusters/<cluster>/secrets/<name>.env    references of the keys of one seeded Secret (mise run cluster:secrets)
     components/<component>/                  component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads,
                                              requires)
                                              and sources/ (Helm chart, values)
@@ -131,6 +132,10 @@ The Talos cluster `talos-hom-01` is installed by hand once: see
     mise run cluster:check kind-loc-01
     mise run cluster:down kind-loc-01
     ```
+
+    A cluster with `clusters/<cluster>/secrets/` then needs its seeded Secrets, which only a person can read:
+    `mise run cluster:secrets <cluster>`, once the `secrets` component has synced. See
+    [About seeded secrets](docs/explanation/about-seeded-secrets.md).
 
     `cluster:up` adds the cluster to your kubeconfig (the first file of `KUBECONFIG`, else `~/.kube/config`) as the
     context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-kind-loc-01`
@@ -231,6 +236,8 @@ Explanation:
 * [About Kargo](docs/explanation/about-kargo.md): the Kargo resources rendered from the same pipelines, and how they
   differ from `promote`.
 * [About tenants](docs/explanation/about-tenants.md): what isolates a tenant project.
+* [About seeded secrets](docs/explanation/about-seeded-secrets.md): how a person seeds the few secrets of a cluster,
+  and how a namespace reads only those granted to it.
 
 Related repositories:
 

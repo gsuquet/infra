@@ -25,4 +25,5 @@ resourceQuotaSpec:
     requests.storage: 10Gi
     services.loadbalancers: "0"
     services.nodeports: "0"
+secretsNamespace: secrets
 

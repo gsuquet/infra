@@ -38,6 +38,17 @@
             "maxLength": 32,
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
             "type": "string"
+          },
+          "secrets": {
+            "description": "Seeded Secrets of the secrets namespace that the project namespace may read through its SecretStore named secrets, which the secrets component renders. schemas:check rejects a cluster that onboards the tenant without the secrets component or without a clusters/<cluster>/secrets/<name>.env for each.",
+            "items": {
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
