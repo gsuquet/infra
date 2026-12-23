@@ -1,0 +1,10 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: PromotionPipeline
+stages:
+  - cluster: kind-loc-01
+    promote: true
+    merge: manual
+  - cluster: talos-hom-01
+    promote: false
+    merge: manual

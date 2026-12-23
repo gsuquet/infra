@@ -5,7 +5,7 @@
 ## Project description
 
 With infra you can create Kubernetes clusters and declare the platform components each one runs. Terraform creates
-the clusters (kind on a developer machine today, Talos and GKE planned) and the Cloudflare account that fronts them.
+the clusters (kind on a developer machine and Talos at home today, GKE planned) and the Cloudflare account that fronts them.
 A catalog of Helm charts in `components/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
