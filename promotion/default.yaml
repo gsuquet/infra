@@ -9,3 +9,6 @@ stages:
   - cluster: kind-loc-02
     promote: false
     merge: manual
+  - cluster: talos-hom-01
+    promote: false
+    merge: manual

@@ -73,8 +73,8 @@ printf 'node = "<reserved IPv4 address>"\n' > local.auto.tfvars
     mise run cluster:up talos-hom-01
     ```
 
-    `cluster:up` needs `clusters/talos-hom-01/cluster.yaml`, with `target: talos`; until it exists, run
-    `pass-cli run --env-file pass/state.env -- terraform apply` here instead.
+    The bootstrap reads gitops-platform `main`: merge the promotion pull requests of every component of
+    `cluster.yaml` there first (`mise run promote talos-hom-01 <component>`).
 
 5. Once the bootstrap has handed the cluster to Argo CD, check it:
 
