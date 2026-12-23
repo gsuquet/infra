@@ -1,7 +1,7 @@
 # About deployed statuses
 
 Each cluster's Argo CD posts the commit status `deployed/<cluster>/<component>` on gitops-platform commits. The
-promotion gate and Kargo read these statuses to decide whether an upstream cluster runs a commit, so their rules
+promotion gate reads these statuses to decide whether an upstream cluster runs a commit, so their rules
 explain why a commit can carry a success, a failure, or nothing.
 
 ## How it works
@@ -33,7 +33,7 @@ default subscription selects `infra.gsuquet.com/root-application!=true`.
 Argo CD signs in as the GitHub App that `githubApp` of the cluster file names, `gsuquet-clusters` by default,
 shared by every cluster that names none. Its App ID and installation ID live once in `github-apps/<app>.yaml`;
 `manifests:render` sets them as `gitops.cluster.githubApp`, and `cluster:bootstrap` reads its key from
-`~/.config/infra/github-apps/<app>.pem`. A reader, `promote` or Kargo, counts a `deployed/<cluster>/<component>`
+`~/.config/infra/github-apps/<app>.pem`. `promote` counts a `deployed/<cluster>/<component>`
 status only when `<app>[bot]` of the App that cluster names created it.
 
 ## Why it works this way
