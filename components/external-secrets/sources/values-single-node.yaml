@@ -1,0 +1,16 @@
+---
+external-secrets:
+  replicaCount: 1
+  podDisruptionBudget:
+    enabled: false
+  topologySpreadConstraints: []
+  webhook:
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []
+  certController:
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false
+    topologySpreadConstraints: []

@@ -1,0 +1,43 @@
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: check
+  namespace: external-secrets-check-generator
+spec:
+  length: 32
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: check
+  namespace: external-secrets-check-generator
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: check
+    creationPolicy: Orphan
+    immutable: true
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: check
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: check-after-restart
+  namespace: external-secrets-check-generator
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: check-after-restart
+    creationPolicy: Orphan
+    immutable: true
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: check
