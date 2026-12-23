@@ -1,0 +1,27 @@
+---
+volsync:
+  manageCRDs: true
+  replicaCount: 2
+  priorityClassName: platform-critical
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: volsync
+              app.kubernetes.io/name: volsync
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: null
+      memory: 256Mi
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+ciliumNetworkPolicies:
+  enabled: false
