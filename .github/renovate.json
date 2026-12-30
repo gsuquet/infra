@@ -176,6 +176,7 @@
   ],
   "timezone": "Europe/Paris",
   "vulnerabilityAlerts": {
+    "automerge": false,
     "labels": [
       "renovate",
       "security"
