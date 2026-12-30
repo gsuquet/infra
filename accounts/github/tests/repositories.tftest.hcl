@@ -5,8 +5,6 @@ override_data {
   values = {
     outputs = {
       account_id                         = "account-id"
-      deployment_client_ids              = { atrium = "client-id" }
-      deployment_client_secrets          = { atrium = "client-secret" }
       tenants_api_token                  = "api-token"
       tenants_state_r2_access_key_id     = "access-key-id"
       tenants_state_r2_endpoint_url      = "endpoint-url"
@@ -114,10 +112,9 @@ run "each_environment_has_the_secrets_that_its_job_reads" {
 
   assert {
     condition = jsonencode({ for name, repository in module.repository : name => repository.environment_secrets if length(repository.environment_secrets) > 0 }) == jsonencode({
-      "atrium"         = { production = ["ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET"] }
       "gitops-tenants" = { cloudflare = ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "STATE_ACCESS_KEY_ID", "STATE_ENDPOINT_URL", "STATE_SECRET_ACCESS_KEY"] }
     })
-    error_message = "The jobs of atrium and gitops-tenants read these secrets."
+    error_message = "The job of gitops-tenants reads these secrets."
   }
 }
 
@@ -126,12 +123,6 @@ run "each_secret_has_the_value_of_its_output" {
 
   assert {
     condition = nonsensitive(jsonencode(local.environments)) == jsonencode({
-      "atrium" = {
-        production = {
-          ACCESS_CLIENT_ID     = "client-id"
-          ACCESS_CLIENT_SECRET = "client-secret"
-        }
-      }
       "gitops-tenants" = {
         cloudflare = {
           CLOUDFLARE_ACCOUNT_ID   = "account-id"

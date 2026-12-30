@@ -48,13 +48,6 @@ locals {
   }
 
   environments = {
-    "atrium" = {
-      "production" = {
-        ACCESS_CLIENT_ID     = local.cloudflare.deployment_client_ids["atrium"]
-        ACCESS_CLIENT_SECRET = local.cloudflare.deployment_client_secrets["atrium"]
-      }
-    }
-
     "gitops-tenants" = {
       "cloudflare" = {
         CLOUDFLARE_ACCOUNT_ID   = local.cloudflare.account_id

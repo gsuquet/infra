@@ -53,17 +53,19 @@ A variable validation refuses the name of another bucket of this configuration.
 
 ## Token of gitops-tenants
 
-`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write` and `Access: Apps and Policies Write` on this account, and `Zone Read` on the zones of `domains`.
+`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write`, `Access: Apps and Policies Write`, `Access: Service Tokens Write` and `Account API Tokens Write` on this account, and `Zone Read` on the zones of `domains`.
 A new type of storage in gitops-tenants may need another permission group: add its ID to `tenants_permission_group_ids` in [`locals.tf`](locals.tf). `GET /accounts/<account_id>/tokens/permission_groups` lists them.
 
-Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token `Workers Scripts Write` and `D1 Write` too.
+With `Account API Tokens Write`, the job makes one token for each repository that deploys, which can edit the Workers of that repository alone. A token that makes tokens can be worth the whole account, so treat this one like the write token. Before you apply this right, move the Terraform states to a place that no Worker of this account can bind: a Worker can read every R2 bucket of its account.
+
+Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token the same rights.
 [`accounts/github`](../github) stores the token as a secret of gitops-tenants, and says how to rotate it.
 
 ## Check of a deployment
 
 The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
 Creating it needs `Access: Service Tokens Write` on the write token.
-[`accounts/github`](../github) stores the one of atrium as secrets of the environment that deploys it.
+The Terraform of gitops-tenants now makes a pass for each repository by itself. Once it has run, no sign-in uses `deployment-atrium`: take `atrium` out of `checked_deployments`.
 
 The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and apply `accounts/github`: a deployment whose check cannot pass the sign-in fails.
 
