@@ -6,11 +6,12 @@ Read [`README.md`](README.md) before structural changes.
 
 * No comments: a comment that seems needed means the design is wrong. Only `# vX.Y.Z` pin comments and tool
   directives (`#MISE`, `#USAGE`, `# shellcheck`, `# yaml-language-server`, shebangs) stay.
-* Never run `pass-cli`, so never `mise run tf`, `mise run tf:read` or `mise run cluster:secrets` (only its tests,
-  with a fake), nor a `cluster:*` task on a cluster root that has `pass/state.env`, such as `talos-hom-01`.
+* Never run `pass-cli`, so never `mise run tf`, `mise run tf:read`, `mise run tf:github` or
+  `mise run cluster:secrets` (only its tests, with a fake), nor a `cluster:*` task on a cluster root that has
+  `pass/state.env`, such as `talos-hom-01`.
 * Terraform is read-only for agents: `terraform init -backend=false` and `terraform validate` only (or
   `mise run lint:terraform`). Never `apply`, `destroy`, `import`, `state` or anything that reads or writes remote
-  state or calls Cloudflare.
+  state or calls Cloudflare or GitHub.
 * Only exception: a throwaway local kind cluster for tests. `apply` and `destroy` (directly or through
   `mise run cluster:up|down`) are allowed on a kind cluster root with local state, no remote backend and no
   credentials. Delete the cluster afterwards.
