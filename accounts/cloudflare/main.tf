@@ -58,6 +58,30 @@ resource "cloudflare_account_token" "volsync" {
   }]
 }
 
+resource "cloudflare_r2_bucket" "tenants_state" {
+  account_id   = var.account_id
+  name         = var.tenants_state_bucket_name
+  location     = var.state_bucket_location
+  jurisdiction = "default"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "cloudflare_account_token" "tenants_state" {
+  account_id = var.account_id
+  name       = "tenants-state-r2-${cloudflare_r2_bucket.tenants_state.name}"
+
+  policies = [{
+    effect            = "allow"
+    permission_groups = [{ id = local.r2_permission_group_ids.bucket_item_write }]
+    resources = jsonencode({
+      "com.cloudflare.edge.r2.bucket.${var.account_id}_${cloudflare_r2_bucket.tenants_state.jurisdiction}_${cloudflare_r2_bucket.tenants_state.name}" = "*"
+    })
+  }]
+}
+
 resource "cloudflare_zero_trust_organization" "this" {
   account_id                  = var.account_id
   name                        = var.zero_trust_team_name
@@ -122,6 +146,13 @@ resource "cloudflare_zero_trust_access_policy" "this" {
   require = local.access_tiers[each.value.tier].strong_login && var.access_strong_login_enforced ? [
     { group = { id = cloudflare_zero_trust_access_group.strong_login.id } }
   ] : null
+}
+
+resource "cloudflare_zero_trust_access_policy" "internet_open" {
+  account_id = var.account_id
+  name       = "internet-open"
+  decision   = "bypass"
+  include    = [{ everyone = {} }]
 }
 
 resource "cloudflare_zero_trust_access_application" "catch_all" {

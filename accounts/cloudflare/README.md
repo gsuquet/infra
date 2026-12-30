@@ -4,12 +4,13 @@ Terraform root managing the foundation of the Cloudflare account:
 
 - the R2 bucket holding Terraform states;
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
+- the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
-- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
+- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-No secret value is created by a resource of this configuration, except the VolSync token: such values are stored in state.
-The VolSync token is kept because it reaches only the objects of the VolSync bucket, and the state bucket's token already reads every state.
+No secret value is created by a resource of this configuration, except the VolSync token and the token of the gitops-tenants state: such values are stored in state.
+These two are kept because each reaches only the objects of its own bucket, and the state bucket's token already reads every state here.
 
 ## Manual prerequisites
 
@@ -41,6 +42,22 @@ documents:
 
 Creating the token needs `Account API Tokens Write` on the write token. Rotate the credentials with
 `mise run tf apply -replace=cloudflare_account_token.volsync`, then seed them again.
+
+## State of gitops-tenants
+
+The Terraform of gitops-tenants runs in GitHub Actions, so it gets no key to the states of this repository.
+`cloudflare_r2_bucket.tenants_state` holds its state alone, and `cloudflare_account_token.tenants_state` reads and writes only the objects of that bucket, as for VolSync.
+A variable validation refuses the name of another bucket of this configuration.
+
+After the apply, store the three outputs as secrets of the GitHub environment `cloudflare` of gitops-tenants:
+
+| Output | Secret |
+|---|---|
+| `tenants_state_r2_endpoint_url` | `STATE_ENDPOINT_URL` |
+| `tenants_state_r2_access_key_id` | `STATE_ACCESS_KEY_ID` |
+| `tenants_state_r2_secret_access_key` | `STATE_SECRET_ACCESS_KEY` |
+
+Rotate them with `mise run tf apply -replace=cloudflare_account_token.tenants_state`, then store them again.
 
 ## Tests
 
