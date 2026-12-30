@@ -63,6 +63,7 @@ Rotate them with `mise run tf apply -replace=cloudflare_account_token.tenants_st
 ## Check of a deployment
 
 The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
+Creating it needs `Access: Service Tokens Write` on the write token.
 Store the token in the GitHub environment that deploys the component:
 
 | Command | Secret |
