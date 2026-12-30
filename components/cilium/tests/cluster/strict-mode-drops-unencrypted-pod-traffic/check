@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cilium-check.sh
+source .mise/tasks/_lib/cilium-check.sh
+
 check_namespace=cilium-check-strict-mode
-image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
 port=8080
 datagrams=3
 plaintext_native=plaintext-native
@@ -11,32 +13,6 @@ through_wireguard=through-wireguard
 unencrypted_drop_reason=UNENCRYPTED_TRAFFIC
 default_vxlan_port=8472
 poll_seconds=2
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
-
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
-
-agent_on() {
-  kubectl get pods --namespace "$NAMESPACE" --selector k8s-app=cilium --field-selector "spec.nodeName=$1" \
-    --output jsonpath='{.items[0].metadata.name}'
-}
-
-agent() {
-  kubectl exec --namespace "$NAMESPACE" "$1" --container cilium-agent -- "${@:2}"
-}
-
-wait_for_the_agents() {
-  kubectl rollout status --namespace "$NAMESPACE" daemonset/cilium --timeout="$(remaining_seconds)s" >/dev/null ||
-    fail "daemonset/cilium in $NAMESPACE has not rolled out every agent"
-}
 
 check_that_every_agent_enforces_strict_ingress() {
   local agents agent_pod setting
@@ -50,58 +26,8 @@ check_that_every_agent_enforces_strict_ingress() {
   done <<<"$agents"
 }
 
-schedulable_nodes() {
-  kubectl get nodes --output json | jq -r '.items[]
-    | select((.spec.unschedulable // false | not)
-      and ([.spec.taints // [] | .[] | select(.effect == "NoSchedule" or .effect == "NoExecute")] | length == 0))
-    | .metadata.name'
-}
-
 node_address() {
   kubectl get node "$1" --output jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' | awk '{print $1}'
-}
-
-delete_the_check_namespace() {
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
-}
-
-pod() {
-  local name="$1" node="$2" command="$3"
-  cat <<EOF
-apiVersion: v1
-kind: Pod
-metadata:
-  name: $name
-  namespace: $check_namespace
-  labels:
-    app.kubernetes.io/name: $name
-spec:
-  nodeSelector:
-    kubernetes.io/hostname: $node
-  restartPolicy: Never
-  automountServiceAccountToken: false
-  securityContext:
-    runAsNonRoot: true
-    runAsUser: 65534
-    runAsGroup: 65534
-    seccompProfile:
-      type: RuntimeDefault
-  containers:
-    - name: $name
-      image: $image
-      command: ["sh", "-c", "$command"]
-      resources:
-        requests:
-          cpu: 10m
-          memory: 16Mi
-        limits:
-          memory: 32Mi
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop: ["ALL"]
-EOF
 }
 
 agent_clock() {
@@ -117,14 +43,6 @@ unencrypted_drops() {
 
 server_log() {
   kubectl logs --namespace "$check_namespace" server 2>/dev/null || true
-}
-
-kind_node_network() {
-  docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$1" | head -n 1
-}
-
-kind_node_image() {
-  docker inspect --format '{{.Config.Image}}' "$1"
 }
 
 from_a_host_on_the_node_network() {

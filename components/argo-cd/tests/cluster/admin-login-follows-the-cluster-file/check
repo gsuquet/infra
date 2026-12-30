@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cluster-check.sh
+source .mise/tasks/_lib/cluster-check.sh
+
 sources="$COMPONENT_DIR/sources"
 initial_admin_secret=argocd-initial-admin-secret
 argocd_secret=argocd-secret
 argocd_cm=argocd-cm
 disabled_message='Account admin is disabled'
 poll_seconds=1
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
 work="$(mktemp -d)"
 port_forward=""
 
@@ -19,17 +21,6 @@ clean_up() {
   rm -rf "$work"
 }
 trap clean_up EXIT
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
-
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
 
 admin_enabled_by_the_merged_values() {
   local layer layers=("$sources/values.yaml")

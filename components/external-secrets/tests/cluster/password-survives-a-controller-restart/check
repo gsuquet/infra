@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cluster-check.sh
+source .mise/tasks/_lib/cluster-check.sh
+
 check_namespace=external-secrets-check-generator
 generator=check
 external_secret=check
@@ -8,22 +11,6 @@ probe=check-after-restart
 controller=external-secrets
 generated_within_seconds=60
 poll_seconds=2
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
-
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
-
-delete_the_check_namespace() {
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
-}
 
 external_secret_of() {
   cat <<YAML
