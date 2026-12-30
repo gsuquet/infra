@@ -91,7 +91,7 @@ file.
 
 Shut `olympus` down, boot it from the Talos SSD, and wait until every Application but `smart-home-home-assistant`
 and `smart-home-zigbee2mqtt` is Synced and Healthy. Those two show an error until the merge, since their folders are
-not on `main` yet. Create the claims that the
+not in gitops-tenants yet. Create the claims that the
 gitops-tenants manifests will adopt, under the same names, and fill each through a pod that runs as the apps' user,
 so that every restored file belongs to it. A claim that already holds data is refused:
 
@@ -158,8 +158,8 @@ kubectl $talos --namespace smart-home-zigbee2mqtt run check --rm -i --restart Ne
 If a restore fails, delete `pod/restore` and that claim, then run it again. Merge the gitops-tenants pull request only
 if both restores printed `restored <claim>` and the last command
 printed `3`. Zigbee2MQTT started on an empty volume would form a new Zigbee network on the
-coordinator that k3s shares, which unpairs every device on both sides. Argo CD then adopts both claims and starts
-the apps.
+coordinator that k3s shares, which unpairs every device on both sides. Once the folders reach the branch that
+Argo CD follows in gitops-tenants, it adopts both claims and starts the apps.
 
 ## 3. Point Home Assistant at the new broker
 
