@@ -1,5 +1,17 @@
 mock_provider "cloudflare" {}
 
+override_resource {
+  target          = cloudflare_zero_trust_access_policy.internet_open
+  override_during = plan
+  values          = { id = "internet-open-id" }
+}
+
+override_resource {
+  target          = cloudflare_zero_trust_access_policy.this
+  override_during = plan
+  values          = { id = "sign-in-id" }
+}
+
 variables {
   account_id          = "0123456789abcdef0123456789abcdef"
   notification_emails = ["owner@example.com"]
@@ -30,5 +42,19 @@ run "no_other_policy_skips_the_sign_in" {
   assert {
     condition     = alltrue([for policy in cloudflare_zero_trust_access_policy.this : policy.decision == "allow"])
     error_message = "Only internet-open may bypass the sign-in."
+  }
+}
+
+run "no_account_wide_application_skips_the_sign_in" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for application in concat(values(cloudflare_zero_trust_access_application.catch_all), [
+        cloudflare_zero_trust_access_application.app_launcher,
+        cloudflare_zero_trust_access_application.warp,
+      ]) : [for policy in application.policies : policy.id] == ["sign-in-id"]
+    ])
+    error_message = "The catch-all, the App Launcher and WARP must ask for a sign-in."
   }
 }

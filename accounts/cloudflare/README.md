@@ -49,11 +49,12 @@ The Terraform of gitops-tenants runs in GitHub Actions, so it gets no key to the
 `cloudflare_r2_bucket.tenants_state` holds its state alone, and `cloudflare_account_token.tenants_state` reads and writes only the objects of that bucket, as for VolSync.
 A variable validation refuses the name of another bucket of this configuration.
 
-After the apply, store the three outputs as secrets of the GitHub environment `cloudflare` of gitops-tenants:
+After the apply, create the environment `cloudflare` in gitops-tenants, limited to `main`, and store these outputs as its secrets.
+`mise run tf output -raw <output>` prints one. `pass-cli` masks the account ID in what it prints, so write the endpoint by hand:
 
 | Output | Secret |
 |---|---|
-| `tenants_state_r2_endpoint_url` | `STATE_ENDPOINT_URL` |
+| `tenants_state_r2_endpoint_url`: `https://<account_id>.r2.cloudflarestorage.com` | `STATE_ENDPOINT_URL` |
 | `tenants_state_r2_access_key_id` | `STATE_ACCESS_KEY_ID` |
 | `tenants_state_r2_secret_access_key` | `STATE_SECRET_ACCESS_KEY` |
 

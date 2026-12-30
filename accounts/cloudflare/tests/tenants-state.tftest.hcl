@@ -32,8 +32,8 @@ run "the_token_reads_and_writes_objects_of_that_bucket_only" {
   command = plan
 
   assert {
-    condition     = length(cloudflare_account_token.tenants_state.policies) == 1
-    error_message = "The token must have exactly one policy."
+    condition     = [for policy in cloudflare_account_token.tenants_state.policies : policy.effect] == ["allow"]
+    error_message = "The token must have exactly one policy, which allows."
   }
 
   assert {
