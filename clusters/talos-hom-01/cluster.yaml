@@ -19,5 +19,12 @@ components:
   - name: external-secrets
   - name: secrets
   - name: local-path-provisioner
+  - name: cloudflared
+    values:
+      ciliumNetworkPolicies:
+        originNamespaces:
+          - smart-home-home-assistant
+  - name: mosquitto
   - name: tenants
-tenants: []
+tenants:
+  - smart-home

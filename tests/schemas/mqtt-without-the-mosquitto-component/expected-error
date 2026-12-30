@@ -1,0 +1,1 @@
+project a-b declares mqtt, but the cluster does not enable the component 'mosquitto' that serves it

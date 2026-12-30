@@ -1,0 +1,25 @@
+---
+replicas: 2
+image:
+  repository: docker.io/cloudflare/cloudflared
+  tag: 2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+metricsPort: 2000
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+secretsStore:
+  secrets:
+    - cloudflared-tunnel
+tunnelToken:
+  secret: cloudflared-tunnel
+  property: TOKEN
+secretsNamespace: secrets
+ciliumNetworkPolicies:
+  enabled: false
+  edgeHosts:
+    - "*.v2.argotunnel.com"
+  edgePort: "7844"
+  originNamespaces: []

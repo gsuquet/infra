@@ -1,0 +1,16 @@
+---
+# Source: mosquitto/templates/ca.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: read-mosquitto
+  namespace: mosquitto
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    resourceNames:
+      - mosquitto-tls
+    verbs:
+      - get

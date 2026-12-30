@@ -77,6 +77,18 @@ spec:
         name: talos-ha--cilium
     - autoPromotionEnabled: true
       stageSelector:
+        name: kind-single--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--cloudflared
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--external-secrets
     - autoPromotionEnabled: true
       stageSelector:
@@ -129,6 +141,18 @@ spec:
     - autoPromotionEnabled: true
       stageSelector:
         name: talos-ha--local-path-provisioner
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-single--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--mosquitto
     - autoPromotionEnabled: true
       stageSelector:
         name: kind-single--secrets

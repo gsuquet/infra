@@ -1,0 +1,22 @@
+{{ include "mosquitto.store" (dict "name" "broker-tls" "namespace" .Release.Namespace "remoteNamespace" .Release.Namespace "secrets" (list (printf "%s-tls" .Release.Name))) }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ .Release.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: broker-tls
+  target:
+    name: {{ .Release.Name }}-ca
+    creationPolicy: Owner
+  data:
+    - secretKey: ca.crt
+      remoteRef:
+        key: {{ .Release.Name }}-tls
+        property: ca.crt

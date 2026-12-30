@@ -33,4 +33,8 @@ locals {
     cloudflare_zero_trust_access_identity_provider.passkeys.id,
     var.github_identity_provider_id,
   ])
+
+  tunnel_route_domains = {
+    for h in keys(var.tunnel_routes) : h => one([for d in keys(var.domains) : d if endswith(h, ".${d}")])
+  }
 }

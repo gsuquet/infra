@@ -6,11 +6,12 @@ Terraform root managing the foundation of the Cloudflare account:
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
 - the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
+- the remotely managed Cloudflare Tunnel of the home cluster, its ingress routes to ClusterIP Services, a proxied CNAME per route, and its token as a sensitive output;
 - the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-No secret value is created by a resource of this configuration, except the VolSync token and the token of the gitops-tenants state: such values are stored in state.
-These two are kept because each reaches only the objects of its own bucket, and the state bucket's token already reads every state here.
+No secret value is created by a resource of this configuration, except the VolSync token, the token of the gitops-tenants state and the tunnel token: such values are stored in state.
+These are kept because each reaches one thing only, the objects of its own bucket or the connector of the tunnel, and the state bucket's token already reads every state here.
 
 ## Manual prerequisites
 
@@ -42,6 +43,30 @@ documents:
 
 Creating the token needs `Account API Tokens Write` on the write token. Rotate the credentials with
 `mise run tf apply -replace=cloudflare_account_token.volsync`, then seed them again.
+
+## Cloudflare Tunnel
+
+`cloudflare_zero_trust_tunnel_cloudflared.this`, named `tunnel_name` (`talos-hom-01` by default), takes its
+configuration from Cloudflare (`config_src = "cloudflare"`) and sets no `tunnel_secret`, so Cloudflare generates it.
+`tunnel_routes` maps each public hostname to the ClusterIP Service it reaches:
+
+```hcl
+tunnel_routes = {
+  "home.gsuquet.com" = { service = "http://home-assistant.smart-home-home-assistant.svc.cluster.local:8123" }
+}
+```
+
+A validation refuses a service that is not `http(s)://<service>.<namespace>.svc.cluster.local:<port>`, and a hostname
+that is not under exactly one key of `domains`. The ingress holds one rule per route, then `http_status:404`; each
+route gets a proxied CNAME to `<tunnel id>.cfargotunnel.com` in the zone of its domain. Access applications for the
+routes belong to the tenant layer.
+
+The `tunnel_token` output is the connector token, which
+[`cloudflare_zero_trust_tunnel_cloudflared_token`](https://registry.terraform.io/providers/cloudflare/cloudflare/latest/docs/data-sources/zero_trust_tunnel_cloudflared_token)
+reads. `clusters/talos-hom-01/secrets/cloudflared-tunnel.env` seeds it, and the
+[`cloudflared`](../../components/cloudflared/component.yaml) component runs the connector with it. Creating the tunnel
+needs `Cloudflare Tunnel Write` on the write token, and its routes `DNS Write` on the zone. A route's namespace must
+let the `cloudflared` namespace in, and the component lists it in `ciliumNetworkPolicies.originNamespaces`.
 
 ## State of gitops-tenants
 

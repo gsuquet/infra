@@ -5,4 +5,10 @@ name: team-a
 description: Example tenant.
 projects:
   - name: web
+    mqtt:
+      topics:
+        - topic: web/#
+          access: readwrite
+        - topic: jobs/+/status
+          access: read
   - name: jobs

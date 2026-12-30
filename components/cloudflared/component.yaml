@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../schemas/component.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: cloudflared
+description: >-
+  The cloudflared connector of the Cloudflare Tunnel that accounts/cloudflare
+  defines, which runs with the seeded tunnel token read through its secrets
+  store, reaches only Cloudflare's edge and the namespaces of its routes, and
+  takes its ingress routes from Cloudflare.
+namespace: cloudflared
+baseline: false
+podSecurity:
+  enforce: restricted
+requires:
+  - secrets
+  - external-secrets
+syncWave: 3
+targets:
+  - kind
+  - talos

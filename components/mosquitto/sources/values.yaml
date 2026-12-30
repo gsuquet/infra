@@ -1,0 +1,20 @@
+---
+image:
+  repository: docker.io/library/eclipse-mosquitto
+  tag: 2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+port: 8883
+passwordIterations: 210000
+passwordLength: 43
+storage: 1Gi
+certificate:
+  issuer: cluster-ca
+  duration: 8760h
+  renewBefore: 720h
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+ciliumNetworkPolicies:
+  enabled: false

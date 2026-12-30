@@ -1,0 +1,25 @@
+ciliumNetworkPolicies:
+  edgeHosts:
+  - '*.v2.argotunnel.com'
+  edgePort: "7844"
+  enabled: true
+  originNamespaces: []
+image:
+  repository: docker.io/cloudflare/cloudflared
+  tag: 2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+metricsPort: 2000
+replicas: 1
+resources:
+  limits:
+    memory: 256Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+secretsNamespace: secrets
+secretsStore:
+  secrets:
+  - cloudflared-tunnel
+tunnelToken:
+  property: TOKEN
+  secret: cloudflared-tunnel
+

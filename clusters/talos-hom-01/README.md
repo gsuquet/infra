@@ -76,7 +76,15 @@ printf 'node = "<reserved IPv4 address>"\n' > local.auto.tfvars
     The bootstrap reads gitops-platform `main`: merge the promotion pull requests of every component of
     `cluster.yaml` there first (`mise run promote talos-hom-01 <component>`).
 
-5. Once the bootstrap has handed the cluster to Argo CD, check it:
+5. Seed the Secrets of `secrets/`, among them the Cloudflare Tunnel token, an output of
+   [`accounts/cloudflare`](../../accounts/cloudflare/README.md#cloudflare-tunnel) once its tunnel is applied.
+   `cloudflared` stays unready until then.
+
+    ```sh
+    mise run cluster:secrets talos-hom-01
+    ```
+
+6. Once the bootstrap has handed the cluster to Argo CD, check it:
 
     ```sh
     mise run cluster:check talos-hom-01
