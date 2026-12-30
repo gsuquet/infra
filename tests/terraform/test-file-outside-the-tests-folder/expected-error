@@ -1,0 +1,1 @@
+plan.tftest.hcl: is outside tests/terraform/test-file-outside-the-tests-folder/tests/

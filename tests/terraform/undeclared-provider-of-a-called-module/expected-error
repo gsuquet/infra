@@ -1,0 +1,1 @@
+uses the provider registry.terraform.io/hashicorp/http without declaring it in required_providers

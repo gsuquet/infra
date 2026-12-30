@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, terraform test of their tests/ folder with mocked providers, tflint, trivy"
+#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, terraform test of their tests/ folder as terraform:test runs it, tflint, trivy"
 #MISE dir="{{config_root}}"
 #USAGE flag "--fix" help="Format, pin required_version to the mise Terraform and hash every platform in the committed lock files"
 #USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders, a file of a tests/ folder to its module (default: every folder with .tf files)"
@@ -10,7 +10,7 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/terraform.sh
 source .mise/tasks/_lib/terraform.sh
 
-require git terraform tflint trivy
+require git jq terraform tflint trivy yq
 
 fix="${usage_fix:-false}"
 lock_platforms=(darwin_arm64 linux_amd64 linux_arm64)
@@ -32,7 +32,7 @@ if [ "${#dirs[@]}" -eq 0 ]; then
 fi
 
 if [ "$fix" = "true" ]; then
-  require jq tfupdate
+  require tfupdate
   mise_terraform_version="$(terraform version -json | jq -r '.terraform_version')"
 fi
 
@@ -64,6 +64,11 @@ for dir in "${dirs[@]}"; do
     tfupdate terraform --version "$mise_terraform_version" "$dir" || fail "$dir: tfupdate failed"
   else
     terraform fmt -check -diff "${fmt_targets[@]}" || fail "$dir: not formatted, run 'terraform fmt ${fmt_targets[*]}'"
+  fi
+
+  if ! terraform_test_files_stay_on_the_mocks "$dir"; then
+    fail "$dir: terraform test refused"
+    continue
   fi
 
   lock_file="readonly"
