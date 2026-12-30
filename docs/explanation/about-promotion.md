@@ -8,8 +8,8 @@ unblock it.
 
 A promotion pipeline lists the stages of a component: `promotion/<component>.yaml`, or else
 `promotion/default.yaml`, read from infra `origin/main`. Each stage names a `cluster`, its upstream stages
-(`after`), a `soak` duration, `promote` (whether a new commit starts a promotion, for Kargo) and `merge` (`auto` or
-`manual`, default `manual`). The names are Kargo's.
+(`after`), a `soak` duration, `promote` (whether a new commit should start a promotion without a person; `promote` only prints it) and `merge`
+(`auto` or `manual`, default `manual`).
 
 ```mermaid
 flowchart TD
@@ -46,8 +46,8 @@ when `default.yaml` is missing, when an enabled component has no stage for its c
 ([About deployed statuses](about-deployed-statuses.md#why-it-works-this-way)). A stay covers every later commit that
 Argo CD synced with the same source, so the soak survives unrelated merges to gitops-platform.
 
-**Stricter than Kargo on two points.** The soak counts from the first success, not from the promotion, so time spent
-failing or not reporting proves nothing. The open-stay rule blocks a degraded upstream, or one that does not report
+**The soak counts from the first success.** It does not count from the promotion, so time spent failing or not
+reporting proves nothing. The open-stay rule blocks a degraded upstream, or one that does not report
 yet, even when an older stay passed.
 
 **Signed commits only.** gitops-platform `main` accepts signed commits only. `promote` refuses a commit without a
@@ -63,8 +63,12 @@ merge has only the status, so `schemas:check` requires that no other cluster can
 `promote` refuses a `merge: auto` stage while infra `origin/main` breaks the rule: gitops-platform renders the
 promoted commit, not `main`, so its render passes even then.
 
+**One runner, no Kargo.** Kargo was evaluated and dropped: the only long-lived cluster, `talos-hom-01`, has a stage
+with no upstreams, so a promotion controller would have no pipeline to run, would live on the cluster it promotes to,
+and would enforce a weaker gate than `promote`. Reconsider it once two long-lived clusters exist and one soaks before
+the other.
+
 ## Related
 
-* [About Kargo](about-kargo.md): the same pipelines run by Kargo.
 * `mise run promote --help`: the flags.
 * `mise run promote:test`: the gate on the fixture `tests/promote/three-stages`, with a gh stub.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, passed as a values file so that its key: null removes a subchart default on every cluster, then its sources/values-<target>.yaml and sources/values-<availability>.yaml when present, then the values of the cluster file, then gitops.* (cluster with the IDs of its GitHub App from github-apps/, tenants, pipelines with the GitHub App of each stage). Refuses the render when a stage with merge: auto waits for an upstream whose GitHub App another cluster names. manifests:diff runs it with bash and only usage_source, usage_commit and usage_out set, so it relies on no #USAGE default, #MISE env nor #MISE depends"
+#MISE description="Render the enabled components of each cluster to <out>/clusters/<cluster>/<component>/, with a source file holding the infra commit. Each component merges its sources/values.yaml, passed as a values file so that its key: null removes a subchart default on every cluster, then its sources/values-<target>.yaml and sources/values-<availability>.yaml when present, then the values of the cluster file, then gitops.* (cluster with the IDs of its GitHub App from github-apps/, tenants). Refuses the render when a stage with merge: auto waits for an upstream whose GitHub App another cluster names. manifests:diff runs it with bash and only usage_source, usage_commit and usage_out set, so it relies on no #USAGE default, #MISE env nor #MISE depends"
 #MISE dir="{{config_root}}"
 #USAGE flag "--out <dir>" help="Output folder (default: rendered/, git-ignored)"
 #USAGE flag "--cluster <name>" help="Render only this cluster (default: every cluster of the source)"
@@ -221,10 +221,9 @@ cluster_and_component_of_each_enabled_component() {
   done < <(cluster_files "$1")
 }
 
-write_promotion_pipelines() {
-  local root="$1" output="$2" enabled github_apps component pipeline clusters_enabling_it stage_and_upstream refusals refusal failed=0
+check_promotion_pipelines() {
+  local root="$1" output="$2" enabled component pipeline clusters_enabling_it stage_and_upstream refusals refusal failed=0
   enabled="$(cluster_and_component_of_each_enabled_component "$root")"
-  github_apps="$(cluster_and_github_app_of_each_cluster "$root")" || return 1
   for pipeline in "$root"/promotion/*.yaml; do
     [ -f "$pipeline" ] || continue
     refusals="$(auto_merges_after_an_upstream_on_a_shared_github_app "$root" "$pipeline")" || return 1
@@ -242,10 +241,9 @@ write_promotion_pipelines() {
     [ -f "$pipeline" ] || continue
     clusters_enabling_it="$(COMPONENT="$component" awk '$2 == ENVIRON["COMPONENT"] { print $1 }' <<< "$enabled")"
     # shellcheck disable=SC2016
-    COMPONENT="$component" PIPELINE="$pipeline" CLUSTERS="$clusters_enabling_it" GITHUB_APPS="$github_apps" \
+    COMPONENT="$component" PIPELINE="$pipeline" CLUSTERS="$clusters_enabling_it" \
       yq -i '(strenv(CLUSTERS) | split("\n")) as $enabled
-        | (strenv(GITHUB_APPS) | split("\n") | map(split(" ") | {(.[0]): .[1]}) | .[] as $app ireduce ({}; . * $app)) as $github_apps
-        | .[strenv(COMPONENT)].stages = [load(strenv(PIPELINE)).stages[] | select(.cluster as $c | $enabled | any_c(. == $c)) | .githubApp = $github_apps[.cluster]]' \
+        | .[strenv(COMPONENT)].stages = [load(strenv(PIPELINE)).stages[] | select(.cluster as $c | $enabled | any_c(. == $c))]' \
       "$output"
     # shellcheck disable=SC2016
     while IFS= read -r stage_and_upstream; do
@@ -270,10 +268,10 @@ write_gitops_values() {
     return 1
   fi
   github_app_file="$(github_app_file "$root" "$github_app")"
-  CLUSTER="$cluster_file" AVAILABILITY="$availability" PIPELINES="$promotion_pipelines" GITHUB_APP="$github_app_file" \
+  CLUSTER="$cluster_file" AVAILABILITY="$availability" GITHUB_APP="$github_app_file" \
     yq -n '.gitops.cluster = (load(strenv(CLUSTER)) | {"name": .name, "target": .target, "availability": strenv(AVAILABILITY), "kubernetesVersion": .kubernetesVersion, "components": []})
       | .gitops.cluster.githubApp = (load(strenv(GITHUB_APP)) | {"name": .name, "appID": .appID, "installationID": .installationID})
-      | .gitops.tenants = {} | .gitops.pipelines = load(strenv(PIPELINES))' > "$output"
+      | .gitops.tenants = {}' > "$output"
   while IFS= read -r component; do
     [ -n "$component" ] || continue
     COMPONENT="$component" CATALOG="$root/components/$component/component.yaml" DEFAULT="$sync_wave" \
@@ -378,8 +376,8 @@ else
   cluster_files_to_render="$(cluster_files "$source_dir")"
 fi
 
-promotion_pipelines="$work/promotion-pipelines.yaml"
-write_promotion_pipelines "$source_dir" "$promotion_pipelines" || exit 1
+promotion_stages="$work/promotion-stages.yaml"
+check_promotion_pipelines "$source_dir" "$promotion_stages" || exit 1
 
 log_info "Rendering $source_dir at $commit"
 while IFS= read -r cluster_file; do

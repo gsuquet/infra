@@ -24,7 +24,7 @@ A merge to infra changes no cluster until a promotion moves a `source` file in g
 
 **Catalog.** A component is a Helm chart in `components/<component>/sources/`, with its default values in
 `sources/values.yaml` and its namespace and `syncWave` in `component.yaml`. A component that needs another one on its
-cluster names it in `requires`, as `kargo` names `cert-manager`: `schemas:check` refuses a cluster that enables it
+cluster names it in `requires`: `schemas:check` refuses a cluster that enables it
 without each required component, a required component that does not support every target of the component, and one
 whose `syncWave` is not earlier than the component's, which also refuses a cycle of `requires`. The rule holds for a
 baseline required component too: `baseline` means every cluster of its targets enables it, not that
@@ -32,7 +32,7 @@ baseline required component too: `baseline` means every cluster of its targets e
 Application and syncs after all of them. A cluster enables components in `clusters/<cluster>/cluster.yaml` and
 overrides their values there. `manifests:render` sets
 `gitops.cluster` (with `githubApp`, the name and IDs of the cluster's GitHub App from `github-apps/<app>.yaml`),
-`gitops.tenants` and `gitops.pipelines` (each stage with the App of its cluster) last, so a cluster file cannot change
+and `gitops.tenants` last, so a cluster file cannot change
 them. It fails when two components of a cluster render the same Namespace, or when a stage with `merge: auto` waits for
 an upstream whose App another cluster names. GKE gets neither `gateway-api` nor `cilium`: it owns its Gateway API CRDs
 and runs Dataplane V2. Only Talos gets `local-path-provisioner`, as kind ships its own `local-path` StorageClass: it is
@@ -74,8 +74,7 @@ restart deployment` spreads them again. Whatever the availability, every platfor
 memory limit and no CPU limit, and the platform controllers use the `platform-critical` PriorityClass in namespaces that
 enforce Pod Security `restricted`. Cilium is the exception: it runs in `kube-system`, the only `privileged` namespace,
 keeps `system-node-critical` for its agents and `system-cluster-critical` for its operator, and spreads its operator
-replicas by the chart's pod anti-affinity instead of a topology spread. Kargo's controller and management controller run
-one replica: see [About Kargo](about-kargo.md#why-it-works-this-way).
+replicas by the chart's pod anti-affinity instead of a topology spread.
 
 **Argo CD.** Argo CD stays private, never behind a Gateway route. Its defaults disable the `admin` account and set
 `policy.default: role:readonly`: with no SSO and no local account, no one logs in to the UI or the API, and
@@ -89,9 +88,9 @@ single controller shard and never moves it to another replica, so with one clust
 A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
 serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
 on each. The notifications controller runs one replica too, since each replica would post every deployed status.
-`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager, External Secrets and Kargo. The class
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager and External Secrets. The class
 lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
-exists before Argo CD syncs cert-manager, External Secrets or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
+exists before Argo CD syncs cert-manager or External Secrets; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
 deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
 would create the PriorityClass on a cluster that lacks it. Promote `argo-cd` to a cluster before any component that uses
 `platform-critical`: otherwise that component's new pods are refused admission and its Application goes Progressing,
@@ -154,9 +153,7 @@ select these namespaces. `external-secrets` allows less: its pods talk to no one
 `default-deny` allows ingress from `host` and egress to the API server only, without kube-dns or the namespace's own
 pods, and the API server, from `kube-apiserver` or `remote-node`, reaches the webhook on its port named `webhook`. A
 store that names its server by DNS, such as the Kubernetes provider's default `kubernetes.default`, needs kube-dns added
-to it. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
-model: the API server reaches its Kubernetes webhook server on the port named `webhooks-server`, and only its controller
-reaches the names of `ciliumNetworkPolicies.controllerHosts` (see [About Kargo](about-kargo.md#how-it-works)).
+to it. `kube-system`, where Cilium and the Gateway API run, gets no policy.
 `cluster:check` runs a probe pod outside and inside each namespace, and checks that the outside pod cannot reach its
 services, that the inside pod reaches the API server and its neighbours but no other host, that each workload with
 allowed names reaches them and not the names of the other workload or another host, and that the API server still calls
@@ -201,8 +198,7 @@ clusters it reaches; a `key: null` under a subchart key removes that subchart de
 CronJob, its replicas, the priority class, host namespaces, service account token, volume types, topology spread and
 security context of its pods, and the requests, limits, host ports and security context of each container; then the
 HorizontalPodAutoscalers, the PodDisruptionBudgets and the Pod Security labels. A chart bump that changes one of them
-fails `manifests:test` until `--update`. Each cluster's Kargo render is compared without the Stages of the other
-clusters, which are the same in all of them. `cluster-values.yaml` beside `expected/` holds the values to set on every
+fails `manifests:test` until `--update`. `cluster-values.yaml` beside `expected/` holds the values to set on every
 generated cluster, and `cluster-values/<cluster>.yaml` those of one generated cluster, merged over them: the Gateway
 address pool of `cilium`, from the documentation range 192.0.2.0/28, on every generated cluster but `talos-single`,
 which renders a cluster without a pool. `tenants/` holds the
@@ -224,7 +220,7 @@ that head, with a link to the run. When another step of the job fails, the comme
 which its heading names.
 
 **Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
-`cilium`, `cert-manager`, `external-secrets` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
+`cilium`, `cert-manager`, `external-secrets` and `tenants` start once the wave-1 Applications are Healthy. The
 tenant Applications and the root Application take the wave after the highest component wave.
 
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from

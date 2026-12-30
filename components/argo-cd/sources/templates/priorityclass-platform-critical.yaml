@@ -8,4 +8,4 @@ metadata:
 value: 1000000
 globalDefault: false
 preemptionPolicy: PreemptLowerPriority
-description: Platform controllers that every other workload depends on, such as Argo CD, cert-manager and Kargo.
+description: Platform controllers that every other workload depends on, such as Argo CD and cert-manager.
