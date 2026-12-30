@@ -62,6 +62,7 @@ A Worker can bind every R2 bucket of its account, so a stolen token of one app c
 
 - Each backend needs `encrypt = true`. Without it, Terraform 1.17.3 ignores the key and writes the state in plain text.
 - **Whoever loses the first key loses the states of this repository**, and imports everything again. Keep a second copy of it outside Proton Pass. The key of gitops-tenants is in the state of `accounts/github`.
+- A new key cannot open what an old one wrote. To replace a key, read each state with the old one (`terraform state pull`), delete the state, then write it with the new one (`terraform state push`), while nothing else runs. Do not replace `random_bytes.tenants_state_encryption_key` before that.
 - Encryption stops nobody from deleting or overwriting a state, and R2 keeps no older version.
 - `mise run states:encrypt` encrypts a state that is not encrypted yet. It keeps an encrypted copy under `before-encryption/`.
 
