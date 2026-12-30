@@ -16,6 +16,18 @@
       ]
     },
     {
+      "customType": "regex",
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubernetes-csi/external-snapshotter",
+      "description": "VolumeSnapshot CRD of the volsync chart, which upstream publishes in Git only: the version of mise run vendor:volume-snapshot-crd names the release it vendors in components/volsync/sources/crds/",
+      "managerFilePatterns": [
+        "/^\\.mise/tasks/vendor/volume-snapshot-crd$/"
+      ],
+      "matchStrings": [
+        "version=(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ]
+    },
+    {
       "currentValueTemplate": "master",
       "customType": "regex",
       "datasourceTemplate": "git-refs",
@@ -123,6 +135,13 @@
       "description": "local-path-provisioner (appVersion of components/local-path-provisioner/sources/Chart.yaml): CI fails until mise run vendor:local-path-provisioner rewrites charts/local-path-provisioner/ and mise run manifests:test --update rewrites the expected renders it changes",
       "matchPackageNames": [
         "rancher/local-path-provisioner"
+      ],
+      "semanticCommitScope": "gitops"
+    },
+    {
+      "description": "external-snapshotter (version of mise run vendor:volume-snapshot-crd): CI fails until that task rewrites components/volsync/sources/crds/",
+      "matchPackageNames": [
+        "kubernetes-csi/external-snapshotter"
       ],
       "semanticCommitScope": "gitops"
     },

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects, as differing from Gateway API, copies with a file of crds/ or templates/ deleted, edited or added, or with a subchart; and that vendor:local-path-provisioner --check, reading an archive built from the vendored chart, accepts a copy of the local-path-provisioner chart and rejects, as differing from the release, copies with a file of charts/local-path-provisioner/ deleted, edited or added, another entry in charts/ or a dependency, and an archive of another appVersion"
+#MISE description="Check that vendor:gateway-api --check accepts a copy of the gateway-api chart and rejects, as differing from Gateway API, copies with a file of crds/ or templates/ deleted, edited or added, or with a subchart; and that vendor:local-path-provisioner --check, reading an archive built from the vendored chart, accepts a copy of the local-path-provisioner chart and rejects, as differing from the release, copies with a file of charts/local-path-provisioner/ deleted, edited or added, another entry in charts/ or a dependency, and an archive of another appVersion; and that vendor:volume-snapshot-crd --check, reading the vendored CRD as the release, accepts a copy of the volsync chart and rejects, as differing from the release, copies with the CRD deleted or edited, or with another file in crds/"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -155,8 +155,27 @@ vendor_check=(vendor:local-path-provisioner --check --archive "$(archive_of_the_
 check_fails "an archive of another appVersion" "$(copy_of_the_chart lpp-other-release)" \
   "the rancher/local-path-provisioner $version archive holds a chart of appVersion v0.0.1"
 
+chart=components/volsync/sources
+crd=crds/customresourcedefinition-volumesnapshots.snapshot.storage.k8s.io.yaml
+rejection_message="differs from the VolumeSnapshot CRD of kubernetes-csi/external-snapshotter"
+vendor_check=(vendor:volume-snapshot-crd --check --release-file "$PWD/$chart/$crd")
+
+check_passes "the vendored VolumeSnapshot CRD" "$(copy_of_the_chart vs-intact)"
+
+vs_deleted="$(copy_of_the_chart vs-deleted)"
+rm "$vs_deleted/$crd"
+check_fails "a deleted VolumeSnapshot CRD" "$vs_deleted"
+
+vs_edited="$(copy_of_the_chart vs-edited)"
+printf '    edited: true\n' >> "$vs_edited/$crd"
+check_fails "an edited VolumeSnapshot CRD" "$vs_edited"
+
+vs_added="$(copy_of_the_chart vs-added)"
+write_a_cluster_admin_binding "$vs_added/crds/x.yaml"
+check_fails "a ClusterRoleBinding to cluster-admin added to the crds/ of volsync" "$vs_added"
+
 if [ "$failures" -gt 0 ]; then
   log_error "$failures vendor --check case(s) failed"
   exit 1
 fi
-log_info "vendor:gateway-api --check and vendor:local-path-provisioner --check accept their chart and reject every deleted, edited or added file, subchart and dependency"
+log_info "vendor:gateway-api --check, vendor:local-path-provisioner --check and vendor:volume-snapshot-crd --check accept their chart and reject every deleted, edited or added file, subchart and dependency"

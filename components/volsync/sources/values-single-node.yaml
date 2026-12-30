@@ -1,0 +1,6 @@
+---
+volsync:
+  replicaCount: 1
+  affinity: null
+podDisruptionBudget:
+  enabled: false

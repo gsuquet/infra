@@ -28,6 +28,7 @@ components:
   - name: cert-manager
   - name: external-secrets
   - name: secrets
+  - name: volsync
   - name: tenants
 tenants:
   - example

@@ -74,7 +74,9 @@ restart deployment` spreads them again. Whatever the availability, every platfor
 memory limit and no CPU limit, and the platform controllers use the `platform-critical` PriorityClass in namespaces that
 enforce Pod Security `restricted`. Cilium is the exception: it runs in `kube-system`, the only `privileged` namespace,
 keeps `system-node-critical` for its agents and `system-cluster-critical` for its operator, and spreads its operator
-replicas by the chart's pod anti-affinity instead of a topology spread. Kargo's controller and management controller run
+replicas by the chart's pod anti-affinity instead of a topology spread. VolSync's chart takes no topology spread
+either, so its two replicas use a required pod anti-affinity: after a drain, the second one stays Pending until a
+node is free of the first. Kargo's controller and management controller run
 one replica: see [About Kargo](about-kargo.md#why-it-works-this-way).
 
 **Argo CD.** Argo CD stays private, never behind a Gateway route. Its defaults disable the `admin` account and set
@@ -89,7 +91,7 @@ single controller shard and never moves it to another replica, so with one clust
 A drain or a crash of the controller pauses reconciliation until its StatefulSet pod is back, while the servers keep
 serving. Redis runs one replica everywhere: it is a cache, and its highly available mode needs 3 nodes with one replica
 on each. The notifications controller runs one replica too, since each replica would post every deployed status.
-`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager, External Secrets and Kargo. The class
+`argo-cd` renders the `platform-critical` PriorityClass on every cluster, for Argo CD, cert-manager, External Secrets, VolSync and Kargo. The class
 lives in `argo-cd` because it is the only baseline component on every target that `cluster:bootstrap` applies, so it
 exists before Argo CD syncs cert-manager, External Secrets or Kargo; `Prune=false,Delete=false` keeps it if the `argo-cd` Application is
 deleted. The `argocd-redis-secret-init` Job runs without it: Argo CD runs it as a PreSync hook, before the sync that
@@ -131,9 +133,23 @@ policies](https://github.com/external-secrets/external-secrets/blob/v2.15.0/docs
 generates a password through such an `ExternalSecret` within a minute, restarts the controller, and checks that the
 password has not changed once the restarted controller serves a second `ExternalSecret`.
 
-**Network policies.** On kind and Talos, `argocd`, `cert-manager` and `external-secrets` deny the traffic their
+**VolSync.** The `volsync` component runs the backups that a `ReplicationSource` declares and the restores that a
+`ReplicationDestination` declares, each as a Job in the namespace of its volume, and holds no backup target itself: the
+restic repository, its password and the S3 credentials come from a Secret of that namespace. It is not a baseline
+component, and supports kind and Talos only. A source and a destination set `copyMethod: Direct`, since
+`local-path-provisioner` has no CSI snapshots: a backup reads the live volume, so its copy is crash-consistent. Their
+`moverSecurityContext` must satisfy Pod Security `restricted`. The controller watches `VolumeSnapshots` whatever the copy
+method, and stops after two minutes when their CRD is missing, so the chart also holds that CRD, vendored from
+[external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) by `mise run vendor:volume-snapshot-crd`,
+without a snapshot controller. A cluster that gets a CSI driver with snapshots, or GKE, which manages that CRD, needs it
+out of this chart first. The bucket must exist before the first backup: with none, restic retries for a minute before it
+creates it. `cluster:check` backs up a file from a volume to a throwaway S3 server
+([Versity S3 Gateway](https://github.com/versity/versitygw), as MinIO no longer publishes images), with a password from an
+External Secrets generator, and reads it back from a new volume.
+
+**Network policies.** On kind and Talos, `argocd`, `cert-manager`, `external-secrets` and `volsync` deny the traffic their
 components do not need, with Cilium network policies that the `kind` and `talos` values layers of `argo-cd`,
-`cert-manager` and `external-secrets` turn on
+`cert-manager`, `external-secrets` and `volsync` turn on
 (`ciliumNetworkPolicies.enabled`); GKE renders none until it gets its own policies with its first cluster. In each
 namespace, the `default-deny` policy selects every pod, so Cilium drops whatever no policy allows, and allows only:
 ingress from the namespace's own pods and from `host`, the pod's own node and its host-network pods, the kubelet
@@ -154,7 +170,8 @@ select these namespaces. `external-secrets` allows less: its pods talk to no one
 `default-deny` allows ingress from `host` and egress to the API server only, without kube-dns or the namespace's own
 pods, and the API server, from `kube-apiserver` or `remote-node`, reaches the webhook on its port named `webhook`. A
 store that names its server by DNS, such as the Kubernetes provider's default `kubernetes.default`, needs kube-dns added
-to it. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
+to it. `volsync` allows ingress from `host` and egress to the API server only: the Jobs that reach S3 run in
+the namespaces of the volumes. `kube-system`, where Cilium and the Gateway API run, gets no policy. `kargo` follows the same
 model: the API server reaches its Kubernetes webhook server on the port named `webhooks-server`, and only its controller
 reaches the names of `ciliumNetworkPolicies.controllerHosts` (see [About Kargo](about-kargo.md#how-it-works)).
 `cluster:check` runs a probe pod outside and inside each namespace, and checks that the outside pod cannot reach its
@@ -224,7 +241,7 @@ that head, with a link to the run. When another step of the job fails, the comme
 which its heading names.
 
 **Sync waves.** `argo-cd-apps` renders one Application per component, in the wave of its `syncWave` (default 1):
-`cilium`, `cert-manager`, `external-secrets` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
+`cilium`, `cert-manager`, `external-secrets`, `volsync` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
 tenant Applications and the root Application take the wave after the highest component wave.
 
 **Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from

@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=volsync-check-backup
+credentials=restic
+s3_server=s3
+s3_port=7070
+bucket=volsync
+s3_image=ghcr.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+busybox_image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+source_claim=source
+restored_claim=restored
+writer=writer
+reader=reader
+backup=backup
+restore=restore
+run=check
+mount=/data
+unprivileged_id=65534
+poll_seconds=2
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt 0 ] || left=1
+  printf '%s\n' "$left"
+}
+
+delete_the_check_namespace() {
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
+}
+
+apply() {
+  kubectl apply --namespace "$check_namespace" --filename - --request-timeout="$(remaining_seconds)s" >/dev/null
+}
+
+unprivileged_pod_security_context() {
+  printf '{runAsNonRoot: true, runAsUser: %s, runAsGroup: %s, fsGroup: %s, seccompProfile: {type: RuntimeDefault}}\n' \
+    "$unprivileged_id" "$unprivileged_id" "$unprivileged_id"
+}
+
+restricted_container_security_context() {
+  printf '{allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}\n'
+}
+
+apply_the_credentials() {
+  apply <<YAML
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: $credentials
+spec:
+  length: 32
+  symbols: 0
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: $credentials
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: $credentials
+    creationPolicy: Orphan
+    immutable: true
+    template:
+      data:
+        RESTIC_REPOSITORY: s3:http://$s3_server.$check_namespace.svc:$s3_port/$bucket/$source_claim
+        RESTIC_PASSWORD: "{{ .password }}"
+        AWS_ACCESS_KEY_ID: $check_namespace
+        AWS_SECRET_ACCESS_KEY: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: $credentials
+YAML
+  kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "externalsecret/$credentials" >/dev/null ||
+    fail "ExternalSecret $credentials generated no restic password: $(kubectl get externalsecret --namespace "$check_namespace" "$credentials" --output jsonpath='{.status.conditions}' 2>&1)"
+}
+
+start_the_s3_server() {
+  apply <<YAML
+apiVersion: v1
+kind: Service
+metadata:
+  name: $s3_server
+spec:
+  selector:
+    app.kubernetes.io/name: $s3_server
+  ports:
+    - port: $s3_port
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $s3_server
+  labels:
+    app.kubernetes.io/name: $s3_server
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: $(unprivileged_pod_security_context)
+  initContainers:
+    - name: create-the-bucket
+      image: $busybox_image
+      command: ["mkdir", "-p", "$mount/$bucket"]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 32Mi}
+      securityContext: $(restricted_container_security_context)
+      volumeMounts:
+        - {name: objects, mountPath: $mount}
+  containers:
+    - name: $s3_server
+      image: $s3_image
+      args: ["--port", ":$s3_port", "posix", "$mount"]
+      env:
+        - name: ROOT_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: $credentials, key: AWS_ACCESS_KEY_ID}}
+        - name: ROOT_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: $credentials, key: AWS_SECRET_ACCESS_KEY}}
+      readinessProbe:
+        tcpSocket: {port: $s3_port}
+        periodSeconds: 1
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+      securityContext: $(restricted_container_security_context)
+      volumeMounts:
+        - {name: objects, mountPath: $mount}
+  volumes:
+    - name: objects
+      emptyDir: {sizeLimit: 256Mi}
+YAML
+  kubectl wait --namespace "$check_namespace" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$s3_server" >/dev/null ||
+    fail "the S3 server is not Ready: $(kubectl logs --namespace "$check_namespace" "pod/$s3_server" --tail=20 2>&1)"
+}
+
+create_the_claim() {
+  apply <<YAML
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: $1
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 16Mi
+YAML
+}
+
+run_on_the_claim() {
+  local pod="$1" claim="$2" command="$3"
+  apply <<YAML
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $pod
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: $(unprivileged_pod_security_context)
+  containers:
+    - name: $pod
+      image: $busybox_image
+      command: ["sh", "-c", "$command"]
+      env:
+        - {name: TOKEN, value: "$token"}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 32Mi}
+      securityContext: $(restricted_container_security_context)
+      volumeMounts:
+        - {name: data, mountPath: $mount}
+  volumes:
+    - name: data
+      persistentVolumeClaim: {claimName: $claim}
+YAML
+  kubectl wait --namespace "$check_namespace" --for=jsonpath='{.status.phase}'=Succeeded --timeout="$(remaining_seconds)s" "pod/$pod" >/dev/null ||
+    fail "pod $pod did not complete on PersistentVolumeClaim $claim: $(kubectl logs --namespace "$check_namespace" "pod/$pod" --tail=20 2>&1)"
+}
+
+restic_settings() {
+  cat <<YAML
+    repository: $credentials
+    copyMethod: Direct
+    cacheCapacity: 64Mi
+    moverSecurityContext: $(unprivileged_pod_security_context)
+    moverResources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 512Mi}
+YAML
+}
+
+back_up_the_source_claim() {
+  apply <<YAML
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: $backup
+spec:
+  sourcePVC: $source_claim
+  trigger:
+    manual: $run
+  restic:
+$(restic_settings)
+    retain:
+      last: "1"
+YAML
+  wait_for_the_sync_of replicationsource "$backup"
+}
+
+restore_into_the_restored_claim() {
+  apply <<YAML
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: $restore
+spec:
+  trigger:
+    manual: $run
+  restic:
+$(restic_settings)
+    destinationPVC: $restored_claim
+YAML
+  wait_for_the_sync_of replicationdestination "$restore"
+}
+
+wait_for_the_sync_of() {
+  local status=""
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    status="$(kubectl get "$1" --namespace "$check_namespace" "$2" --output json --request-timeout="$(remaining_seconds)s" | jq -c '.status // {}')" || status="{}"
+    [ "$(jq -r '"\(.lastManualSync) \(.latestMoverStatus.result)"' <<<"$status")" != "$run Successful" ] || return 0
+    sleep "$poll_seconds"
+  done
+  fail "$1 $2 did not succeed within the $CHECK_TIMEOUT_SECONDS seconds of the check: $status"
+}
+
+delete_the_check_namespace
+trap delete_the_check_namespace EXIT
+kubectl create namespace "$check_namespace" >/dev/null
+kubectl label namespace "$check_namespace" pod-security.kubernetes.io/enforce=restricted >/dev/null
+
+token="backed-up-by-cluster-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+apply_the_credentials
+start_the_s3_server
+create_the_claim "$source_claim"
+run_on_the_claim "$writer" "$source_claim" "printf %s \$TOKEN > $mount/check"
+back_up_the_source_claim
+create_the_claim "$restored_claim"
+restore_into_the_restored_claim
+run_on_the_claim "$reader" "$restored_claim" "cat $mount/check"
+
+read_back="$(kubectl logs --namespace "$check_namespace" "pod/$reader" --request-timeout="$(remaining_seconds)s")"
+[ "$read_back" = "$token" ] ||
+  fail "PersistentVolumeClaim $restored_claim holds '$read_back' after the restore, expected '$token' that pod $writer wrote to $source_claim"
+printf 'ReplicationSource %s backed up PersistentVolumeClaim %s to S3 with restic, and ReplicationDestination %s restored its file into the new PersistentVolumeClaim %s\n' \
+  "$backup" "$source_claim" "$restore" "$restored_claim"

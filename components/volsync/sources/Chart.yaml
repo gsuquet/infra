@@ -1,0 +1,12 @@
+---
+apiVersion: v2
+name: volsync
+description: >-
+  VolSync with its CRDs, and the VolumeSnapshot CRD that mise run
+  vendor:volume-snapshot-crd vendors in crds/.
+type: application
+version: 0.1.0
+dependencies:
+  - name: volsync
+    version: 0.17.0
+    repository: https://backube.github.io/helm-charts/
