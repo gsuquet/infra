@@ -13,6 +13,21 @@ source .mise/tasks/cluster/_lib.sh
 
 require kubectl mise yq
 
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+infra="$work/infra"
+stubs="$work/bin"
+failures=0
+
+write_the_kubeconfig_path_terraform_stub() {
+  cat > "$stubs/terraform" << 'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$2 $3" = "output -raw" ] || exit 1
+printf './kubeconfig'
+STUB
+}
+
 component_checks_of_the_catalog() {
   local component malformed=0
   for component in components/*/; do
@@ -23,15 +38,15 @@ component_checks_of_the_catalog() {
 }
 
 check_the_plans_of() {
-  local case="$1" file folder name expected output errors status message plan_failures=0 clusters=0
+  local case="$1" file folder name expected output errors status message clusters=0
   for folder in "$case"/expected/*/; do
     [ -d "$folder" ] || continue
     [ -f "$case/clusters/$(basename "$folder")/cluster.yaml" ] || {
       log_error "${folder%/}: no cluster file $case/clusters/$(basename "$folder")/cluster.yaml"
-      plan_failures=$((plan_failures + 1))
+      failures=$((failures + 1))
     }
   done
-  errors="$(mktemp)"
+  errors="$work/errors"
   for file in "$case"/clusters/*/cluster.yaml; do
     [ -f "$file" ] || continue
     clusters=$((clusters + 1))
@@ -44,7 +59,7 @@ check_the_plans_of() {
         cat "$errors" >&2
         diff <(printf '%s\n' "$output") "$expected/plan" >&2 || true
         log_error "$name: cluster:check --list does not print $expected/plan"
-        plan_failures=$((plan_failures + 1))
+        failures=$((failures + 1))
       else
         log_info "$name: plan as expected"
       fi
@@ -52,45 +67,30 @@ check_the_plans_of() {
       if [ "$status" -eq 0 ] || ! grep -qF -- "$message" "$errors"; then
         cat "$errors" >&2
         log_error "$name: cluster:check --list did not fail with '$message'"
-        plan_failures=$((plan_failures + 1))
+        failures=$((failures + 1))
       else
         log_info "$name: refused with $message"
       fi
     else
-      plan_failures=$((plan_failures + 1))
+      failures=$((failures + 1))
     fi
   done
-  rm -f "$errors"
   if [ "$clusters" -eq 0 ]; then
     log_error "$case: has no clusters/<cluster>/cluster.yaml"
-    plan_failures=$((plan_failures + 1))
+    failures=$((failures + 1))
   fi
-  [ "$plan_failures" -eq 0 ]
-}
-
-run_work=""
-remove_the_run_work() {
-  [ -z "$run_work" ] || rm -rf "$run_work"
+  [ "$failures" -eq 0 ]
 }
 
 check_the_run_of() {
-  local case="$1" infra stubs run_failures=0
+  local case="$1"
   local cluster=loc-test-01 node=loc-test-01-worker
-  run_work="$(mktemp -d)"
-  trap remove_the_run_work EXIT
-  infra="$run_work/infra"
-  stubs="$run_work/bin"
   mkdir -p "$infra/clusters/$cluster" "$stubs"
   ln -s "$PWD/.mise" "$infra/.mise"
   ln -s "$PWD/schemas" "$infra/schemas"
   : > "$infra/clusters/$cluster/main.tf"
   : > "$infra/clusters/$cluster/kubeconfig"
-  cat > "$stubs/terraform" << 'STUB'
-#!/usr/bin/env bash
-set -euo pipefail
-[ "$2 $3" = "output -raw" ] || exit 1
-printf './kubeconfig'
-STUB
+  write_the_kubeconfig_path_terraform_stub
   cat > "$stubs/kubectl" << 'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -132,8 +132,8 @@ STUB
   run_cluster_check() {
     local label="$1" nodes="$2" expected_status="$3" expected_uncordons="$4" log calls status=0 uncordons expected missing=""
     shift 4
-    log="$run_work/$label.log"
-    calls="$run_work/$label.calls"
+    log="$work/$label.log"
+    calls="$work/$label.calls"
     : > "$calls"
     env ${case_env[@]+"${case_env[@]}"} CLUSTER_CHECK_CALLS="$calls" CLUSTER_CHECK_FIXTURES="$case" CLUSTER_CHECK_NODES="$nodes" \
       TERRAFORM="$stubs/terraform" KUBECTL="$stubs/kubectl" \
@@ -146,7 +146,7 @@ STUB
     if [ "$status" -ne "$expected_status" ] || [ "$uncordons" -ne "$expected_uncordons" ] || [ -n "$missing" ]; then
       cat "$log" >&2
       log_error "$label: exit $status and $uncordons uncordon(s), expected exit $expected_status and $expected_uncordons uncordon(s)${missing:+, missing$missing}"
-      run_failures=$((run_failures + 1))
+      failures=$((failures + 1))
       return 1
     fi
     log_info "$label: exit $status, $uncordons uncordon(s), $*"
@@ -160,7 +160,7 @@ STUB
     "passed: alpha/answers" "drain: skipped, $cluster has 1 schedulable worker(s), the drain needs at least 2"
 
   if run_cluster_check "two workers" two-workers 0 1 "passed: drain"; then
-    local calls="$run_work/two workers.calls" drain uncordon rollout ready
+    local calls="$work/two workers.calls" drain uncordon rollout ready
     drain="$(line_of "$calls" "^drain $node ")"
     uncordon="$(line_of "$calls" "^uncordon $node\$")"
     rollout="$(line_of "$calls" "^rollout status --namespace alpha --timeout=[0-9]*s deployment/alpha\$")"
@@ -172,7 +172,7 @@ STUB
     else
       cat "$calls" >&2
       log_error "two workers: the calls are not drain, uncordon, then the waits on the workloads, without rollout status on an OnDelete StatefulSet"
-      run_failures=$((run_failures + 1))
+      failures=$((failures + 1))
     fi
   fi
 
@@ -224,21 +224,13 @@ STUB
   case_env=()
   run_cluster_check "a cordoned worker" two-workers-one-cordoned 0 0 \
     "drain: skipped, $cluster has 1 schedulable worker(s), the drain needs at least 2"
-  [ "$run_failures" -eq 0 ]
-}
-
-local_path_work=""
-remove_the_local_path_work() {
-  [ -z "$local_path_work" ] || rm -rf "$local_path_work"
+  [ "$failures" -eq 0 ]
 }
 
 check_the_local_path_provisioner_check_of() {
-  local case="$1" stubs local_path_failures=0
+  local case="$1"
   local check=components/local-path-provisioner/tests/cluster/claim-binds-and-keeps-a-file/check
   local check_namespace=local-path-provisioner-check
-  local_path_work="$(mktemp -d)"
-  trap remove_the_local_path_work EXIT
-  stubs="$local_path_work/bin"
   mkdir -p "$stubs"
   cat > "$stubs/kubectl" << 'STUB'
 #!/usr/bin/env bash
@@ -272,8 +264,8 @@ STUB
   run_the_local_path_check() {
     local label="$1" expected_status="$2" expected="$3" log calls status=0 last_delete last_apply
     shift 3
-    log="$local_path_work/$label.log"
-    calls="$local_path_work/$label.calls"
+    log="$work/$label.log"
+    calls="$work/$label.calls"
     : > "$calls"
     env "$@" PATH="$stubs:$PATH" LOCAL_PATH_CALLS="$calls" LOCAL_PATH_FIXTURES="$case" \
       CLUSTER=talos-test-01 TARGET=talos AVAILABILITY=single-node COMPONENT=local-path-provisioner \
@@ -284,11 +276,11 @@ STUB
     if [ "$status" -ne "$expected_status" ] || ! grep -qF -- "$expected" "$log"; then
       cat "$log" >&2
       log_error "$label: exit $status, expected exit $expected_status and '$expected'"
-      local_path_failures=$((local_path_failures + 1))
+      failures=$((failures + 1))
     elif [ -n "$last_apply" ] && { [ -z "$last_delete" ] || [ "$last_delete" -lt "$last_apply" ]; }; then
       cat "$calls" >&2
       log_error "$label: namespace $check_namespace not deleted after the last apply"
-      local_path_failures=$((local_path_failures + 1))
+      failures=$((failures + 1))
     else
       log_info "$label: exit $status, $expected"
     fi
@@ -308,22 +300,13 @@ STUB
   run_the_local_path_check "a volume outside the user volume" 1 \
     "PersistentVolume pvc-0f6e2d4c lies at '/opt/local-path-provisioner/pvc-0f6e2d4c_local-path-provisioner-check_check', outside the nodePathMap paths of configmap local-path-config: /var/mnt/local-path-provisioner" \
     LOCAL_PATH_VOLUME=elsewhere
-  [ "$local_path_failures" -eq 0 ]
-}
-
-bootstrap_work=""
-remove_the_bootstrap_work() {
-  [ -z "$bootstrap_work" ] || rm -rf "$bootstrap_work"
+  [ "$failures" -eq 0 ]
 }
 
 check_the_bootstrap_of() {
-  local case="$1" infra stubs gitops_platform bootstrap_failures=0
+  local case="$1" gitops_platform
   local cluster=loc-test-01 crds=(applicationsets.argoproj.io appprojects.argoproj.io)
-  bootstrap_work="$(mktemp -d)"
-  trap remove_the_bootstrap_work EXIT
-  infra="$bootstrap_work/infra"
-  stubs="$bootstrap_work/bin"
-  gitops_platform="$bootstrap_work/gitops-platform"
+  gitops_platform="$work/gitops-platform"
   mkdir -p "$infra/clusters/$cluster" "$stubs"
   ln -s "$PWD/.mise" "$infra/.mise"
   : > "$infra/clusters/$cluster/main.tf"
@@ -334,12 +317,7 @@ check_the_bootstrap_of() {
   isolated_git -C "$gitops_platform" add --all
   isolated_git -C "$gitops_platform" -c user.name=cluster-test -c user.email=cluster-test@example.com \
     commit --quiet --message "rendered clusters"
-  cat > "$stubs/terraform" << 'STUB'
-#!/usr/bin/env bash
-set -euo pipefail
-[ "$2 $3" = "output -raw" ] || exit 1
-printf './kubeconfig'
-STUB
+  write_the_kubeconfig_path_terraform_stub
   cat > "$stubs/kubectl" << 'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -421,7 +399,7 @@ STUB
     if [ "$(grep '^wait .* crd/' "$calls" || true)" != "$expected" ]; then
       diff <(grep '^wait .* crd/' "$calls" || true) <(printf '%s\n' "$expected") >&2 || true
       log_error "$label: the CRDs are not waited for with one kubectl wait each, conditions written then Established, within TIMEOUT $timeout"
-      bootstrap_failures=$((bootstrap_failures + 1))
+      failures=$((failures + 1))
       return 1
     fi
     log_info "$label: one kubectl wait per CRD, conditions written then Established, within TIMEOUT $timeout"
@@ -430,8 +408,8 @@ STUB
   run_cluster_bootstrap() {
     local label="$1" timeout="$2" conditions_from_call="$3" conditions="$4" expected_status="$5" log calls status=0 expected missing=""
     shift 5
-    log="$bootstrap_work/$label.log"
-    calls="$bootstrap_work/$label.calls"
+    log="$work/$label.log"
+    calls="$work/$label.calls"
     : > "$calls"
     env TIMEOUT="$timeout" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 CLUSTER_TEST_KUBECTL_CALLS="$calls" \
       CLUSTER_TEST_CRD_CONDITIONS_FROM_CALL="$conditions_from_call" CLUSTER_TEST_CRD_CONDITIONS="$conditions" \
@@ -444,7 +422,7 @@ STUB
     if [ "$status" -ne "$expected_status" ] || [ -n "$missing" ]; then
       cat "$log" >&2
       log_error "$label: exit $status, expected exit $expected_status${missing:+, missing$missing}"
-      bootstrap_failures=$((bootstrap_failures + 1))
+      failures=$((failures + 1))
       return 1
     fi
     log_info "$label: exit $status, $*"
@@ -457,7 +435,7 @@ STUB
     label="${label%:*}"
     if run_cluster_bootstrap "$label" 30s "$conditions_from_call" "NamesAccepted=True Established=True" 0 \
       "$cluster bootstrapped: Argo CD now owns it"; then
-      expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 30s "${crds[@]}" || true
+      expect_the_crd_waits "$label" "$work/$label.calls" 30s "${crds[@]}" || true
     fi
   done
   label="CRD conditions null, then NamesAccepted=True, Established=False"
@@ -465,28 +443,19 @@ STUB
     "error: timed out waiting for the condition on customresourcedefinitions/applicationsets.argoproj.io" \
     "crd/applicationsets.argoproj.io is not Established within 2s. Its conditions (type, status, reason, message):" \
     $'NamesAccepted\tTrue\t\t' $'Established\tFalse\tInstalling\t'; then
-    expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 2s applicationsets.argoproj.io || true
+    expect_the_crd_waits "$label" "$work/$label.calls" 2s applicationsets.argoproj.io || true
   fi
   label="CRD names in conflict: NamesAccepted=False, Established=False"
   if run_cluster_bootstrap "$label" 2s 1 "NamesAccepted=False:ListKindConflict Established=False:NotAccepted" 1 \
     "crd/applicationsets.argoproj.io is not Established within 2s. Its conditions (type, status, reason, message):" \
     $'NamesAccepted\tFalse\tListKindConflict\t' $'Established\tFalse\tNotAccepted\t'; then
-    expect_the_crd_waits "$label" "$bootstrap_work/$label.calls" 2s applicationsets.argoproj.io || true
+    expect_the_crd_waits "$label" "$work/$label.calls" 2s applicationsets.argoproj.io || true
   fi
-  [ "$bootstrap_failures" -eq 0 ]
-}
-
-password_work=""
-remove_the_password_work() {
-  [ -z "$password_work" ] || rm -rf "$password_work"
+  [ "$failures" -eq 0 ]
 }
 
 check_the_external_secrets_password_of() {
   local case="$1" check=components/external-secrets/tests/cluster/password-survives-a-controller-restart/check
-  local stubs password_failures=0
-  password_work="$(mktemp -d)"
-  trap remove_the_password_work EXIT
-  stubs="$password_work/bin"
   mkdir -p "$stubs"
   cat > "$stubs/kubectl" << 'STUB'
 #!/usr/bin/env bash
@@ -540,7 +509,7 @@ STUB
   run_the_password_check() {
     local label="$1" timeout="$2" expected_status="$3" expected="$4" state status=0
     shift 4
-    state="$password_work/$label"
+    state="$work/$label"
     mkdir -p "$state"
     : > "$state/calls"
     env "$@" PATH="$stubs:$PATH" PASSWORD_CHECK_STATE="$state" \
@@ -550,7 +519,7 @@ STUB
     if [ "$status" -ne "$expected_status" ] || ! grep -qF -- "$expected" "$state/log"; then
       cat "$state/log" >&2
       log_error "$label: exit $status, expected exit $expected_status with '$expected'"
-      password_failures=$((password_failures + 1))
+      failures=$((failures + 1))
       return 1
     fi
     log_info "$label: exit $status with '$expected'"
@@ -558,19 +527,19 @@ STUB
 
   expect_restarts() {
     local label="$1" expected="$2" restarts
-    restarts="$(grep -c '^rollout restart ' "$password_work/$label/calls" || true)"
+    restarts="$(grep -c '^rollout restart ' "$work/$label/calls" || true)"
     [ "$restarts" -eq "$expected" ] || {
       log_error "$label: $restarts controller restart(s), expected $expected"
-      password_failures=$((password_failures + 1))
+      failures=$((failures + 1))
     }
   }
 
   local label="the password survives the restart"
   if run_the_password_check "$label" 30 0 "Secret check kept its password through the restart of deployment/external-secrets"; then
     expect_restarts "$label" 1
-    if ! diff <(yq 'sort_keys(..)' "$case/expected/applied.yaml") <(yq 'sort_keys(..)' "$password_work/$label/applied.yaml") >&2; then
+    if ! diff <(yq 'sort_keys(..)' "$case/expected/applied.yaml") <(yq 'sort_keys(..)' "$work/$label/applied.yaml") >&2; then
       log_error "$label: the check did not apply $case/expected/applied.yaml, whose ExternalSecrets set refreshPolicy: CreatedOnce and target.immutable: true (<: expected, >: applied)"
-      password_failures=$((password_failures + 1))
+      failures=$((failures + 1))
     fi
   fi
   label="no Secret within the deadline"
@@ -587,20 +556,11 @@ STUB
   label="the controller does not roll out"
   run_the_password_check "$label" 30 1 "deployment/external-secrets in external-secrets did not roll out after its restart" \
     PASSWORD_CHECK_ROLLOUT_STATUS=1 || true
-  [ "$password_failures" -eq 0 ]
-}
-
-secrets_work=""
-remove_the_secrets_work() {
-  [ -z "$secrets_work" ] || rm -rf "$secrets_work"
+  [ "$failures" -eq 0 ]
 }
 
 check_the_cluster_secrets_of() {
-  local case="$1" infra stubs secrets_failures=0 cluster=sec-test-01
-  secrets_work="$(mktemp -d)"
-  trap remove_the_secrets_work EXIT
-  infra="$secrets_work/infra"
-  stubs="$secrets_work/bin"
+  local case="$1" cluster=sec-test-01
   mkdir -p "$infra" "$stubs"
   cp -R "$case/clusters" "$case/accounts" "$infra/"
   ln -s "$PWD/.mise" "$infra/.mise"
@@ -654,10 +614,10 @@ STUB
   run_cluster_secrets() {
     local label="$1" expected_status="$2" expected="$3" log status=0 value
     shift 3
-    log="$secrets_work/$label.log"
-    : > "$secrets_work/$label.calls"
-    rm -f "$secrets_work/$label.applied"
-    env "$@" SECRETS_CALLS="$secrets_work/$label.calls" SECRETS_APPLIED="$secrets_work/$label.applied" SECRETS_STORE="$case/store" \
+    log="$work/$label.log"
+    : > "$work/$label.calls"
+    rm -f "$work/$label.applied"
+    env "$@" SECRETS_CALLS="$work/$label.calls" SECRETS_APPLIED="$work/$label.applied" SECRETS_STORE="$case/store" \
       MISE_TRUSTED_CONFIG_PATHS="$infra${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}" \
       TERRAFORM="$stubs/terraform" KUBECTL="$stubs/kubectl" PASS_CLI="$stubs/pass-cli" \
       mise -C "$infra" run cluster:secrets "$cluster" > "$log" 2>&1 < /dev/null || status=$?
@@ -665,17 +625,17 @@ STUB
       if grep -qF -- "$value" "$log" || grep -qF -- "$(printf '%s' "$value" | base64)" "$log"; then
         cat "$log" >&2
         log_error "$label: printed the value $value"
-        secrets_failures=$((secrets_failures + 1))
+        failures=$((failures + 1))
         return
       fi
     done
     if [ "$status" -ne "$expected_status" ] || ! grep -qF -- "$expected" "$log"; then
       cat "$log" >&2
       log_error "$label: exit $status, expected exit $expected_status and '$expected'"
-      secrets_failures=$((secrets_failures + 1))
-    elif [ "$expected_status" -ne 0 ] && [ -f "$secrets_work/$label.applied" ]; then
+      failures=$((failures + 1))
+    elif [ "$expected_status" -ne 0 ] && [ -f "$work/$label.applied" ]; then
       log_error "$label: refused, yet applied Secrets"
-      secrets_failures=$((secrets_failures + 1))
+      failures=$((failures + 1))
     else
       log_info "$label: exit $status, $expected"
     fi
@@ -686,13 +646,13 @@ STUB
   }
 
   run_cluster_secrets "every reference present" 0 "seeded 2 Secret(s) into secrets on $cluster: ghcr-pull tunnel"
-  local applied="$secrets_work/every reference present.applied"
+  local applied="$work/every reference present.applied"
   if [ ! -f "$applied" ] || [ "$(secret_value "$applied" ghcr-pull FIRST)" != seeded-first-7f3a ] \
     || [ "$(secret_value "$applied" ghcr-pull SECOND)" != seeded-second-9c1e ] \
     || [ "$(secret_value "$applied" tunnel TOKEN)" != seeded-token-4e6f ] \
     || [ "$(yq ea '[select(.metadata.namespace == "secrets" and .metadata.labels."app.kubernetes.io/managed-by" == "cluster-secrets")] | length' "$applied")" != 2 ]; then
     log_error "every reference present: the applied Secrets do not hold the seeded values in namespace secrets"
-    secrets_failures=$((secrets_failures + 1))
+    failures=$((failures + 1))
   fi
   run_cluster_secrets "a missing pass item" 1 \
     "clusters/$cluster/secrets/ghcr-pull.env:2: cannot read pass://vault/registry/second for SECOND" SECRETS_DROP=pass://vault/registry/second
@@ -703,7 +663,7 @@ STUB
     SECRETS_DROP=pass://vault/cloudflare/state-access-key-id
   run_cluster_secrets "no secrets namespace" 1 \
     "$cluster has no secrets namespace: enable the secrets component and let Argo CD sync it first" SECRETS_NO_NAMESPACE=true
-  [ "$secrets_failures" -eq 0 ]
+  [ "$failures" -eq 0 ]
 }
 
 if [ -z "${usage_case:-}" ]; then
@@ -748,12 +708,7 @@ esac
 cluster=loc-test-01
 entry="kind-$cluster"
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-infra="$work/infra"
-stubs="$work/bin"
 mise_data_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
-failures=0
 
 create_the_infra_checkout() {
   mkdir -p "$infra/clusters/$cluster"

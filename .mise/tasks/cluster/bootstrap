@@ -25,7 +25,7 @@ argocd_field_manager=argocd-controller
 github_app_annotation=infra.gsuquet.com/github-app
 github_app_keys="$HOME/.config/infra/github-apps"
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"
-export KUBECONFIG ROOT_APPLICATION
+export KUBECONFIG
 
 if [ -n "$only" ]; then
   case " $crds_then_cni_then_argocd_then_root_application " in
@@ -148,11 +148,10 @@ wait_for_cluster_dns() {
 
 apply_the_appprojects_then_the_root_application() {
   local apps=("$rendered/argo-cd-apps"/*.yaml)
-  [ -n "$(yq -N 'select(.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)) | .metadata.name' "${apps[@]}")" ] \
-    || {
-      log_error "argo-cd-apps renders no Application named $ROOT_APPLICATION"
-      exit 1
-    }
+  has_an_application_in_the_root "$ROOT_APPLICATION" || {
+    log_error "argo-cd-apps renders no Application named $ROOT_APPLICATION"
+    exit 1
+  }
   log_info "argo-cd-apps: AppProjects, then the root Application $ROOT_APPLICATION"
   apply_as_argocd_or_fail_when_none_selected '.kind != "Application"' "${apps[@]}" || true
   apply_as_argocd_or_fail_when_none_selected '.kind == "Application" and .metadata.name == strenv(ROOT_APPLICATION)' "${apps[@]}"

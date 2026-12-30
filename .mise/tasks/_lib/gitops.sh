@@ -39,14 +39,6 @@ path_from_the_caller_directory() {
   esac
 }
 
-existing_gitops_roots() {
-  local root
-  for root in ${GITOPS_ROOTS:-. tests/manifests/kind-clusters}; do
-    [ -d "$root" ] && printf '%s\n' "$root"
-  done
-  return 0
-}
-
 cluster_schema=schemas/cluster.schema.json
 component_schema=schemas/component.schema.json
 export ROOT_APPLICATION="argo-cd-apps"
@@ -86,6 +78,25 @@ availability_of() {
     return 1
   fi
   printf '%s\n' "$availability"
+}
+
+values_layers_of() {
+  local sources="$1" target="$2" availability="$3" layer
+  for layer in "$sources/values.yaml" "$sources/values-$target.yaml" "$sources/values-$availability.yaml"; do
+    if [ -f "$layer" ]; then printf '%s\n' "$layer"; fi
+  done
+}
+
+cluster_values_of() {
+  COMPONENT="$2" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$1"
+}
+
+merged_values_of() {
+  local catalog="$1" cluster_file="$2" component="$3" target="$4" availability="$5" layer layers=()
+  while IFS= read -r layer; do layers+=("$layer"); done < <(values_layers_of "$catalog/$component/sources" "$target" "$availability")
+  # shellcheck disable=SC2016
+  yq ea '(. // {}) as $layer ireduce ({}; . * $layer)' \
+    ${layers[@]+"${layers[@]}"} <(cluster_values_of "$cluster_file" "$component")
 }
 
 github_app_of() {
@@ -148,13 +159,6 @@ auto_merges_after_an_upstream_on_a_shared_github_app() {
       || printf "%s: stage '%s' merges automatically after '%s', whose GitHub App '%s' is also the App of %s: give '%s' its own App, or set merge: manual\n" \
         "$pipeline" "$stage" "$upstream" "$github_app" "${others//$'\n'/, }" "$upstream"
   done < <(yq '.stages[] | select(.merge == "auto") | .cluster as $stage | (.after // [])[] | $stage + " " + .' "$pipeline")
-}
-
-for_each_gitops_root() {
-  local root
-  while IFS= read -r root; do
-    "$@" "$root" < /dev/null
-  done < <(existing_gitops_roots)
 }
 
 require() {

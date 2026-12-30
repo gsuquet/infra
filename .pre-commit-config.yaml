@@ -15,7 +15,6 @@ repos:
         entry: check-executables-have-shebangs
         language: unsupported
         types: [text, executable]
-        stages: [pre-commit, pre-push, manual]
       - id: check-illegal-windows-names
         name: check illegal windows names
         entry: Illegal Windows filenames detected
@@ -36,7 +35,6 @@ repos:
         entry: check-shebang-scripts-are-executable
         language: unsupported
         types: [text]
-        stages: [pre-commit, pre-push, manual]
       - id: check-symlinks
         name: check for broken symlinks
         entry: check-symlinks
@@ -52,7 +50,6 @@ repos:
         entry: destroyed-symlinks
         language: unsupported
         types: [file]
-        stages: [pre-commit, pre-push, manual]
       - id: detect-private-key
         name: detect private key
         entry: detect-private-key

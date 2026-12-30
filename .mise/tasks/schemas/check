@@ -46,7 +46,8 @@ check_the_schemas() {
 run_the_schema_tests() {
   local schema output
   log_info "Running the schema tests"
-  for schema in cluster component github-app promotion tenant; do
+  for schema in schemas/tests/*/; do
+    schema="$(basename "$schema")"
     if [ -d "schemas/tests/$schema/valid" ]; then
       validate "$schema" "schemas/tests/$schema/valid" || true
     fi
@@ -57,6 +58,14 @@ run_the_schema_tests() {
       }
     fi
   done
+}
+
+cluster_enables() {
+  [ -f "$1" ] && COMPONENT="$2" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$1" > /dev/null 2>&1
+}
+
+supports_the_target() {
+  TARGET="$2" yq -e '.targets | any_c(. == strenv(TARGET))' "$1" > /dev/null 2>&1
 }
 
 catalog_field() {
@@ -82,7 +91,7 @@ check_the_values_layers() {
     if [ "$suffix" = "$default_availability" ]; then
       fail "$layer: $default_availability is the default availability, whose configuration is sources/values.yaml"
     elif [[ " $availabilities " != *" $suffix "* ]]; then
-      SUFFIX="$suffix" yq -e '.targets | any_c(. == strenv(SUFFIX))' "$file" > /dev/null 2>&1 \
+      supports_the_target "$file" "$suffix" \
         || fail "$layer: '$suffix' is neither an availability ($availabilities) nor a target of $file, so no render reads it"
     fi
   done
@@ -120,7 +129,7 @@ check_the_required_components() {
     fi
     while IFS= read -r target; do
       [ -n "$target" ] || continue
-      TARGET="$target" yq -e '.targets | any_c(. == strenv(TARGET))' "$required_file" > /dev/null 2>&1 \
+      supports_the_target "$required_file" "$target" \
         || fail "$file: component '$name' supports the target '$target', but the component '$required' it requires does not"
     done < <(yq '.targets[]' "$file")
   done < <(yq '.requires // [] | .[]' "$file")
@@ -132,7 +141,7 @@ check_the_required_components_are_enabled() {
     [ -f "$catalog/$component/component.yaml" ] || continue
     while IFS= read -r required; do
       [ -n "$required" ] || continue
-      COMPONENT="$required" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$file" > /dev/null 2>&1 \
+      cluster_enables "$file" "$required" \
         || fail "$file: component '$component' requires '$required', which the cluster does not enable"
     done < <(yq '.requires // [] | .[]' "$catalog/$component/component.yaml")
   done < <(yq '.components[].name' "$file")
@@ -204,12 +213,13 @@ check_github_apps() {
 }
 
 check_baseline_components_are_enabled() {
-  local catalog="$1" file="$2" target="$3" component
+  local catalog="$1" file="$2" target="$3" component name
   for component in "$catalog"/*/component.yaml; do
     [ -f "$component" ] || continue
-    TARGET="$target" yq -e '.baseline and (.targets | any_c(. == strenv(TARGET)))' "$component" > /dev/null 2>&1 || continue
-    COMPONENT="$(yq '.name' "$component")" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$file" > /dev/null 2>&1 \
-      || fail "$file: the baseline component '$(yq '.name' "$component")' is missing"
+    yq -e '.baseline' "$component" > /dev/null 2>&1 || continue
+    supports_the_target "$component" "$target" || continue
+    name="$(yq '.name' "$component")"
+    cluster_enables "$file" "$name" || fail "$file: the baseline component '$name' is missing"
   done
 }
 
@@ -248,7 +258,7 @@ check_cluster() {
       fail "$file: component '$component' is not in the catalog ($catalog/$component/component.yaml)"
       continue
     fi
-    TARGET="$target" yq -e '.targets | any_c(. == strenv(TARGET))' "$catalog/$component/component.yaml" > /dev/null 2>&1 \
+    supports_the_target "$catalog/$component/component.yaml" "$target" \
       || fail "$file: component '$component' does not support the target '$target' (see its targets)"
   done < <(yq '.components[].name' "$file")
 
@@ -284,17 +294,11 @@ check_the_seed_file() {
 }
 
 secrets_store_grants_of() {
-  local catalog="$1" file="$2" component="$3" sources layer layers=() cluster_target availability
+  local catalog="$1" file="$2" component="$3" cluster_target availability
   cluster_target="$(target_of "$file")" || return 0
   availability="$(availability_of "$file")" || return 0
-  sources="$catalog/$component/sources"
-  for layer in "$sources/values.yaml" "$sources/values-$cluster_target.yaml" "$sources/values-$availability.yaml"; do
-    if [ -f "$layer" ]; then layers+=("$layer"); fi
-  done
-  # shellcheck disable=SC2016
-  COMPONENT="$component" yq ea '(. // {}) as $layer ireduce ({}; . * $layer)
-    | .secretsStore.secrets // [] | .[] | "component " + strenv(COMPONENT) + " " + .' \
-    ${layers[@]+"${layers[@]}"} <(COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$file")
+  merged_values_of "$catalog" "$file" "$component" "$cluster_target" "$availability" \
+    | COMPONENT="$component" yq '.secretsStore.secrets // [] | .[] | "component " + strenv(COMPONENT) + " " + .'
 }
 
 check_the_seeded_secrets() {
@@ -335,8 +339,8 @@ stages_in_or_after_a_cycle() {
     blocked | map(.cluster) | join(", ")'
 }
 
-cluster_enables() {
-  [ -f "$1" ] && COMPONENT="$2" yq -e '.components | any_c(.name == strenv(COMPONENT))' "$1" > /dev/null 2>&1
+has_a_stage_for() {
+  CLUSTER="$2" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$1" > /dev/null 2>&1
 }
 
 pipeline_of() {
@@ -373,7 +377,7 @@ check_pipeline() {
 
   while IFS= read -r upstream; do
     [ -n "$upstream" ] || continue
-    CLUSTER="$upstream" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$file" > /dev/null 2>&1 \
+    has_a_stage_for "$file" "$upstream" \
       || fail "$file: after names '$upstream', which is not a stage of this file"
   done < <(yq '[.stages[].after // [] | .[]] | unique | .[]' "$file")
 
@@ -388,7 +392,7 @@ check_the_stages_of_the_enabled_components() {
     [ -n "$component" ] || continue
     pipeline="$(pipeline_of "$root" "$component")"
     [ -f "$pipeline" ] || continue
-    if ! CLUSTER="$cluster" yq -e '.stages | any_c(.cluster == strenv(CLUSTER))' "$pipeline" > /dev/null 2>&1; then
+    if ! has_a_stage_for "$pipeline" "$cluster"; then
       fail "$file: component '$component' is enabled, but $pipeline has no stage for '$cluster'"
       continue
     fi
@@ -498,22 +502,21 @@ check_gitops_root() {
 }
 
 check_that_each_test_case_is_rejected() {
-  local cases case_folder root message output
+  local cases case_folder message output
   log_info "Checking that each case of $test_cases is rejected"
   cases="$(rejection_cases_of "$test_cases")" || fail "$test_cases: has a case without its $expected_error_file"
   while IFS= read -r case_folder; do
     [ -n "$case_folder" ] || continue
-    root="$case_folder"
     message="$(expected_error_of "$case_folder")" || {
       fail "$case_folder: its $expected_error_file is not usable"
       continue
     }
-    output="$( (check_gitops_root "$root") < /dev/null 2>&1)"
+    output="$( (check_gitops_root "$case_folder") < /dev/null 2>&1)"
     if grep -qF -- "$message" <<< "$output"; then
-      log_info "$root: rejected with: $message"
+      log_info "$case_folder: rejected with: $message"
     else
       printf '%s\n' "$output" >&2
-      fail "$root: schemas:check did not report: $message"
+      fail "$case_folder: schemas:check did not report: $message"
     fi
   done <<< "$cases"
 }
@@ -545,7 +548,9 @@ check_the_cluster_test_fixtures() {
 refuse_the_case_folders_not_run_by schemas:check schemas "$test_cases"/*/ || fail "$test_cases: a case folder would never run"
 check_the_schemas
 run_the_schema_tests
-for_each_gitops_root check_gitops_root
+for root in ${GITOPS_ROOTS:-. tests/manifests/kind-clusters}; do
+  [ ! -d "$root" ] || check_gitops_root "$root" < /dev/null
+done
 check_the_cluster_test_fixtures
 check_that_each_test_case_is_rejected
 

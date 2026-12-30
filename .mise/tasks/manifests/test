@@ -302,7 +302,7 @@ generate_a_cluster_for_each_target_and_availability() {
 
 # shellcheck disable=SC2016
 hardening_digest_of_the_cluster() {
-  local root="$1" rendered_cluster="$2" component_folder namespace expression
+  local root="$1" rendered_cluster="$2" component_folder namespace
   local stable_name='(if .kind == "Job" then .metadata.name | sub("-[0-9a-f]{10}$"; "-<spec hash>") else .metadata.name end)'
   local workload='select(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "DaemonSet" or .kind == "Job" or .kind == "CronJob")
     | (.kind + " " + (.metadata.namespace // strenv(NAMESPACE)) + "/" + '"$stable_name"') as $workload
@@ -340,9 +340,8 @@ hardening_digest_of_the_cluster() {
   for component_folder in "$rendered_cluster"/*/; do
     compgen -G "$component_folder*.yaml" > /dev/null || continue
     namespace="$(yq '.namespace' "$root/components/$(basename "$component_folder")/component.yaml")" || return 1
-    for expression in "$pod_settings" "$container_settings" "$autoscalers" "$disruption_budgets" "$pod_security_labels"; do
-      NAMESPACE="$namespace" yq -N "$expression" "$component_folder"*.yaml || return 1
-    done
+    NAMESPACE="$namespace" yq -N "($pod_settings), ($container_settings), ($autoscalers), ($disruption_budgets), ($pod_security_labels)" \
+      "$component_folder"*.yaml || return 1
   done | LC_ALL=C sort
 }
 

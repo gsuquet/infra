@@ -21,13 +21,6 @@ variable "node_image" {
   default     = null
 }
 
-variable "disable_default_cni" {
-  description = "Start without kindnet and kube-proxy, for a cluster whose bootstrap installs Cilium"
-  type        = bool
-  default     = false
-  nullable    = false
-}
-
 variable "workers" {
   description = "Number of worker nodes beside the control plane; 0 schedules every pod on the control plane, at least 2 let cluster:check drain one"
   type        = number
