@@ -4,13 +4,14 @@ Terraform root managing the foundation of the Cloudflare account:
 
 - the R2 bucket holding Terraform states;
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
+- the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
 - the remotely managed Cloudflare Tunnel of the home cluster, its ingress routes to ClusterIP Services, a proxied CNAME per route, and its token as a sensitive output;
-- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
+- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-No secret value is created by a resource of this configuration, except the VolSync token and the tunnel token: such values are stored in state.
-They are kept because each reaches one thing only, the objects of the VolSync bucket or the connector of the tunnel, and the state bucket's token already reads every state.
+No secret value is created by a resource of this configuration, except the VolSync token, the token of the gitops-tenants state and the tunnel token: such values are stored in state.
+These are kept because each reaches one thing only, the objects of its own bucket or the connector of the tunnel, and the state bucket's token already reads every state here.
 
 ## Manual prerequisites
 
@@ -66,6 +67,36 @@ reads. `clusters/talos-hom-01/secrets/cloudflared-tunnel.env` seeds it, and the
 [`cloudflared`](../../components/cloudflared/component.yaml) component runs the connector with it. Creating the tunnel
 needs `Cloudflare Tunnel Write` on the write token, and its routes `DNS Write` on the zone. A route's namespace must
 let the `cloudflared` namespace in, and the component lists it in `ciliumNetworkPolicies.originNamespaces`.
+
+## State of gitops-tenants
+
+The Terraform of gitops-tenants runs in GitHub Actions, so it gets no key to the states of this repository.
+`cloudflare_r2_bucket.tenants_state` holds its state alone, and `cloudflare_account_token.tenants_state` reads and writes only the objects of that bucket, as for VolSync.
+A variable validation refuses the name of another bucket of this configuration.
+
+After the apply, create the environment `cloudflare` in gitops-tenants, limited to `main`, and store these outputs as its secrets.
+`mise run tf output -raw <output>` prints one. `pass-cli` masks the account ID in what it prints, so write the endpoint by hand:
+
+| Output | Secret |
+|---|---|
+| `tenants_state_r2_endpoint_url`: `https://<account_id>.r2.cloudflarestorage.com` | `STATE_ENDPOINT_URL` |
+| `tenants_state_r2_access_key_id` | `STATE_ACCESS_KEY_ID` |
+| `tenants_state_r2_secret_access_key` | `STATE_SECRET_ACCESS_KEY` |
+
+Rotate them with `mise run tf apply -replace=cloudflare_account_token.tenants_state`, then store them again.
+
+## Check of a deployment
+
+The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
+Creating it needs `Access: Service Tokens Write` on the write token.
+Store the token in the GitHub environment that deploys the component:
+
+| Command | Secret |
+|---|---|
+| `mise run tf output -json deployment_client_ids` | `ACCESS_CLIENT_ID` |
+| `mise run tf output -json deployment_client_secrets` | `ACCESS_CLIENT_SECRET` |
+
+The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and store it again: a deployment whose check cannot pass the sign-in fails.
 
 ## Tests
 
