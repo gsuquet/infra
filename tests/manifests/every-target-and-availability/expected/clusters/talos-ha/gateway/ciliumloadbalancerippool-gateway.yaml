@@ -1,0 +1,15 @@
+---
+# Source: gateway/templates/gateway.yaml
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: gateway
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  blocks:
+    - cidr: 192.0.2.1/32
+  serviceSelector:
+    matchLabels:
+      io.kubernetes.service.namespace: gateway

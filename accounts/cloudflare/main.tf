@@ -227,7 +227,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
   config = {
     ingress = concat(
       [for hostname, route in var.tunnel_routes : { hostname = hostname, service = route.service }],
-      [{ service = "http_status:404" }],
+      [{ service = "http://cilium-gateway-gateway.gateway.svc.cluster.local:80" }],
     )
   }
 }

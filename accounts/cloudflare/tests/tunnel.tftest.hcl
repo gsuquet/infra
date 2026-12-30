@@ -61,9 +61,9 @@ run "the_ingress_routes_each_hostname_then_refuses_the_rest" {
     condition = [for r in cloudflare_zero_trust_tunnel_cloudflared_config.this.config.ingress : "${coalesce(r.hostname, "*")} ${r.service}"] == [
       "files.gsuquet.com https://files.files.svc.cluster.local:443",
       "home.gsuquet.com http://home-assistant.home-assistant.svc.cluster.local:8123",
-      "* http_status:404",
+      "* http://cilium-gateway-gateway.gateway.svc.cluster.local:80",
     ]
-    error_message = "The ingress must hold one rule per route, then a catch-all that answers 404."
+    error_message = "The ingress must hold one rule per route, then one that sends the rest to the Gateway of the tenants."
   }
 }
 

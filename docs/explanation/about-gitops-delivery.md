@@ -52,7 +52,9 @@ every node: in the same agent rollout as WireGuard, an agent that has restarted 
 have not. Gateways, and every other LoadBalancer Service, get an address from
 the LB IPAM pool that `loadBalancerIPPool.blocks` of the `cilium` values of the cluster file sets, and a node
 announces it over L2 (ARP). The render requires the pool on kind; a cluster without it, such as a Talos cluster reached
-only through Cloudflare Tunnel, renders neither the pool nor the L2 announcement policy. On kind, the pool lies in the subnet of the `kind` Docker network,
+only through Cloudflare Tunnel, renders neither the pool nor the L2 announcement policy. The Gateway of the `gateway`
+component has a pool of its own, with an address that no network routes to
+([About tenants](about-tenants.md)). On kind, the pool lies in the subnet of the `kind` Docker network,
 above the addresses Docker gives the nodes. `cluster:up` owns that network: it creates it IPv4-only on the subnet that
 [`.mise/tasks/_lib/kind-network.sh`](../../.mise/tasks/_lib/kind-network.sh) declares, 172.18.0.0/16, and refuses a
 network on another subnet, while `schemas:check` and `cluster:up` refuse a pool outside it. Each kind cluster has its own

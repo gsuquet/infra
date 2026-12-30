@@ -6,6 +6,7 @@ kind: Namespace
 metadata:
   name: {{ printf "%s-%s" $tenant .name }}
   labels:
+    infra.gsuquet.com/tenant: {{ $tenant }}
     network.infra.gsuquet.com/policy: default-deny
     pod-security.kubernetes.io/enforce: restricted
   annotations:

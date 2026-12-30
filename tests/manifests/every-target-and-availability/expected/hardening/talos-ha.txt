@@ -62,6 +62,7 @@ Namespace cilium-secrets: no pod-security label
 Namespace cloudflared: pod-security.kubernetes.io/enforce=restricted
 Namespace external-secrets: pod-security.kubernetes.io/enforce=restricted
 Namespace fixture-app: pod-security.kubernetes.io/enforce=restricted
+Namespace gateway: pod-security.kubernetes.io/enforce=restricted
 Namespace kargo-shared-resources: no pod-security label
 Namespace kargo-system-resources: no pod-security label
 Namespace kargo: pod-security.kubernetes.io/enforce=restricted

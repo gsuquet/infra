@@ -13,6 +13,8 @@ components:
       cilium:
         cluster:
           name: talos-hom-01
+        gatewayAPI:
+          xffNumTrustedHops: 1
   - name: argo-cd
   - name: argo-cd-apps
   - name: cert-manager
@@ -25,6 +27,7 @@ components:
         originNamespaces:
           - smart-home-home-assistant
   - name: mosquitto
+  - name: gateway
   - name: tenants
 tenants:
   - smart-home

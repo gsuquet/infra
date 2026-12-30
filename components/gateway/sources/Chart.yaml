@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: gateway
+description: >-
+  The Gateway of the tenant projects, behind the Cloudflare Tunnel.
+type: application
+version: 0.1.0

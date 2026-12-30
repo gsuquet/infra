@@ -5,6 +5,7 @@ kind: Namespace
 metadata:
   name: team-a-web
   labels:
+    infra.gsuquet.com/tenant: team-a
     network.infra.gsuquet.com/policy: default-deny
     pod-security.kubernetes.io/enforce: restricted
   annotations:
