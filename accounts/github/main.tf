@@ -1,3 +1,20 @@
+data "terraform_remote_state" "cloudflare" {
+  backend = "s3"
+
+  config = {
+    bucket = "terraform-state"
+    key    = "accounts/cloudflare/terraform.tfstate"
+    region = "auto"
+
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_s3_checksum            = true
+    use_path_style              = true
+  }
+}
+
 module "repository" {
   source   = "../../modules/github-repository"
   for_each = local.repositories
@@ -13,5 +30,5 @@ module "repository" {
   required_checks         = concat(local.common_checks, each.value.checks)
   checks_need_newest_main = try(each.value.checks_need_newest_main, false)
   immutable_tags          = try(each.value.immutable_tags, [])
-  environments            = try(each.value.environments, [])
+  environments            = try(local.environments[each.key], {})
 }

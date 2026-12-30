@@ -10,25 +10,47 @@ Terraform root managing the technical repositories of the platform: `atrium`, `g
 - the settings of GitHub Actions: actions pinned by commit, a token that reads only and approves nothing;
 - the environments, which let in jobs on `main` alone.
 
-`prevent_destroy` protects each repository. The state holds no secret value.
+`prevent_destroy` protects each repository.
 
 ## Secrets of the environments
 
-Terraform creates the environments and leaves them empty: with provider 6.13.0, a secret that Terraform writes to GitHub
-also lands in its state. A person stores these:
+Terraform fills them with the outputs of [`accounts/cloudflare`](../cloudflare), which it reads from the state of that root:
 
 | Repository | Environment | Secrets |
 |---|---|---|
 | `gitops-tenants` | `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `STATE_ENDPOINT_URL`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` |
-| `atrium` | `production` | `CLOUDFLARE_API_TOKEN`, `ACCESS_CLIENT_ID`, `ACCESS_CLIENT_SECRET` |
+| `atrium` | `production` | `ACCESS_CLIENT_ID`, `ACCESS_CLIENT_SECRET` |
 
-`gh secret set <name> --repo gsuquet/<repository> --env <environment>` asks for the value, and prints nothing. An apply
-never changes or removes a secret that exists.
+Provider 6.13.0 keeps these values in the state, so whoever reads the state bucket reads them.
+
+A person stores `CLOUDFLARE_API_TOKEN` of `atrium`, a token that can edit the Worker `atrium` alone:
+`gh secret set CLOUDFLARE_API_TOKEN --repo gsuquet/atrium --env production` asks for it. An apply leaves it as it is.
+
+## Rotate the Cloudflare credentials
+
+Replace the credential in `accounts/cloudflare`, then let this root bring the new value to GitHub:
+
+```sh
+mise run tf apply -replace=cloudflare_account_token.tenants
+mise run tf:github apply
+```
+
+| Secrets | What to replace |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` of `gitops-tenants` | `cloudflare_account_token.tenants` |
+| `STATE_ACCESS_KEY_ID` and `STATE_SECRET_ACCESS_KEY` | `cloudflare_account_token.tenants_state` |
+| `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET` | `'cloudflare_zero_trust_access_service_token.deployment["atrium"]'` |
+
+The old value stops working at the first command and GitHub has the new one after the second, so a job that starts in
+between fails. A job that is cut while it applies may lose its state. So check that no `cloudflare` job runs, and stay
+clear of its hourly start, at minute 17.
 
 ## Usage
 
 Terraform acts as the account signed in to the GitHub CLI, so no other key is needed. The state lives in the R2 state
 bucket of [`accounts/cloudflare`](../cloudflare), and `pass/state.env` links to its credentials file.
+
+Apply `accounts/cloudflare` first: this root reads its outputs.
 
 ```sh
 gh auth login

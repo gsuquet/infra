@@ -8,7 +8,11 @@ output "required_checks" {
   value       = sort([for check in flatten(github_repository_ruleset.main.rules[*].required_status_checks[*].required_check[*]) : check.context])
 }
 
-output "environments" {
-  description = "Environments that only jobs on main can use"
-  value       = sort([for policy in github_repository_environment_deployment_policy.main : policy.environment])
+output "environment_secrets" {
+  description = "Names of the secrets of each environment"
+  value = {
+    for environment in keys(github_repository_environment.this) : environment => sort([
+      for secret in github_actions_environment_secret.this : secret.secret_name if secret.environment == environment
+    ])
+  }
 }

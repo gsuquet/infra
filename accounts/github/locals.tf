@@ -1,4 +1,6 @@
 locals {
+  cloudflare = data.terraform_remote_state.cloudflare.outputs
+
   common_checks = ["changes", "json-toml", "lock", "renovate", "secrets", "shell", "title", "typos", "workflows", "yaml"]
 
   repositories = {
@@ -10,7 +12,6 @@ locals {
       suggest_branch_updates  = true
       web_commit_signoff      = true
       checks                  = ["code", "packages", "website"]
-      environments            = ["production"]
     }
 
     "gitops-platform" = {
@@ -26,7 +27,6 @@ locals {
       auto_merge              = true
       checks                  = []
       checks_need_newest_main = true
-      environments            = ["cloudflare"]
     }
 
     "helm-charts" = {
@@ -44,6 +44,25 @@ locals {
       suggest_branch_updates  = true
       web_commit_signoff      = true
       checks                  = ["gitops", "manifests-diff", "terraform"]
+    }
+  }
+
+  environments = {
+    "atrium" = {
+      "production" = {
+        ACCESS_CLIENT_ID     = local.cloudflare.deployment_client_ids["atrium"]
+        ACCESS_CLIENT_SECRET = local.cloudflare.deployment_client_secrets["atrium"]
+      }
+    }
+
+    "gitops-tenants" = {
+      "cloudflare" = {
+        CLOUDFLARE_ACCOUNT_ID   = local.cloudflare.account_id
+        CLOUDFLARE_API_TOKEN    = local.cloudflare.tenants_api_token
+        STATE_ACCESS_KEY_ID     = local.cloudflare.tenants_state_r2_access_key_id
+        STATE_ENDPOINT_URL      = local.cloudflare.tenants_state_r2_endpoint_url
+        STATE_SECRET_ACCESS_KEY = local.cloudflare.tenants_state_r2_secret_access_key
+      }
     }
   }
 }

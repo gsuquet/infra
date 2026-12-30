@@ -79,8 +79,8 @@ variable "immutable_tags" {
 }
 
 variable "environments" {
-  description = "Environments that only jobs on main can use"
-  type        = set(string)
-  default     = []
+  description = "Environments that only jobs on main can use, with the values of their secrets, keyed by name"
+  type        = map(map(string))
+  default     = {}
   nullable    = false
 }

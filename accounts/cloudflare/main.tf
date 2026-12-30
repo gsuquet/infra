@@ -82,6 +82,24 @@ resource "cloudflare_account_token" "tenants_state" {
   }]
 }
 
+resource "cloudflare_account_token" "tenants" {
+  account_id = var.account_id
+  name       = "gitops-tenants"
+
+  policies = [
+    {
+      effect            = "allow"
+      permission_groups = [for id in sort(values(local.tenants_permission_group_ids.account)) : { id = id }]
+      resources         = jsonencode({ "com.cloudflare.api.account.${var.account_id}" = "*" })
+    },
+    {
+      effect            = "allow"
+      permission_groups = [for id in sort(values(local.tenants_permission_group_ids.zone)) : { id = id }]
+      resources         = jsonencode({ for domain in module.domain : "com.cloudflare.api.account.zone.${domain.zone_id}" => "*" })
+    },
+  ]
+}
+
 resource "cloudflare_zero_trust_organization" "this" {
   account_id                  = var.account_id
   name                        = var.zero_trust_team_name

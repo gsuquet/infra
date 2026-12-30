@@ -138,3 +138,12 @@ resource "github_repository_environment_deployment_policy" "main" {
   environment    = github_repository_environment.this[each.key].environment
   branch_pattern = "main"
 }
+
+resource "github_actions_environment_secret" "this" {
+  for_each = local.environment_secrets
+
+  repository  = github_repository.this.name
+  environment = github_repository_environment_deployment_policy.main[each.value.environment].environment
+  secret_name = each.value.name
+  value       = var.environments[each.value.environment][each.value.name]
+}

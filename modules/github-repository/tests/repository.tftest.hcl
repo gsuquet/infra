@@ -4,7 +4,7 @@ variables {
   name            = "example"
   description     = "An example"
   required_checks = ["title", "secrets"]
-  environments    = ["production"]
+  environments    = { production = { TOKEN = "secret-value" } }
 }
 
 run "main_takes_signed_pull_requests_with_green_checks_only" {
@@ -79,6 +79,20 @@ run "only_main_reaches_an_environment" {
       github_repository_environment_deployment_policy.main["production"].branch_pattern == "main",
     ])
     error_message = "The environment must let in main alone."
+  }
+}
+
+run "an_environment_gets_its_secrets" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      length(github_actions_environment_secret.this) == 1,
+      github_actions_environment_secret.this["production/TOKEN"].environment == "production",
+      github_actions_environment_secret.this["production/TOKEN"].secret_name == "TOKEN",
+      nonsensitive(github_actions_environment_secret.this["production/TOKEN"].value) == "secret-value",
+    ])
+    error_message = "The environment must hold the given secret and no other."
   }
 }
 
