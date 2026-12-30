@@ -205,11 +205,11 @@ Tests live beside what they test:
 tests/<name>/<case>/                     input and expected output of a case that <name>:test or <name>:check runs
 components/<c>/tests/<name>/             cases of component <c> for the same task, never rendered
 components/<c>/tests/cluster/<check>/check
-                                         executable that cluster:check runs on a cluster that enables <c>, from
+                                         executable, able to source .mise/tasks/_lib/{cluster,network,cilium}-check.sh,
+                                         that cluster:check runs on a cluster that enables <c>, from
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
-                                         CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails;
-                                         it can source .mise/tasks/_lib/{cluster,network,cilium}-check.sh
+                                         CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
 <terraform root or module>/tests/        Terraform test files with mocked providers, run offline by terraform:test, and
                                          by lint:terraform for the folders it checks
 ```
