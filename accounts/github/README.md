@@ -14,13 +14,14 @@ Terraform root managing the technical repositories of the platform: `atrium`, `g
 
 ## Secrets of the environments
 
-Terraform fills them with the outputs of [`accounts/cloudflare`](../cloudflare), which it reads from the state of that root:
+Terraform fills them with the outputs of [`accounts/cloudflare`](../cloudflare), which it reads from the state of that root, and
+the `STATE_*` ones from Proton Pass, through `pass/secrets.env`:
 
 | Repository | Environment | Secrets |
 |---|---|---|
 | `gitops-tenants` | `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `STATE_ENDPOINT_URL`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` |
 
-Provider 6.13.0 keeps these values in the state, so whoever reads the state bucket reads them.
+Provider 6.13.0 keeps these values in the state, so whoever reads the state reads them.
 
 The Terraform of [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes the environment `production` of `atrium` and
 of every other repository that deploys a component, with its secrets.
@@ -55,7 +56,8 @@ mise run tf:github apply
 | Secrets | What to replace |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` of `gitops-tenants` | `cloudflare_account_token.tenants` |
-| `STATE_ACCESS_KEY_ID` and `STATE_SECRET_ACCESS_KEY` | `cloudflare_account_token.tenants_state` |
+
+The `STATE_*` secrets are replaced [by hand](../cloudflare/README.md#terraform-states).
 
 The old value stops working at the first command and GitHub has the new one after the second, so a job that starts in
 between fails. A job that is cut while it applies may lose its state. So check that no `cloudflare` job runs, and stay
@@ -63,8 +65,8 @@ clear of its hourly start, at minute 17.
 
 ## Usage
 
-Terraform acts as the account signed in to the GitHub CLI, so no other key is needed. The state lives in the R2 state
-bucket of [`accounts/cloudflare`](../cloudflare), and `pass/state.env` links to its credentials file.
+Terraform acts as the account signed in to the GitHub CLI, so no other key is needed. The state lives in the
+[account that keeps the states](../cloudflare/README.md#terraform-states), and `pass/state.env` links to its credentials file.
 
 Apply `accounts/cloudflare` first: this root reads its outputs.
 

@@ -4,11 +4,8 @@ override_data {
   target = data.terraform_remote_state.cloudflare
   values = {
     outputs = {
-      account_id                         = "account-id"
-      tenants_api_token                  = "api-token"
-      tenants_state_r2_access_key_id     = "access-key-id"
-      tenants_state_r2_endpoint_url      = "endpoint-url"
-      tenants_state_r2_secret_access_key = "secret-access-key"
+      account_id        = "account-id"
+      tenants_api_token = "api-token"
     }
   }
 }
@@ -89,6 +86,12 @@ override_resource {
   target = module.repository["infra"].github_repository_ruleset.main
 }
 
+variables {
+  tenants_state_access_key_id     = "access-key-id"
+  tenants_state_endpoint_url      = "endpoint-url"
+  tenants_state_secret_access_key = "secret-access-key"
+}
+
 run "it_holds_the_technical_repositories" {
   command = plan
 
@@ -133,6 +136,6 @@ run "each_secret_has_the_value_of_its_output" {
         }
       }
     })
-    error_message = "A secret must hold the output of accounts/cloudflare that it is named after."
+    error_message = "A secret must hold the output of accounts/cloudflare, or the variable, that it is named after."
   }
 }

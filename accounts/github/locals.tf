@@ -52,9 +52,9 @@ locals {
       "cloudflare" = {
         CLOUDFLARE_ACCOUNT_ID   = local.cloudflare.account_id
         CLOUDFLARE_API_TOKEN    = local.cloudflare.tenants_api_token
-        STATE_ACCESS_KEY_ID     = local.cloudflare.tenants_state_r2_access_key_id
-        STATE_ENDPOINT_URL      = local.cloudflare.tenants_state_r2_endpoint_url
-        STATE_SECRET_ACCESS_KEY = local.cloudflare.tenants_state_r2_secret_access_key
+        STATE_ACCESS_KEY_ID     = var.tenants_state_access_key_id
+        STATE_ENDPOINT_URL      = var.tenants_state_endpoint_url
+        STATE_SECRET_ACCESS_KEY = var.tenants_state_secret_access_key
       }
     }
   }

@@ -68,25 +68,6 @@ variable "access_strong_login_enforced" {
   nullable    = false
 }
 
-variable "state_bucket_name" {
-  description = "Name of the R2 bucket storing Terraform states; must match the bucket in backend.tf"
-  type        = string
-  default     = "terraform-state"
-  nullable    = false
-}
-
-variable "state_bucket_location" {
-  description = "Location hint of the state bucket, only honored at creation"
-  type        = string
-  default     = "weur"
-  nullable    = false
-
-  validation {
-    condition     = contains(["apac", "eeur", "enam", "weur", "wnam", "oc"], var.state_bucket_location)
-    error_message = "Must be one of apac, eeur, enam, weur, wnam, oc."
-  }
-}
-
 variable "account_name" {
   description = "Display name of the Cloudflare account"
   type        = string
@@ -106,14 +87,14 @@ variable "notification_emails" {
 }
 
 variable "volsync_bucket_name" {
-  description = "Name of the R2 bucket VolSync backs volumes up to, separate from the state bucket"
+  description = "Name of the R2 bucket VolSync backs volumes up to"
   type        = string
   default     = "volsync"
   nullable    = false
 
   validation {
-    condition     = var.volsync_bucket_name != var.state_bucket_name
-    error_message = "Must differ from state_bucket_name: the VolSync token must not reach the Terraform states."
+    condition     = !startswith(var.volsync_bucket_name, "terraform-state")
+    error_message = "Must not be a bucket that held Terraform states: the VolSync token must not reach them."
   }
 }
 
@@ -126,18 +107,6 @@ variable "volsync_bucket_location" {
   validation {
     condition     = contains(["apac", "eeur", "enam", "weur", "wnam", "oc"], var.volsync_bucket_location)
     error_message = "Must be one of apac, eeur, enam, weur, wnam, oc."
-  }
-}
-
-variable "tenants_state_bucket_name" {
-  description = "Name of the R2 bucket storing the Terraform state of gitops-tenants; must match the bucket in its cloudflare/backend.tf"
-  type        = string
-  default     = "terraform-state-tenants"
-  nullable    = false
-
-  validation {
-    condition     = !contains([var.state_bucket_name, var.volsync_bucket_name], var.tenants_state_bucket_name)
-    error_message = "Must differ from state_bucket_name and volsync_bucket_name: the token of gitops-tenants must reach neither."
   }
 }
 

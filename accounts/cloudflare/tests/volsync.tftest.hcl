@@ -28,11 +28,6 @@ run "the_volsync_bucket_is_a_bucket_of_its_own" {
   }
 
   assert {
-    condition     = cloudflare_r2_bucket.volsync.name != cloudflare_r2_bucket.state.name
-    error_message = "The VolSync bucket must not be the state bucket."
-  }
-
-  assert {
     condition     = cloudflare_r2_bucket.volsync.jurisdiction == "default"
     error_message = "The VolSync bucket must stay in the default jurisdiction, which its token resource names."
   }
