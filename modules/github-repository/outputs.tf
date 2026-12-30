@@ -8,6 +8,11 @@ output "required_checks" {
   value       = sort([for check in flatten(github_repository_ruleset.main.rules[*].required_status_checks[*].required_check[*]) : check.context])
 }
 
+output "generated_branches" {
+  description = "Branches that a job writes and that nobody can rewrite or delete"
+  value       = flatten(github_repository_ruleset.generated[*].conditions[*].ref_name[*].include)
+}
+
 output "environment_secrets" {
   description = "Names of the secrets of each environment"
   value = {

@@ -97,6 +97,27 @@ resource "github_repository_ruleset" "main" {
   }
 }
 
+resource "github_repository_ruleset" "generated" {
+  count = length(var.generated_branches) > 0 ? 1 : 0
+
+  repository  = github_repository.this.name
+  name        = "generated branches"
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = [for branch in var.generated_branches : "refs/heads/${branch}"]
+      exclude = []
+    }
+  }
+
+  rules {
+    deletion         = true
+    non_fast_forward = true
+  }
+}
+
 resource "github_repository_ruleset" "tags" {
   count = length(var.immutable_tags) > 0 ? 1 : 0
 

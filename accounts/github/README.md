@@ -6,6 +6,9 @@ OpenTofu root managing the technical repositories of the platform: `atrium`, `gi
 
 - the settings of the repository, its topics and the ways to merge a pull request;
 - the ruleset `main`: signed commits, a pull request and green checks, with nobody who can bypass it;
+- the ruleset `generated branches`, for a repository with `generated_branches`: nobody can delete or rewrite these branches.
+  A job writes them with commits that nobody signs, so it asks for no pull request and no signature, and whoever can push to
+  the repository can still add a commit;
 - the ruleset `published tags`, for a repository with `immutable_tags`;
 - the settings of GitHub Actions: actions pinned by commit, a token that reads only and approves nothing;
 - the environments, which let in jobs on `main` alone.
