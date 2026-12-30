@@ -114,6 +114,40 @@ run "published_tags_never_change" {
   }
 }
 
+run "a_branch_that_a_job_writes_keeps_its_history" {
+  command = plan
+
+  variables {
+    generated_branches = ["rendered"]
+  }
+
+  assert {
+    condition = alltrue([
+      github_repository_ruleset.generated[0].enforcement == "active",
+      github_repository_ruleset.generated[0].target == "branch",
+      github_repository_ruleset.generated[0].conditions[0].ref_name[0].include == tolist(["refs/heads/rendered"]),
+      github_repository_ruleset.generated[0].rules[0].deletion,
+      github_repository_ruleset.generated[0].rules[0].non_fast_forward,
+      length(github_repository_ruleset.generated[0].bypass_actors) == 0,
+    ])
+    error_message = "Nobody may delete or rewrite a branch that a job writes."
+  }
+
+  assert {
+    condition     = length(github_repository_ruleset.generated[0].rules[0].pull_request) == 0 && github_repository_ruleset.generated[0].rules[0].required_signatures != true
+    error_message = "The job must be able to push its commits, which nobody signs."
+  }
+}
+
+run "no_generated_branch_means_no_rule_for_it" {
+  command = plan
+
+  assert {
+    condition     = length(github_repository_ruleset.generated) == 0
+    error_message = "A repository without such a branch must not have the rule."
+  }
+}
+
 run "an_unknown_merge_method_is_refused" {
   command = plan
 

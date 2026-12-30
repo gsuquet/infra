@@ -39,5 +39,6 @@ module "repository" {
   required_checks         = concat(local.common_checks, each.value.checks)
   checks_need_newest_main = try(each.value.checks_need_newest_main, false)
   immutable_tags          = try(each.value.immutable_tags, [])
+  generated_branches      = try(each.value.generated_branches, [])
   environments            = try(local.environments[each.key], {})
 }

@@ -78,6 +78,13 @@ variable "immutable_tags" {
   nullable    = false
 }
 
+variable "generated_branches" {
+  description = "Branches that a job writes, without a pull request or a signature, and that nobody can rewrite or delete"
+  type        = list(string)
+  default     = []
+  nullable    = false
+}
+
 variable "environments" {
   description = "Environments that only jobs on main can use, with the values of their secrets, keyed by name"
   type        = map(map(string))

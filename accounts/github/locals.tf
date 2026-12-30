@@ -27,6 +27,7 @@ locals {
       auto_merge              = true
       checks                  = []
       checks_need_newest_main = true
+      generated_branches      = ["clusters"]
     }
 
     "helm-charts" = {

@@ -116,6 +116,15 @@ run "every_repository_has_the_common_checks" {
   }
 }
 
+run "nobody_rewrites_the_branch_that_argo_cd_follows" {
+  command = plan
+
+  assert {
+    condition     = jsonencode({ for name, repository in module.repository : name => repository.generated_branches if length(repository.generated_branches) > 0 }) == jsonencode({ "gitops-tenants" = ["refs/heads/clusters"] })
+    error_message = "The branch clusters of gitops-tenants must keep its history."
+  }
+}
+
 run "each_environment_has_the_secrets_that_its_job_reads" {
   command = plan
 
