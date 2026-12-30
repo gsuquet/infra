@@ -1,0 +1,23 @@
+---
+# Source: gateway/templates/gateway.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gateway
+  namespace: gateway
+spec:
+  gatewayClassName: cluster-internal
+  addresses:
+    - type: IPAddress
+      value: 192.0.2.1
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: infra.gsuquet.com/tenant
+                operator: Exists

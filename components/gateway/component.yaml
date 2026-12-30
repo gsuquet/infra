@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../schemas/component.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: gateway
+description: >-
+  The Gateway through which cloudflared reaches the HTTPRoutes of the tenant
+  projects, on a Service that nothing outside the cluster can call, and the
+  network policies that let both into their namespaces and refuse every other
+  caller.
+namespace: gateway
+baseline: false
+podSecurity:
+  enforce: restricted
+requires:
+  - gateway-api
+  - cilium
+syncWave: 3
+targets:
+  - talos

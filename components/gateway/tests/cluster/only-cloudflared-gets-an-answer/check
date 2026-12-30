@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+check_namespace=gateway-check-network
+cloudflared_namespace=cloudflared
+probe=gateway-check
+image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+service="cilium-gateway-gateway.$NAMESPACE.svc.cluster.local"
+hostname=gateway-check.invalid
+port=8080
+forwarded="x-forwarded-proto: https"
+# shellcheck disable=SC2016
+answer_with_the_header='while read -r line && [ "${#line}" -gt 1 ]; do
+  case "$line" in x-forwarded-proto:*) header="$line" ;; esac
+done
+printf "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n%s" "$header"'
+connect_seconds=5
+clean_up_seconds=30
+deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+remaining_seconds() {
+  local left=$((deadline - SECONDS))
+  [ "$left" -gt "${1:-1}" ] || left="${1:-1}"
+  printf '%s\n' "$left"
+}
+
+delete_the_probes() {
+  kubectl delete pod --namespace "$cloudflared_namespace" "$probe" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \
+    --timeout="$(remaining_seconds "$clean_up_seconds")s" >/dev/null
+}
+
+make_the_namespace_of_a_tenant_with_a_route() {
+  kubectl apply --filename - >/dev/null <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: $check_namespace
+  labels:
+    infra.gsuquet.com/tenant: $check_namespace
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: $probe
+  namespace: $check_namespace
+spec:
+  selector:
+    app.kubernetes.io/name: $probe
+  ports:
+    - port: $port
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: $probe
+  namespace: $check_namespace
+spec:
+  hostnames:
+    - $hostname
+  parentRefs:
+    - name: gateway
+      namespace: $NAMESPACE
+  rules:
+    - backendRefs:
+        - name: $probe
+          port: $port
+EOF
+}
+
+start_a_probe_in() {
+  kubectl apply --filename - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $probe
+  namespace: $1
+  labels:
+    app.kubernetes.io/name: $probe
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: $probe
+      image: $image
+      command: ["nc", "-lk", "-p", "$port", "-e", "sh", "-c", $(jq -n --arg script "$answer_with_the_header" '$script')]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+EOF
+  kubectl wait --namespace "$1" --for=condition=Ready --timeout="$(remaining_seconds)s" "pod/$probe" >/dev/null ||
+    fail "the probe pod in $1 is not Ready"
+}
+
+answer_from() {
+  kubectl exec --namespace "$1" "$probe" -- \
+    wget -q -O - -T "$connect_seconds" --header "Host: $hostname" --header "X-Forwarded-Proto: https" "http://$2/" </dev/null 2>&1 || true
+}
+
+expect_an_answer() {
+  local answer
+  until answer="$(answer_from "$1" "$2")" && grep -qF "$forwarded" <<<"$answer"; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "the Gateway does not answer $1 at $2 with $forwarded: $answer"
+    sleep 2
+  done
+  printf 'the Gateway answers %s at %s\n' "$1" "$2"
+}
+
+expect_no_answer() {
+  local answer
+  answer="$(answer_from "$1" "$2")"
+  grep -qE "403 Forbidden|timed out|refused|unreachable" <<<"$answer" || fail "$1 passes the network policy of the Gateway at $2: $answer"
+  printf 'the Gateway refuses %s at %s: %s\n' "$1" "$2" "$answer"
+}
+
+address="$(kubectl get gateway --namespace "$NAMESPACE" gateway --output jsonpath='{.status.addresses[0].value}')"
+[ -n "$address" ] || fail "the Gateway has no address"
+
+kubectl get namespace "$cloudflared_namespace" >/dev/null || fail "the Gateway is for the component cloudflared, and this cluster has no namespace of it"
+
+delete_the_probes
+trap delete_the_probes EXIT
+make_the_namespace_of_a_tenant_with_a_route
+start_a_probe_in "$check_namespace"
+start_a_probe_in "$cloudflared_namespace"
+
+expect_an_answer "$cloudflared_namespace" "$service"
+expect_no_answer "$check_namespace" "$service"
+expect_no_answer "$check_namespace" "$address"

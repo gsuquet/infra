@@ -107,6 +107,12 @@ spec:
         name: gke-ha--external-secrets
     - autoPromotionEnabled: true
       stageSelector:
+        name: talos-single--gateway
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--gateway
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--gateway-api
     - autoPromotionEnabled: true
       stageSelector:

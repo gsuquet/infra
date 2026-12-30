@@ -29,6 +29,23 @@ LimitRange, with their defaults in the component's `sources/values.yaml`.
 A project that lists `secrets` also gets a SecretStore named `secrets` that reads only those seeded Secrets: see
 [About seeded secrets](about-seeded-secrets.md).
 
+An HTTPRoute of a project uses the Gateway `gateway` of the namespace `gateway`, which the `gateway` component renders.
+Cloudflare Tunnel sends it every hostname that has no route of its own. Every other way to it would pass by the sign-in at
+Cloudflare:
+
+* Its Service needs an address to be ready, so it gets one that no network routes to, 192.0.2.1, and refuses every
+  caller from outside the cluster.
+* The CiliumClusterwideNetworkPolicy `allow-only-cloudflared-to-gateways` refuses every pod but those of the namespace
+  `cloudflared` and those on the network of the node, which Pod Security refuses to tenants. It counts for every Gateway of
+  a cluster with this component.
+* `allow-gateways-into-tenants` lets the Gateway into the namespaces that carry the label `infra.gsuquet.com/tenant`.
+  Cilium also checks the egress of the caller against the pod behind the Gateway, so `allow-cloudflared-to-tenants` lets
+  cloudflared out to them.
+
+To put the Gateway on a cluster, set `gatewayAPI.xffNumTrustedHops` to 1 in its `cilium` values, so that an app sees that
+its visitor came by HTTPS. Promote `cilium`, `gateway` and `tenants`, then `argo-cd-apps`, and only then apply
+`accounts/cloudflare`, which leads the tunnel to it.
+
 Per tenant, `argo-cd-apps` renders an AppProject limited to gitops-tenants and the tenant's project namespaces, with
 no cluster-scoped resource and only the namespaced kinds its template lists: workloads, Services, ConfigMaps,
 Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies, HTTPRoutes and

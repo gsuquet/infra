@@ -57,8 +57,10 @@ tunnel_routes = {
 ```
 
 A validation refuses a service that is not `http(s)://<service>.<namespace>.svc.cluster.local:<port>`, and a hostname
-that is not under exactly one key of `domains`. The ingress holds one rule per route, then `http_status:404`; each
-route gets a proxied CNAME to `<tunnel id>.cfargotunnel.com` in the zone of its domain. Access applications for the
+that is not under exactly one key of `domains`. The ingress holds one rule per route, then one that
+sends every other hostname to the [`gateway`](../../components/gateway/component.yaml) component, which answers 404 to
+what no HTTPRoute names. gitops-tenants makes the CNAME of each address that leads there, so a new one changes nothing here.
+Each route gets a proxied CNAME to `<tunnel id>.cfargotunnel.com` in the zone of its domain. Access applications for the
 routes belong to the tenant layer.
 
 The `tunnel_token` output is the connector token, which
@@ -66,7 +68,8 @@ The `tunnel_token` output is the connector token, which
 reads. `clusters/talos-hom-01/secrets/cloudflared-tunnel.env` seeds it, and the
 [`cloudflared`](../../components/cloudflared/component.yaml) component runs the connector with it. Creating the tunnel
 needs `Cloudflare Tunnel Write` on the write token, and its routes `DNS Write` on the zone. A route's namespace must
-let the `cloudflared` namespace in, and the component lists it in `ciliumNetworkPolicies.originNamespaces`.
+let the `cloudflared` namespace in, and the component lists it in `ciliumNetworkPolicies.originNamespaces`, unless the
+cluster has the `gateway` component, which lets cloudflared out to every tenant project.
 
 ## State of gitops-tenants
 

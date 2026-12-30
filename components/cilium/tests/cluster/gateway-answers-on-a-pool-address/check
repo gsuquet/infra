@@ -80,6 +80,12 @@ check_that_the_address_is_on_the_kind_network() {
   fail "$address is outside the kind Docker network ($(paste -sd ' ' - <<<"$subnets")): the pools of the kind clusters lie in $kind_network_subnet, which $kind_network_declaration declares, so with no kind cluster running, run docker network rm $kind_network, then mise run cluster:up creates it on that subnet; keep the pool of the cluster file"
 }
 
+default_pool="$(kubectl get ciliumloadbalancerippools load-balancers --ignore-not-found --output name)"
+[ -n "$default_pool" ] || {
+  printf 'skipped: the cluster has no CiliumLoadBalancerIPPool load-balancers\n'
+  exit 0
+}
+
 delete_the_check_namespace
 trap delete_the_check_namespace EXIT
 kubectl apply --filename - >/dev/null <<EOF

@@ -5,6 +5,7 @@ kind: Namespace
 metadata:
   name: fixture-app
   labels:
+    infra.gsuquet.com/tenant: fixture
     network.infra.gsuquet.com/policy: default-deny
     pod-security.kubernetes.io/enforce: restricted
   annotations:

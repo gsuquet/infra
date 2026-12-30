@@ -1,0 +1,16 @@
+---
+# Source: gateway/templates/gateway.yaml
+apiVersion: cilium.io/v2alpha1
+kind: CiliumGatewayClassConfig
+metadata:
+  name: gateway
+  namespace: gateway
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  service:
+    type: LoadBalancer
+    allocateLoadBalancerNodePorts: false
+    loadBalancerSourceRanges:
+      - 127.0.0.1/32
