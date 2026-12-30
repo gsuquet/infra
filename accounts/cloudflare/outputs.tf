@@ -8,7 +8,20 @@ output "zero_trust_access_policy_ids" {
   value = merge(
     { for name, p in cloudflare_zero_trust_access_policy.this : name => p.id },
     { (cloudflare_zero_trust_access_policy.internet_open.name) = cloudflare_zero_trust_access_policy.internet_open.id },
+    { for p in cloudflare_zero_trust_access_policy.deployment : p.name => p.id },
   )
+}
+
+output "deployment_client_ids" {
+  description = "Client IDs of the service tokens that let the check of a deployment through the sign-in, keyed by component"
+  value       = { for name, token in cloudflare_zero_trust_access_service_token.deployment : name => token.client_id }
+  sensitive   = true
+}
+
+output "deployment_client_secrets" {
+  description = "Client secrets of the service tokens that let the check of a deployment through the sign-in, keyed by component"
+  value       = { for name, token in cloudflare_zero_trust_access_service_token.deployment : name => token.client_secret }
+  sensitive   = true
 }
 
 output "zero_trust_organization_auth_domain" {

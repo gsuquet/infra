@@ -6,7 +6,7 @@ Terraform root managing the foundation of the Cloudflare account:
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
 - the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
-- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
+- the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
 No secret value is created by a resource of this configuration, except the VolSync token and the token of the gitops-tenants state: such values are stored in state.
@@ -59,6 +59,18 @@ After the apply, create the environment `cloudflare` in gitops-tenants, limited 
 | `tenants_state_r2_secret_access_key` | `STATE_SECRET_ACCESS_KEY` |
 
 Rotate them with `mise run tf apply -replace=cloudflare_account_token.tenants_state`, then store them again.
+
+## Check of a deployment
+
+The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
+Store the token in the GitHub environment that deploys the component:
+
+| Command | Secret |
+|---|---|
+| `mise run tf output -json deployment_client_ids` | `ACCESS_CLIENT_ID` |
+| `mise run tf output -json deployment_client_secrets` | `ACCESS_CLIENT_SECRET` |
+
+The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and store it again: a deployment whose check cannot pass the sign-in fails.
 
 ## Tests
 

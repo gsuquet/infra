@@ -155,6 +155,23 @@ resource "cloudflare_zero_trust_access_policy" "internet_open" {
   include    = [{ everyone = {} }]
 }
 
+resource "cloudflare_zero_trust_access_service_token" "deployment" {
+  for_each = var.checked_deployments
+
+  account_id = var.account_id
+  name       = "deployment-${each.key}"
+  duration   = "8760h"
+}
+
+resource "cloudflare_zero_trust_access_policy" "deployment" {
+  for_each = var.checked_deployments
+
+  account_id = var.account_id
+  name       = "deployment-${each.key}"
+  decision   = "non_identity"
+  include    = [{ service_token = { token_id = cloudflare_zero_trust_access_service_token.deployment[each.key].id } }]
+}
+
 resource "cloudflare_zero_trust_access_application" "catch_all" {
   for_each = var.domains
 
