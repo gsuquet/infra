@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schemas/component.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Component
+name: mosquitto
+description: >-
+  The shared Mosquitto broker, on TLS only, whose users are the tenant
+  projects that declare mqtt topics, each with a generated password, the
+  topic ACL of its tenant file, and a Secret mqtt in its namespace that holds
+  its credentials and the broker's CA.
+namespace: mosquitto
+baseline: false
+podSecurity:
+  enforce: restricted
+requires:
+  - cert-manager
+  - external-secrets
+  - tenants
+singleReplicaWorkloads:
+  - kind: Deployment
+    name: mosquitto
+    reason: >-
+      Mosquitto has no clustering: a second broker would hold other sessions
+      and retained messages, and both would write the same persistence file.
+syncWave: 3
+targets:
+  - kind
+  - talos

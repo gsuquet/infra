@@ -1,0 +1,118 @@
+---
+# Source: mosquitto/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquitto
+  namespace: mosquitto
+  labels:
+    app.kubernetes.io/name: mosquitto
+    app.kubernetes.io/instance: mosquitto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+      app.kubernetes.io/instance: mosquitto
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mosquitto
+        app.kubernetes.io/instance: mosquitto
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: platform-critical
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1883
+        runAsGroup: 1883
+        fsGroup: 1883
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mosquitto
+          image: docker.io/library/eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+          command:
+            - /bin/sh
+            - /mosquitto/config/broker.sh
+            - start
+          env:
+            - name: PASSWORD_ITERATIONS
+              value: "210000"
+          ports:
+            - name: mqtts
+              containerPort: 8883
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: mqtts
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: mqtts
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - /mosquitto/config/broker.sh
+                - unchanged
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 2
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /mosquitto/config
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: users
+              mountPath: /users
+              readOnly: true
+            - name: run
+              mountPath: /run/mosquitto
+            - name: data
+              mountPath: /mosquitto/data
+      volumes:
+        - name: config
+          configMap:
+            name: mosquitto
+        - name: tls
+          secret:
+            secretName: mosquitto-tls
+            defaultMode: 0440
+        - name: users
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: user-fixture-app
+                  optional: true
+                  items:
+                    - key: password
+                      path: fixture-app
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: data
+          persistentVolumeClaim:
+            claimName: mosquitto-data

@@ -1,0 +1,34 @@
+{{- range (include "mosquitto.users" . | fromYaml).users }}
+{{ include "mosquitto.store" (dict "name" "mqtt" "namespace" .name "remoteNamespace" $.Release.Namespace "secrets" (list (printf "user-%s" .name) (printf "%s-ca" $.Release.Name))) }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mqtt
+  namespace: {{ .name }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: mqtt
+  target:
+    name: mqtt
+    creationPolicy: Owner
+    template:
+      data:
+        url: mqtts://{{ $.Release.Name }}.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.port }}
+        username: {{ .name }}
+        password: "{{ "{{" }} .password {{ "}}" }}"
+        ca.crt: "{{ "{{" }} index . \"ca.crt\" {{ "}}" }}"
+  data:
+    - secretKey: password
+      remoteRef:
+        key: user-{{ .name }}
+        property: password
+    - secretKey: ca.crt
+      remoteRef:
+        key: {{ $.Release.Name }}-ca
+        property: ca.crt
+{{- end }}

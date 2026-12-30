@@ -8,3 +8,9 @@ projects:
   - name: app
     secrets:
       - app-token
+    mqtt:
+      topics:
+        - topic: app/#
+          access: readwrite
+        - topic: other/status
+          access: read

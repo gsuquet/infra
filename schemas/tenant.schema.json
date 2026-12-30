@@ -33,6 +33,45 @@
       "items": {
         "additionalProperties": false,
         "properties": {
+          "mqtt": {
+            "additionalProperties": false,
+            "description": "MQTT access of the project to the shared broker of the mosquitto component: the user <tenant>-<project>, with a generated password, and the Secret mqtt in the project namespace with the keys url, username, password and ca.crt.",
+            "properties": {
+              "topics": {
+                "description": "Topic filters the user may use, each with its access level, which become the broker's ACL.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "access": {
+                      "description": "read to subscribe, readwrite to also publish.",
+                      "enum": [
+                        "read",
+                        "readwrite"
+                      ]
+                    },
+                    "topic": {
+                      "description": "MQTT topic filter: levels separated by /, where a level is a name or +, and # may end the filter. Its first level is a name, never a wildcard, $SYS or empty, and schemas:check refuses one that another tenant uses.",
+                      "minLength": 1,
+                      "pattern": "^[^#+$/\\s][^#+/\\s]*(/([^#+/\\s]*|\\+))*(/#)?$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "topic",
+                    "access"
+                  ],
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "topics"
+            ],
+            "type": "object"
+          },
           "name": {
             "description": "Project name.",
             "maxLength": 32,

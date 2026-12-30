@@ -1,0 +1,8 @@
+---
+apiVersion: v2
+name: mosquitto
+description: >-
+  Mosquitto on a TLS listener, with one user and ACL per tenant project that
+  declares mqtt topics, and the Secret mqtt of each such project.
+type: application
+version: 0.1.0

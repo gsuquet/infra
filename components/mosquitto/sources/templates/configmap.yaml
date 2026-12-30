@@ -1,0 +1,30 @@
+{{- $users := (include "mosquitto.users" . | fromYaml).users }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+data:
+  mosquitto.conf: |
+    per_listener_settings false
+    allow_anonymous false
+    password_file /run/mosquitto/passwd
+    acl_file /run/mosquitto/acl
+    persistence true
+    persistence_location /mosquitto/data/
+    log_dest stdout
+    listener {{ .Values.port }}
+    protocol mqtt
+    use_username_as_clientid true
+    certfile /run/mosquitto/tls.crt
+    keyfile /run/mosquitto/tls.key
+    tls_version tlsv1.2
+  acl: |
+    {{- range $users }}
+    user {{ .name }}
+    {{- range .topics }}
+    topic {{ .access }} {{ .topic }}
+    {{- end }}
+    {{- end }}
+  broker.sh: |
+    {{- .Files.Get "files/broker.sh" | nindent 4 }}

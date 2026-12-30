@@ -243,6 +243,8 @@ Explanation:
 * [About tenants](docs/explanation/about-tenants.md): what isolates a tenant project.
 * [About seeded secrets](docs/explanation/about-seeded-secrets.md): how a person seeds the few secrets of a cluster,
   and how a namespace reads only those granted to it.
+* [About the MQTT broker](docs/explanation/about-the-mqtt-broker.md): how a tenant project gets a broker user, its
+  topics and its credentials.
 
 Related repositories:
 

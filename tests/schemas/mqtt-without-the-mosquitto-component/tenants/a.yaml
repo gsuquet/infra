@@ -1,0 +1,11 @@
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: a
+description: A tenant.
+projects:
+  - name: b
+    mqtt:
+      topics:
+        - topic: b/#
+          access: readwrite

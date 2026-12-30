@@ -143,6 +143,18 @@ spec:
         name: talos-ha--local-path-provisioner
     - autoPromotionEnabled: true
       stageSelector:
+        name: kind-single--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: kind-ha--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-single--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
+        name: talos-ha--mosquitto
+    - autoPromotionEnabled: true
+      stageSelector:
         name: kind-single--secrets
     - autoPromotionEnabled: true
       stageSelector:

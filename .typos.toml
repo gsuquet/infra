@@ -1,5 +1,6 @@
 [default.extend-words]
 hom = "hom"
+mosquitto = "mosquitto"
 
 [files]
 extend-exclude = [".mise/locks/", "components/*/sources/crds/", "components/*/sources/charts/"]
