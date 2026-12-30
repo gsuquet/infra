@@ -4,6 +4,11 @@ output "account_id" {
   sensitive   = true
 }
 
+output "state_r2_bucket_name" {
+  description = "Name of the R2 bucket storing Terraform states"
+  value       = cloudflare_r2_bucket.state.name
+}
+
 output "zero_trust_access_policy_ids" {
   description = "IDs of the reusable Access policies, keyed by name, referenced by tenant Access applications"
   value = merge(
@@ -56,6 +61,24 @@ output "volsync_r2_access_key_id" {
 output "volsync_r2_secret_access_key" {
   description = "S3 secret access key of the VolSync token: the SHA-256 of the token value"
   value       = sha256(cloudflare_account_token.volsync.value)
+  sensitive   = true
+}
+
+output "tenants_state_r2_endpoint_url" {
+  description = "S3 endpoint of R2 for the Terraform state of gitops-tenants"
+  value       = "https://${var.account_id}.r2.cloudflarestorage.com"
+  sensitive   = true
+}
+
+output "tenants_state_r2_access_key_id" {
+  description = "S3 access key ID of the token for the state of gitops-tenants: the token ID"
+  value       = cloudflare_account_token.tenants_state.id
+  sensitive   = true
+}
+
+output "tenants_state_r2_secret_access_key" {
+  description = "S3 secret access key of the token for the state of gitops-tenants: the SHA-256 of the token value"
+  value       = sha256(cloudflare_account_token.tenants_state.value)
   sensitive   = true
 }
 

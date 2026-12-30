@@ -186,13 +186,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install the tools of the GitOps checks
+      - name: Install argocd helm jq jsonschema kubeconform kubectl terraform yq github:kubernetes-sigs/gateway-api
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           minimum_release_age: 3d
-          install_args: >-
-            argocd helm jq jsonschema kubeconform kubectl rclone terraform yq
-            github:kubernetes-sigs/gateway-api
+          install_args: argocd helm jq jsonschema kubeconform kubectl terraform yq github:kubernetes-sigs/gateway-api
 
       - name: Cache the Helm dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -2,13 +2,15 @@
 
 Terraform root managing the foundation of the Cloudflare account:
 
+- the R2 bucket holding Terraform states;
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
+- the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
 - the account API token that the Terraform of gitops-tenants acts with;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
 - the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-The tokens that this configuration creates are stored in its state, so whoever reads the state can use them.
+The tokens that this configuration creates are stored in its state, so the states are [encrypted](#encryption-of-the-states).
 
 ## Manual prerequisites
 
@@ -19,6 +21,7 @@ The tokens that this configuration creates are stored in its state, so whoever r
 
 ## VolSync bucket
 
+`cloudflare_r2_bucket.volsync` is separate from the state bucket: a variable validation refuses the same name.
 `cloudflare_account_token.volsync` has one policy: the permission group `Workers R2 Storage Bucket Item Write`
 (`2efd5506f9c8494dacb1fa10a3e7d5b6`, read, write and list objects) on the resource
 `com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>` only, as
@@ -40,29 +43,34 @@ documents:
 Creating the token needs `Account API Tokens Write` on the write token. Rotate the credentials with
 `mise run tf apply -replace=cloudflare_account_token.volsync`, then seed them again.
 
-## Terraform states
+## State of gitops-tenants
 
-The states live in a Cloudflare account of their own, because a Worker can bind every R2 bucket of its account. That
-account holds nothing else: no domain, no Worker and no API token but these two, so Terraform does not manage it.
+The Terraform of gitops-tenants runs in GitHub Actions, so it gets no key to the states of this repository.
+`cloudflare_r2_bucket.tenants_state` holds its state alone, and `cloudflare_account_token.tenants_state` reads and writes only the objects of that bucket, as for VolSync.
+A variable validation refuses the name of another bucket of this configuration.
 
-| Bucket | Holds | Token, `Object Read & Write` on that bucket alone |
+[`accounts/github`](../github) stores the outputs `tenants_state_r2_*` as secrets of the environment `cloudflare` of gitops-tenants, and says how to rotate them.
+
+## Encryption of the states
+
+A Worker can bind every R2 bucket of its account, so a stolen token of one app could reach the states. They are therefore encrypted with a key that Cloudflare does not keep, as [SSE-C](https://developers.cloudflare.com/r2/examples/ssec/) describes. Terraform sends it with each read and write, and to `terraform_remote_state` too. It never writes it to a plan or to `.terraform`.
+
+| State | Key | Where it is |
 |---|---|---|
-| `terraform-state` | The states of this repository | In Proton Pass, for a person |
-| `terraform-state-tenants` | The state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants) | In Proton Pass, and [`accounts/github`](../github) stores it in the environment `cloudflare` of gitops-tenants |
+| This repository, bucket `terraform-state` | `state-encryption-key` in Proton Pass | `pass/state.env` gives it to Terraform as `AWS_SSE_CUSTOMER_KEY` |
+| gitops-tenants, bucket `terraform-state-tenants` | `random_bytes.tenants_state_encryption_key` in [`accounts/github`](../github) | The secret `STATE_ENCRYPTION_KEY` of its environment `cloudflare` |
 
-To set it up, create an [additional free account](https://developers.cloudflare.com/fundamentals/account/create-account/#create-an-additional-free-account),
-turn R2 on, which asks for a payment method, and create both buckets without a jurisdiction. Then create both tokens as
-[account API tokens of R2](https://developers.cloudflare.com/r2/api/tokens/). To replace a token, create the new one, change its
-fields in Proton Pass, run `mise run tf:github apply` for the one of gitops-tenants, then delete the old one.
-
-R2 has no object versioning: a corrupted state cannot be rolled back from the bucket.
+- Each backend needs `encrypt = true`. Without it, Terraform 1.17.3 ignores the key and writes the state in plain text.
+- **Whoever loses the first key loses the states of this repository**, and imports everything again. Keep a second copy of it outside Proton Pass. The key of gitops-tenants is in the state of `accounts/github`.
+- Encryption stops nobody from deleting or overwriting a state, and R2 keeps no older version.
+- `mise run states:encrypt` encrypts a state that is not encrypted yet. It keeps an encrypted copy under `before-encryption/`.
 
 ## Token of gitops-tenants
 
 `cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write`, `Access: Apps and Policies Write`, `Access: Service Tokens Write` and `Account API Tokens Write` on this account, and `Zone Read` on the zones of `domains`.
 A new type of storage in gitops-tenants may need another permission group: add its ID to `tenants_permission_group_ids` in [`locals.tf`](locals.tf). `GET /accounts/<account_id>/tokens/permission_groups` lists them.
 
-With `Account API Tokens Write`, the job makes one token for each repository that deploys, which can edit the Workers of that repository alone. A token that makes tokens can be worth the whole account, so treat this one like the write token. The [Terraform states](#terraform-states) must not come back to this account while it exists.
+With `Account API Tokens Write`, the job makes one token for each repository that deploys, which can edit the Workers of that repository alone. A token that makes tokens can be worth the whole account, so treat this one like the write token. Before you apply this right, [encrypt the states](#encryption-of-the-states).
 
 Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token the same rights.
 [`accounts/github`](../github) stores the token as a secret of gitops-tenants, and says how to rotate it.
@@ -95,14 +103,10 @@ Item `cloudflare` of vault `personal`:
 | `write-api-token` | account API token (write) | `write.env` |
 | `read-api-token` | read-only twin | `read.env` |
 | `account-id` | Cloudflare account ID | `write.env`, `read.env` |
-
-Item `terraform-states` of the same vault, for the [account that keeps the states](#terraform-states):
-
-| Field | Value | Env file |
-|---|---|---|
-| `endpoint-url` | `https://<account_id>.r2.cloudflarestorage.com` | `state.env`, `secrets.env` of `accounts/github` |
-| `access-key-id`, `access-key-secret` | S3 credentials for `terraform-state` | `state.env` |
-| `tenants-access-key-id`, `tenants-access-key-secret` | S3 credentials for `terraform-state-tenants` | `secrets.env` of `accounts/github` |
+| `state-access-key-id` | R2 token ID | `state.env` |
+| `state-access-key-secret` | SHA-256 of the R2 token value | `state.env` |
+| `state-endpoint-url` | `https://<account_id>.r2.cloudflarestorage.com` | `state.env` |
+| `state-encryption-key` | `openssl rand -base64 32` | `state.env` |
 
 ```sh
 pass-cli login
@@ -110,5 +114,23 @@ mise run tf init
 mise run tf:read plan -lock=false     # read-only token, for review and agents
 mise run tf apply
 ```
+
+## Bootstrap (first apply only)
+
+This configuration creates the R2 bucket that stores its own state, so the first apply runs on local state,
+before the `state-*` fields exist (hence `pass-cli run` without `pass/state.env`):
+
+```sh
+printf 'terraform {\n  backend "local" {}\n}\n' > bootstrap_override.tf   # gitignored
+pass-cli run --env-file pass/write.env -- terraform init
+pass-cli run --env-file pass/write.env -- terraform apply   # creates the state bucket
+rm bootstrap_override.tf
+# Create an R2 API token scoped to the bucket in the dashboard, store it in the state-* fields
+mise run tf init -migrate-state       # copies local state into R2
+rm terraform.tfstate terraform.tfstate.backup
+```
+
+The bucket has `prevent_destroy`, and R2 refuses to delete a non-empty bucket.
+R2 has no object versioning: a corrupted state cannot be rolled back from the bucket.
 
 To add a domain, add it to `domains` in `terraform.tfvars`, apply, then set the `zone_name_servers` output at the registrar.

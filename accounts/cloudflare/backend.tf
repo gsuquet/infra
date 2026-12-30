@@ -3,6 +3,7 @@ terraform {
     bucket       = "terraform-state"
     key          = "accounts/cloudflare/terraform.tfstate"
     region       = "auto"
+    encrypt      = true
     use_lockfile = true
 
     skip_credentials_validation = true

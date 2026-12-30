@@ -2,9 +2,10 @@ data "terraform_remote_state" "cloudflare" {
   backend = "s3"
 
   config = {
-    bucket = "terraform-state"
-    key    = "accounts/cloudflare/terraform.tfstate"
-    region = "auto"
+    bucket  = "terraform-state"
+    key     = "accounts/cloudflare/terraform.tfstate"
+    region  = "auto"
+    encrypt = true
 
     skip_credentials_validation = true
     skip_metadata_api_check     = true
@@ -12,6 +13,14 @@ data "terraform_remote_state" "cloudflare" {
     skip_requesting_account_id  = true
     skip_s3_checksum            = true
     use_path_style              = true
+  }
+}
+
+resource "random_bytes" "tenants_state_encryption_key" {
+  length = 32
+
+  lifecycle {
+    prevent_destroy = true
   }
 }
 

@@ -33,7 +33,7 @@ fill the space of images, logs and `emptyDir` and evict pods, as the
 warn. `EPHEMERAL` grows over the whole system disk unless capped, hence `maxSize`. Talos applies both only when the
 volume is first provisioned: changing a size later means writing the disk image again.
 
-The state lives in the [account that keeps the states](../../accounts/cloudflare/README.md#terraform-states), under the key
+The state lives in the R2 state bucket of [`accounts/cloudflare`](../../accounts/cloudflare), under the key
 `clusters/talos-hom-01/terraform.tfstate`. `pass/state.env` links to its credentials file; the `cluster:*` tasks
 run Terraform through `pass-cli run --env-file pass/state.env`.
 

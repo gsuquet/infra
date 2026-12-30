@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#MISE description="Encrypt in place each Terraform state of the bucket terraform-state with the key of accounts/cloudflare/pass/state.env, through pass-cli. First keep an encrypted copy under before-encryption/. Refuse when a state is locked, pass over a state that is encrypted already, and check that each one reads the same with the key and not at all without it"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/gitops.sh
+source .mise/tasks/_lib/gitops.sh
+
+if [ -z "${AWS_SSE_CUSTOMER_KEY:-}" ]; then
+  exec "${PASS_CLI:-pass-cli}" run --env-file accounts/cloudflare/pass/state.env -- "$0"
+fi
+
+fail() {
+  log_error "$*"
+  exit 1
+}
+
+command -v rclone > /dev/null || fail "rclone is not installed. Run 'mise install'"
+[ "$(base64 -d <<< "$AWS_SSE_CUSTOMER_KEY" 2> /dev/null | wc -c | tr -d ' ')" = 32 ] \
+  || fail "The key must be 32 random bytes in base64: openssl rand -base64 32"
+
+export RCLONE_CONFIG=/dev/null RCLONE_LOW_LEVEL_RETRIES=1 RCLONE_RETRIES=1 RCLONE_STREAMING_UPLOAD_CUTOFF=100M
+export RCLONE_CONFIG_PLAIN_TYPE=s3 RCLONE_CONFIG_PLAIN_PROVIDER=Cloudflare RCLONE_CONFIG_PLAIN_ENV_AUTH=true
+export RCLONE_CONFIG_PLAIN_ENDPOINT="$AWS_ENDPOINT_URL_S3" RCLONE_CONFIG_PLAIN_NO_CHECK_BUCKET=true
+export RCLONE_CONFIG_SEALED_TYPE=s3 RCLONE_CONFIG_SEALED_PROVIDER=Cloudflare RCLONE_CONFIG_SEALED_ENV_AUTH=true
+export RCLONE_CONFIG_SEALED_ENDPOINT="$AWS_ENDPOINT_URL_S3" RCLONE_CONFIG_SEALED_NO_CHECK_BUCKET=true
+export RCLONE_CONFIG_SEALED_SSE_CUSTOMER_ALGORITHM=AES256
+export RCLONE_CONFIG_SEALED_SSE_CUSTOMER_KEY_BASE64="$AWS_SSE_CUSTOMER_KEY"
+
+plain=plain:terraform-state
+sealed=sealed:terraform-state
+copies=before-encryption
+
+sum_of() { rclone cat "$1" 2> /dev/null | sha256sum | cut -d ' ' -f 1; }
+opens() { rclone cat "$1" > /dev/null 2>&1; }
+is_refused() { [[ "$(rclone cat "$1" 2>&1 > /dev/null || true)" == *'StatusCode: 4'* ]]; }
+
+seal() {
+  local state="$1" target="$2" sum="$3"
+  rclone cat "$plain/$state" | rclone rcat "$sealed/$target" || fail "$target: it was not written"
+  [ "$(sum_of "$sealed/$target")" = "$sum" ] || fail "$target: it does not read the same with the key"
+  is_refused "$plain/$target" || fail "$target: the storage does not refuse to open it without the key"
+}
+
+files="$(rclone lsf --recursive --files-only "$plain")"
+if locks="$(grep '\.tflock$' <<< "$files")"; then
+  fail "Terraform is running, or was cut: ${locks//$'\n'/, }"
+fi
+states="$(grep '\.tfstate$' <<< "$files" | grep -v "^$copies/")" || fail "The bucket holds no state"
+
+while IFS= read -r state; do
+  if opens "$sealed/$state" && is_refused "$plain/$state"; then
+    log_info "$state: encrypted already"
+    continue
+  fi
+  opens "$plain/$state" || fail "$state: it opens neither with this key nor without it"
+  sum="$(sum_of "$plain/$state")"
+  seal "$state" "$copies/$state" "$sum"
+  seal "$state" "$state" "$sum"
+  log_info "$state: encrypted"
+done <<< "$states"
