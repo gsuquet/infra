@@ -75,13 +75,13 @@ jobs:
         env:
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
           PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: betterleaks git --log-opts "$PULL_REQUEST_BASE..$PULL_REQUEST_HEAD" --redact --no-banner .
+        run: betterleaks git --log-opts "-m $PULL_REQUEST_BASE..$PULL_REQUEST_HEAD" --redact --no-banner .
 
       - name: Scan the pushed commits for secrets
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
-        run: betterleaks git --log-opts "$BEFORE..HEAD" --redact --no-banner .
+        run: betterleaks git --log-opts "-m $BEFORE..HEAD" --redact --no-banner .
 
   typos:
     name: typos
