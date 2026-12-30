@@ -52,7 +52,7 @@ configuration from Cloudflare (`config_src = "cloudflare"`) and sets no `tunnel_
 
 ```hcl
 tunnel_routes = {
-  "home.gsuquet.com" = { service = "http://home-assistant.home-assistant.svc.cluster.local:8123" }
+  "home.gsuquet.com" = { service = "http://home-assistant.smart-home-home-assistant.svc.cluster.local:8123" }
 }
 ```
 

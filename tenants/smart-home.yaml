@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schemas/tenant.schema.json
+---
+apiVersion: infra.gsuquet.com/v1alpha1
+kind: Tenant
+name: smart-home
+description: The smart home of the household, one namespace per component, which talk only through MQTT topics.
+projects:
+  - name: home-assistant
+    mqtt:
+      topics:
+        - topic: homeassistant/#
+          access: readwrite
+        - topic: zigbee2mqtt/#
+          access: readwrite
+  - name: zigbee2mqtt
+    mqtt:
+      topics:
+        - topic: zigbee2mqtt/#
+          access: readwrite
+        - topic: homeassistant/#
+          access: readwrite
