@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cilium-check.sh
+source .mise/tasks/_lib/cilium-check.sh
 # shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/kind-network.sh
 source .mise/tasks/_lib/kind-network.sh
 
@@ -10,18 +12,6 @@ redirect_hostname="gateway-check.invalid"
 poll_seconds=2
 lease_prefix=cilium-l2announce-
 lease_suffix="cilium-gateway-$gateway"
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
-
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
 
 in_a_pool() {
   local address="$1" block
@@ -39,10 +29,6 @@ l2_announcement_holder() {
       | "\(.metadata.name) \(.spec.holderIdentity)"' | head -n 1
 }
 
-delete_the_check_namespace() {
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
-}
-
 kind_node_container() {
   printf '%s-control-plane\n' "$CLUSTER"
 }
@@ -54,15 +40,15 @@ http_head_from_the_node_network() {
     return
   fi
   node="$(kind_node_container)"
-  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)"
-  image="$(docker inspect --format '{{.Config.Image}}' "$node")"
+  network="$(kind_node_network "$node")"
+  image="$(kind_node_image "$node")"
   docker run --rm --network "$network" --entrypoint curl "$image" --silent --show-error --max-time 5 --head "$url"
 }
 
 kind_network_subnets() {
   local node network
   node="$(kind_node_container)"
-  network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}' "$node" | head -n 1)" ||
+  network="$(kind_node_network "$node")" ||
     fail "cannot find the Docker network of $node"
   [ -n "$network" ] || fail "cannot find the Docker network of $node"
   docker network inspect "$network" --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' | { grep -v ':' || true; }

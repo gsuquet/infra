@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cluster-check.sh
+source .mise/tasks/_lib/cluster-check.sh
+
 storage_class=local-path
 config_map=local-path-config
 check_namespace=local-path-provisioner-check
@@ -11,19 +14,6 @@ mount=/data
 image=busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
 token="written-by-cluster-check-$RANDOM$RANDOM"
 clean_up_seconds=60
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
-
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt "${1:-0}" ] || left="${1:-1}"
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
 
 delete_the_check_namespace() {
   kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true \

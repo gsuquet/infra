@@ -8,11 +8,6 @@ output "talosconfig_path" {
   value       = local_sensitive_file.talosconfig.filename
 }
 
-output "schematic_id" {
-  description = "Image Factory schematic of the node image"
-  value       = talos_image_factory_schematic.this.id
-}
-
 output "installer_image" {
   description = "Image Factory installer image the machine configuration installs and upgrades from"
   value       = local.installer_image

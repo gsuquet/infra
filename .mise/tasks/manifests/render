@@ -183,13 +183,11 @@ render_component() {
 
   cluster_overrides="$work/cluster-overrides.yaml"
   manifest="$work/manifest.yaml"
-  COMPONENT="$component" yq '.components[] | select(.name == strenv(COMPONENT)) | .values // {}' "$cluster_file" > "$cluster_overrides"
+  cluster_values_of "$cluster_file" "$component" > "$cluster_overrides"
 
-  for layer in "$chart/values.yaml" "$chart/values-$target.yaml" "$chart/values-$availability.yaml"; do
-    if [ -f "$layer" ]; then
-      values_in_merge_order+=(--values "$layer")
-    fi
-  done
+  while IFS= read -r layer; do
+    values_in_merge_order+=(--values "$layer")
+  done < <(values_layers_of "$chart" "$target" "$availability")
   values_in_merge_order+=(--values "$cluster_overrides" --values "$gitops_values")
 
   if ! helm template "$component" "$chart" \

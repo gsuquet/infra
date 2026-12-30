@@ -1,32 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../../../../.mise/tasks/_lib/cluster-check.sh
+source .mise/tasks/_lib/cluster-check.sh
+
 check_namespace=cert-manager-check-ca-issuer
 issuer=cluster-ca
 ca_secret=cluster-ca
 certificate=check
 dns_name="check.$check_namespace.svc"
-deadline=$((SECONDS + CHECK_TIMEOUT_SECONDS))
-
-fail() {
-  printf '%s\n' "$*" >&2
-  exit 1
-}
 
 command -v openssl >/dev/null || fail "openssl is required"
 
-remaining_seconds() {
-  local left=$((deadline - SECONDS))
-  [ "$left" -gt 0 ] || left=1
-  printf '%s\n' "$left"
-}
-
 secret_field() {
   kubectl get secret --namespace "$1" "$2" --output json | jq -r --arg field "$3" '.data[$field] // ""'
-}
-
-delete_the_check_namespace() {
-  kubectl delete namespace "$check_namespace" --ignore-not-found --wait=true --timeout=120s >/dev/null
 }
 
 kubectl wait --for=condition=Ready --timeout="$(remaining_seconds)s" "clusterissuer/$issuer" >/dev/null ||

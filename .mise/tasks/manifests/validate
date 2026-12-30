@@ -17,7 +17,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # shellcheck disable=SC2016
-openapi_to_strict_json_schema='
+strict_definition='
   def strict:
     if type != "object" then .
     else
@@ -30,26 +30,22 @@ openapi_to_strict_json_schema='
       | (if (.items | type) == "object" then .items |= strict else . end)
       | reduce ("allOf", "anyOf", "oneOf") as $combinator (.; if (.[$combinator] | type) == "array" then .[$combinator] |= map(strict) else . end)
       | (if (.not | type) == "object" then .not |= strict else . end)
-    end;
-  strict'
+    end;'
 
+# shellcheck disable=SC2016
 write_json_schemas_of_rendered_crds() {
-  local rendered="$1" schemas="$2" crd group kind version
-  while IFS= read -r crd; do
-    [ -n "$crd" ] || continue
-    group="$(yq '.spec.group' "$crd")"
-    kind="$(yq '.spec.names.kind | downcase' "$crd")"
-    while IFS= read -r version; do
-      mkdir -p "$schemas/$group"
-      VERSION="$version" yq -o=json '.spec.versions[] | select(.name == strenv(VERSION)) | .schema.openAPIV3Schema' "$crd" \
-        | jq "$openapi_to_strict_json_schema" > "$schemas/$group/${kind}_${version}.json"
-    done < <(yq '.spec.versions[].name' "$crd")
-  done < <(grep -rlE '^kind: CustomResourceDefinition$' "$rendered" | LC_ALL=C sort)
+  local rendered="$1" schemas="$2" crds=() crd
+  while IFS= read -r crd; do crds+=("$crd"); done < <(grep -rlE '^kind: CustomResourceDefinition$' "$rendered" | LC_ALL=C sort)
+  [ "${#crds[@]}" -gt 0 ] || return 0
+  yq -o=json -I=0 '{"group": .spec.group, "kind": (.spec.names.kind | downcase), "versions": .spec.versions}' "${crds[@]}" \
+    | jq -r "$strict_definition"' . as $crd | .versions[]
+      | "\($crd.group)_\($crd.kind)_\(.name).json\t\(.schema.openAPIV3Schema | strict | tojson)"' \
+    | SCHEMAS="$schemas" awk -F'\t' '{ file = ENVIRON["SCHEMAS"] "/" $1; print $2 > file; close(file) }'
 }
 
 kubernetes_schemas_of_the_pinned_commit='https://raw.githubusercontent.com/yannh/kubernetes-json-schema/e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json'
 kubernetes_schemas="${KUBERNETES_SCHEMA_LOCATION:-$kubernetes_schemas_of_the_pinned_commit}"
-crd_schema_file='{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+crd_schema_file='{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 kinds_missing_from_the_kubernetes_schemas=CustomResourceDefinition
 custom_resources_whose_crds_the_cilium_operator_installs=cilium.io/v2/CiliumLoadBalancerIPPool,cilium.io/v2/CiliumNetworkPolicy,cilium.io/v2alpha1/CiliumL2AnnouncementPolicy
 downloaded_schemas_shared_by_the_clusters="$work/kubeconform-cache"

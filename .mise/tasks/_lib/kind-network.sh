@@ -55,22 +55,11 @@ ipv4_blocks_overlap() {
   [ "$one_first" -le "$other_last" ] && [ "$other_first" -le "$one_last" ]
 }
 
-within_the_kind_network() {
-  ipv4_block_within "$1" "$kind_network_subnet"
-}
-
 kind_pool_blocks_of() {
-  local catalog="$1" file="$2" cluster_target="$3" availability="$4" sources layer layers=()
-  sources="$catalog/cilium/sources"
+  local catalog="$1" file="$2" cluster_target="$3" availability="$4"
   yq -e '.components // [] | any_c(.name == "cilium")' "$file" > /dev/null 2>&1 || return 0
-  for layer in "$sources/values.yaml" "$sources/values-$cluster_target.yaml" "$sources/values-$availability.yaml"; do
-    [ -f "$layer" ] && layers+=("$layer")
-  done
-  # shellcheck disable=SC2016
-  yq ea '(. // {}) as $layer ireduce ({}; . * $layer)
-    | .loadBalancerIPPool.blocks // [] | .[]
-    | (.cidr // ((.start // "") + "-" + (.stop // "")))' \
-    ${layers[@]+"${layers[@]}"} <(yq '.components[] | select(.name == "cilium") | .values // {}' "$file")
+  merged_values_of "$catalog" "$file" cilium "$cluster_target" "$availability" \
+    | yq '.loadBalancerIPPool.blocks // [] | .[] | (.cidr // ((.start // "") + "-" + (.stop // "")))'
 }
 
 kind_pool_refusals() {
@@ -86,7 +75,7 @@ kind_pool_refusals() {
     [ -n "$block" ] || continue
     if ! ipv4_range_of "$block" > /dev/null; then
       printf '%s: the cilium loadBalancerIPPool block %s is neither an IPv4 CIDR nor an IPv4 start and stop, without leading zeros\n' "$file" "$block"
-    elif ! within_the_kind_network "$block"; then
+    elif ! ipv4_block_within "$block" "$kind_network_subnet"; then
       printf '%s: the cilium loadBalancerIPPool block %s lies outside %s, the subnet of the %s Docker network that %s declares: move the block inside it, above the addresses Docker gives the nodes\n' \
         "$file" "$block" "$kind_network_subnet" "$kind_network" "$kind_network_declaration"
     fi
