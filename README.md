@@ -1,3 +1,8 @@
+<picture>
+  <source srcset="assets/logo/infra-dark.svg" media="(prefers-color-scheme: dark)">
+  <img src="assets/logo/infra-light.svg" alt="The infra logo: a steel beam with a light inside" width="96" height="96">
+</picture>
+
 # infra
 
 <https://github.com/gsuquet/infra>, owned by [Gabriel Suquet](https://github.com/gsuquet).
