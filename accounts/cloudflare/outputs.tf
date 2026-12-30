@@ -5,7 +5,7 @@ output "account_id" {
 }
 
 output "state_r2_bucket_name" {
-  description = "Name of the R2 bucket storing Terraform states"
+  description = "Name of the R2 bucket storing the states"
   value       = cloudflare_r2_bucket.state.name
 }
 
@@ -65,7 +65,7 @@ output "volsync_r2_secret_access_key" {
 }
 
 output "tenants_state_r2_endpoint_url" {
-  description = "S3 endpoint of R2 for the Terraform state of gitops-tenants"
+  description = "S3 endpoint of R2 for the state of gitops-tenants"
   value       = "https://${var.account_id}.r2.cloudflarestorage.com"
   sensitive   = true
 }
@@ -83,7 +83,7 @@ output "tenants_state_r2_secret_access_key" {
 }
 
 output "tenants_api_token" {
-  description = "API token that the Terraform of gitops-tenants acts with"
+  description = "API token that the configuration of gitops-tenants acts with"
   value       = cloudflare_account_token.tenants.value
   sensitive   = true
 }

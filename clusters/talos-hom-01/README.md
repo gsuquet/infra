@@ -1,6 +1,6 @@
 # talos-hom-01
 
-Terraform root that creates `talos-hom-01`, the production cluster: one Talos node on `olympus`, a Raspberry Pi 4
+OpenTofu root that creates `talos-hom-01`, the production cluster: one Talos node on `olympus`, a Raspberry Pi 4
 (8 GiB, arm64) that boots from a USB SSD, through [`modules/talos-cluster`](../../modules/talos-cluster).
 
 Agents never apply this root, plan it against its backend, nor run a `cluster:*` task on it: its state holds the
@@ -35,7 +35,7 @@ volume is first provisioned: changing a size later means writing the disk image 
 
 The state lives in the R2 state bucket of [`accounts/cloudflare`](../../accounts/cloudflare), under the key
 `clusters/talos-hom-01/terraform.tfstate`. `pass/state.env` links to its credentials file; the `cluster:*` tasks
-run Terraform through `pass-cli run --env-file pass/state.env`.
+run OpenTofu through `pass-cli run --env-file pass/state.env`.
 
 ## Install olympus
 
@@ -50,9 +50,9 @@ printf 'node = "<reserved IPv4 address>"\n' > local.auto.tfvars
 1. Create the schematic only, which calls Image Factory and not the node, then read the disk image URL:
 
     ```sh
-    pass-cli run --env-file pass/state.env -- terraform init
-    pass-cli run --env-file pass/state.env -- terraform apply -target=module.cluster.talos_image_factory_schematic.this
-    pass-cli run --env-file pass/state.env -- terraform output -raw disk_image_url
+    pass-cli run --env-file pass/state.env -- tofu init
+    pass-cli run --env-file pass/state.env -- tofu apply -target=module.cluster.talos_image_factory_schematic.this
+    pass-cli run --env-file pass/state.env -- tofu output -raw disk_image_url
     ```
 
 2. Write the image to the USB SSD from another machine, after checking the device name:
@@ -64,11 +64,11 @@ printf 'node = "<reserved IPv4 address>"\n' > local.auto.tfvars
     ```
 
 3. Boot `olympus` from the SSD. Talos waits in maintenance mode on its reserved address.
-4. Review the plan, then create the cluster: Terraform applies the configuration, bootstraps etcd and writes
+4. Review the plan, then create the cluster: OpenTofu applies the configuration, bootstraps etcd and writes
    `kubeconfig` and `talosconfig`.
 
     ```sh
-    pass-cli run --env-file pass/state.env -- terraform plan
+    pass-cli run --env-file pass/state.env -- tofu plan
     cd ../..
     mise run cluster:up talos-hom-01
     ```

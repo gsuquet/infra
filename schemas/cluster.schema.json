@@ -72,7 +72,7 @@
       "type": "string"
     },
     "name": {
-      "description": "Cluster name. Must be equal to the folder name, and to the Terraform root in clusters/<name>/. At most 18 characters, so that the App a cluster gets when it needs its own, gsuquet-cluster-<name>, fits GitHub's 34-character limit on App names.",
+      "description": "Cluster name. Must be equal to the folder name, and to the OpenTofu root in clusters/<name>/. At most 18 characters, so that the App a cluster gets when it needs its own, gsuquet-cluster-<name>, fits GitHub's 34-character limit on App names.",
       "maxLength": 18,
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "type": "string"

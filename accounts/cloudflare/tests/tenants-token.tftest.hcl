@@ -1,8 +1,7 @@
 mock_provider "cloudflare" {}
 
 override_module {
-  target          = module.domain
-  override_during = plan
+  target = module.domain
   outputs = {
     zone_id           = "zone-id"
     zone_name_servers = []

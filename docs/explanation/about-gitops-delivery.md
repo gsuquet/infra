@@ -227,7 +227,7 @@ which its heading names.
 `cilium`, `cert-manager`, `external-secrets` and `tenants` start once the wave-1 Applications are Healthy, and `kargo` after them. The
 tenant Applications and the root Application take the wave after the highest component wave.
 
-**Bootstrap.** Terraform creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
+**Bootstrap.** OpenTofu creates only the cluster. `cluster:bootstrap` then reads the cluster's folders from
 gitops-platform `main` and applies, once and server-side as Argo CD's field manager, the Gateway API CRDs, Cilium, and
 Argo CD once CoreDNS is ready, each with its Namespaces, PriorityClasses and CRDs first, then the AppProjects and the
 root Application. It leaves to Argo CD the resources annotated `SkipDryRunOnMissingResource=true`, whose CRD a

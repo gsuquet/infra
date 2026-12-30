@@ -9,7 +9,7 @@ Read [`README.md`](README.md) before structural changes.
 * Never run `pass-cli`, so never `mise run tf`, `mise run tf:read`, `mise run tf:github` or
   `mise run cluster:secrets` (only its tests, with a fake), nor a `cluster:*` task on a cluster root that has
   `pass/state.env`, such as `talos-hom-01`.
-* Terraform is read-only for agents: `terraform init -backend=false` and `terraform validate` only (or
+* OpenTofu is read-only for agents: `tofu init -backend=false` and `tofu validate` only (or
   `mise run lint:terraform`). Never `apply`, `destroy`, `import`, `state` or anything that reads or writes remote
   state or calls Cloudflare or GitHub.
 * Only exception: a throwaway local kind cluster for tests. `apply` and `destroy` (directly or through

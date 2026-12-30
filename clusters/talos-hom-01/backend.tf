@@ -3,7 +3,6 @@ terraform {
     bucket       = "terraform-state"
     key          = "clusters/talos-hom-01/terraform.tfstate"
     region       = "auto"
-    encrypt      = true
     use_lockfile = true
 
     skip_credentials_validation = true

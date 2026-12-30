@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Encrypt in place each Terraform state of the bucket terraform-state with the key of accounts/cloudflare/pass/state.env, through pass-cli. First keep an encrypted copy under before-encryption/. Refuse when a state is locked, pass over a state that is encrypted already, and check that each one reads the same with the key and not at all without it"
+#MISE description="Encrypt in place each state of the bucket terraform-state that is still in plain text, with the key of accounts/cloudflare/pass/state.env, through pass-cli. First keep an encrypted copy under before-encryption/. Pass over a root without a state and a state that is encrypted already, and check that each one reads the same through the encryption.tf of its root, which refuses plain text"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
 source .mise/tasks/_lib/gitops.sh
 
-if [ -z "${AWS_SSE_CUSTOMER_KEY:-}" ]; then
+if [ -z "${TF_VAR_state_encryption_key:-}" ]; then
   exec "${PASS_CLI:-pass-cli}" run --env-file accounts/cloudflare/pass/state.env -- "$0"
 fi
 
@@ -15,47 +15,88 @@ fail() {
   exit 1
 }
 
-command -v rclone > /dev/null || fail "rclone is not installed. Run 'mise install'"
-[ "$(base64 -d <<< "$AWS_SSE_CUSTOMER_KEY" 2> /dev/null | wc -c | tr -d ' ')" = 32 ] \
+require git jq tofu
+[ "$(base64 -d <<< "$TF_VAR_state_encryption_key" 2> /dev/null | wc -c | tr -d ' ')" = 32 ] \
   || fail "The key must be 32 random bytes in base64: openssl rand -base64 32"
 
-export RCLONE_CONFIG=/dev/null RCLONE_LOW_LEVEL_RETRIES=1 RCLONE_RETRIES=1 RCLONE_STREAMING_UPLOAD_CUTOFF=100M
-export RCLONE_CONFIG_PLAIN_TYPE=s3 RCLONE_CONFIG_PLAIN_PROVIDER=Cloudflare RCLONE_CONFIG_PLAIN_ENV_AUTH=true
-export RCLONE_CONFIG_PLAIN_ENDPOINT="$AWS_ENDPOINT_URL_S3" RCLONE_CONFIG_PLAIN_NO_CHECK_BUCKET=true
-export RCLONE_CONFIG_SEALED_TYPE=s3 RCLONE_CONFIG_SEALED_PROVIDER=Cloudflare RCLONE_CONFIG_SEALED_ENV_AUTH=true
-export RCLONE_CONFIG_SEALED_ENDPOINT="$AWS_ENDPOINT_URL_S3" RCLONE_CONFIG_SEALED_NO_CHECK_BUCKET=true
-export RCLONE_CONFIG_SEALED_SSE_CUSTOMER_ALGORITHM=AES256
-export RCLONE_CONFIG_SEALED_SSE_CUSTOMER_KEY_BASE64="$AWS_SSE_CUSTOMER_KEY"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export TF_INPUT=0 TF_IN_AUTOMATION=true TF_CLI_ARGS=-no-color
 
-plain=plain:terraform-state
-sealed=sealed:terraform-state
-copies=before-encryption
-
-sum_of() { rclone cat "$1" 2> /dev/null | sha256sum | cut -d ' ' -f 1; }
-opens() { rclone cat "$1" > /dev/null 2>&1; }
-is_refused() { [[ "$(rclone cat "$1" 2>&1 > /dev/null || true)" == *'StatusCode: 4'* ]]; }
-
-seal() {
-  local state="$1" target="$2" sum="$3"
-  rclone cat "$plain/$state" | rclone rcat "$sealed/$target" || fail "$target: it was not written"
-  [ "$(sum_of "$sealed/$target")" = "$sum" ] || fail "$target: it does not read the same with the key"
-  is_refused "$plain/$target" || fail "$target: the storage does not refuse to open it without the key"
+make_reader() {
+  mkdir -p "$1"
+  cp "$2/backend.tf" "$1/"
+  printf 'variable "state_encryption_key" {\n  type      = string\n  sensitive = true\n}\n' > "$1/variables.tf"
 }
 
-files="$(rclone lsf --recursive --files-only "$plain")"
-if locks="$(grep '\.tflock$' <<< "$files")"; then
-  fail "Terraform is running, or was cut: ${locks//$'\n'/, }"
-fi
-states="$(grep '\.tfstate$' <<< "$files" | grep -v "^$copies/")" || fail "The bucket holds no state"
+make_strict_reader() {
+  make_reader "$1" "$2"
+  cp "$2/encryption.tf" "$1/"
+}
 
-while IFS= read -r state; do
-  if opens "$sealed/$state" && is_refused "$plain/$state"; then
-    log_info "$state: encrypted already"
+make_reader_of_plain_text_too() {
+  make_reader "$1" "$2"
+  cat > "$1/encryption.tf" << 'HCL'
+terraform {
+  encryption {
+    key_provider "pbkdf2" "state" {
+      passphrase = var.state_encryption_key
+    }
+
+    method "aes_gcm" "state" {
+      keys = key_provider.pbkdf2.state
+    }
+
+    method "unencrypted" "before" {}
+
+    state {
+      method = method.aes_gcm.state
+
+      fallback {
+        method = method.unencrypted.before
+      }
+    }
+  }
+}
+HCL
+}
+
+open_state() {
+  tofu -chdir="$1" init -reconfigure "-backend-config=key=$2" > "$work/log" 2>&1
+}
+
+pull() { tofu -chdir="$1" state pull 2> "$work/log"; }
+
+content_of() { jq -S 'del(.lineage, .serial, .terraform_version)' "$1"; }
+
+write_and_check() {
+  local root="$1" key="$2" state="$3"
+  shift 3
+  open_state "$work/$root/any" "$key" || fail "$key: $(cat "$work/log")"
+  tofu -chdir="$work/$root/any" state push "$@" "$state" > "$work/log" 2>&1 || fail "$key: it was not written: $(cat "$work/log")"
+  open_state "$work/$root/strict" "$key" || fail "$key: it is not encrypted: $(cat "$work/log")"
+  pull "$work/$root/strict" > "$state.after" || fail "$key: $(cat "$work/log")"
+  cmp -s <(content_of "$state") <(content_of "$state.after") || fail "$key: it does not read the same once encrypted"
+}
+
+while IFS= read -r file; do
+  root="$(dirname "$file")"
+  key="$root/terraform.tfstate"
+  make_strict_reader "$work/$root/strict" "$root"
+  make_reader_of_plain_text_too "$work/$root/any" "$root"
+  state="$work/$root/state.json"
+
+  open_state "$work/$root/any" "$key" || fail "$key: it opens neither with this key nor without it: $(cat "$work/log")"
+  pull "$work/$root/any" > "$state" || fail "$key: $(cat "$work/log")"
+  if jq -e '.lineage == ""' "$state" > /dev/null; then
+    log_info "$key: no state yet"
     continue
   fi
-  opens "$plain/$state" || fail "$state: it opens neither with this key nor without it"
-  sum="$(sum_of "$plain/$state")"
-  seal "$state" "$copies/$state" "$sum"
-  seal "$state" "$state" "$sum"
-  log_info "$state: encrypted"
-done <<< "$states"
+  if open_state "$work/$root/strict" "$key" && pull "$work/$root/strict" > /dev/null; then
+    log_info "$key: encrypted already"
+    continue
+  fi
+  write_and_check "$root" "before-encryption/$key" "$state" -force
+  write_and_check "$root" "$key" "$state"
+  log_info "$key: encrypted"
+done < <(git ls-files '*/backend.tf')

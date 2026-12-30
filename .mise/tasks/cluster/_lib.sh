@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 
 ARGOCD_NAMESPACE="argocd"
-terraform_command="${TERRAFORM:-terraform}"
+tofu_command="${TOFU:-tofu}"
 kubectl_command="${KUBECTL:-kubectl}"
 pass_cli_command="${PASS_CLI:-pass-cli}"
 
@@ -22,13 +22,13 @@ needs_state_credentials() {
   [ -f "$(state_credentials_of "$1")" ]
 }
 
-terraform_in() {
+tofu_in() {
   local root="$1"
   shift
   if needs_state_credentials "$root"; then
-    "$pass_cli_command" run --env-file "$(state_credentials_of "$root")" -- "$terraform_command" -chdir="$root" "$@"
+    "$pass_cli_command" run --env-file "$(state_credentials_of "$root")" -- "$tofu_command" -chdir="$root" "$@"
   else
-    "$terraform_command" -chdir="$root" "$@"
+    "$tofu_command" -chdir="$root" "$@"
   fi
 }
 
@@ -44,7 +44,7 @@ cluster_file() {
 cluster_kubeconfig() {
   local root path
   root="$(cluster_root "$1")"
-  path="$(terraform_in "$root" output -raw kubeconfig_path 2> /dev/null)" || {
+  path="$(tofu_in "$root" output -raw kubeconfig_path 2> /dev/null)" || {
     if needs_state_credentials "$root"; then
       log_error "$root has no kubeconfig_path output, or $pass_cli_command cannot read $(state_credentials_of "$root"): log in with $pass_cli_command login, or create the cluster first (mise run cluster:up $1)"
     else

@@ -15,87 +15,14 @@ override_data {
 }
 
 override_resource {
-  target          = random_bytes.tenants_state_encryption_key
-  override_during = plan
+  target = random_bytes.tenants_state_encryption_key
   values = {
     base64 = "encryption-key"
   }
 }
 
-override_resource {
-  target = module.repository["atrium"].github_repository.this
-}
-
-override_resource {
-  target = module.repository["gitops-platform"].github_repository.this
-}
-
-override_resource {
-  target = module.repository["gitops-tenants"].github_repository.this
-}
-
-override_resource {
-  target = module.repository["helm-charts"].github_repository.this
-}
-
-override_resource {
-  target = module.repository["infra"].github_repository.this
-}
-
-override_resource {
-  target = module.repository["atrium"].github_actions_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["gitops-platform"].github_actions_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["gitops-tenants"].github_actions_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["helm-charts"].github_actions_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["infra"].github_actions_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["atrium"].github_workflow_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["gitops-platform"].github_workflow_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["gitops-tenants"].github_workflow_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["helm-charts"].github_workflow_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["infra"].github_workflow_repository_permissions.this
-}
-
-override_resource {
-  target = module.repository["atrium"].github_repository_ruleset.main
-}
-
-override_resource {
-  target = module.repository["gitops-platform"].github_repository_ruleset.main
-}
-
-override_resource {
-  target = module.repository["gitops-tenants"].github_repository_ruleset.main
-}
-
-override_resource {
-  target = module.repository["infra"].github_repository_ruleset.main
+variables {
+  is_test = true
 }
 
 run "it_holds_the_technical_repositories" {

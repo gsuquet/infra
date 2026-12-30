@@ -1,8 +1,7 @@
 mock_provider "cloudflare" {}
 
 override_resource {
-  target          = cloudflare_account_token.volsync
-  override_during = plan
+  target = cloudflare_account_token.volsync
   values = {
     id    = "token-id"
     value = "token-value"
