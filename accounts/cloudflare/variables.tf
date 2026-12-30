@@ -128,3 +128,27 @@ variable "volsync_bucket_location" {
     error_message = "Must be one of apac, eeur, enam, weur, wnam, oc."
   }
 }
+
+variable "tenants_state_bucket_name" {
+  description = "Name of the R2 bucket storing the Terraform state of gitops-tenants; must match the bucket in its cloudflare/backend.tf"
+  type        = string
+  default     = "terraform-state-tenants"
+  nullable    = false
+
+  validation {
+    condition     = !contains([var.state_bucket_name, var.volsync_bucket_name], var.tenants_state_bucket_name)
+    error_message = "Must differ from state_bucket_name and volsync_bucket_name: the token of gitops-tenants must reach neither."
+  }
+}
+
+variable "checked_deployments" {
+  description = "Components of gitops-tenants whose deployment looks at the component behind its sign-in, each with a service token of its own"
+  type        = set(string)
+  default     = ["atrium"]
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for name in var.checked_deployments : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name))])
+    error_message = "Each must be the name of a component: lowercase letters, digits and hyphens."
+  }
+}
