@@ -68,11 +68,11 @@ A Worker can bind every R2 bucket of its account, so a stolen token of one app c
 
 ## Token of gitops-tenants
 
-`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write`, `Access: Apps and Policies Write`, `Access: Service Tokens Write`, `Account API Tokens Write` and `Cloudflare Tunnel Read` on this account, and `DNS Write` and `Zone Read` on the zones of `domains`.
+`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write`, `Access: Apps and Policies Write`, `Access: Service Tokens Write` and `Cloudflare Tunnel Read` on this account, and `DNS Write` and `Zone Read` on the zones of `domains`.
 The tunnel and the names are for the components that run on a cluster: the job finds the tunnel and makes the name that leads to it.
 A new type of storage in gitops-tenants may need another permission group: add its ID to `tenants_permission_group_ids` in [`locals.tf`](locals.tf). `GET /accounts/<account_id>/tokens/permission_groups` lists them.
 
-With `Account API Tokens Write`, the job makes one token for each repository that deploys, which can edit the Workers of that repository alone. A token that makes tokens can be worth the whole account, so treat this one like the write token. Before you apply this right, [encrypt the states](#encryption-of-the-states).
+Cloudflare lets no token create one that manages tokens, so this token cannot hold `Account API Tokens Write`. Only a person can create such a token, in the dashboard.
 
 Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token the same rights.
 [`accounts/github`](../github) stores the token as a secret of gitops-tenants, and says how to rotate it.
