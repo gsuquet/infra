@@ -21,10 +21,6 @@ override_resource {
   }
 }
 
-variables {
-  is_test = true
-}
-
 run "it_holds_the_technical_repositories" {
   command = plan
 

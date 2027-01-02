@@ -11,10 +11,3 @@ variable "state_encryption_key" {
   sensitive   = true
   nullable    = false
 }
-
-variable "is_test" {
-  description = "True in the tests alone, where OpenTofu cannot import. Goes with imports.tf"
-  type        = bool
-  default     = false
-  nullable    = false
-}
