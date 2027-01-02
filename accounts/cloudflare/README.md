@@ -5,12 +5,12 @@ Terraform root managing the foundation of the Cloudflare account:
 - the R2 bucket holding Terraform states;
 - the R2 bucket VolSync backs volumes up to, and an account API token that reads and writes its objects only, exposed as S3 credentials;
 - the R2 bucket holding the Terraform state of [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants), and an account API token that reads and writes its objects only;
+- the account API token that the Terraform of gitops-tenants acts with;
 - one `domain` module instance ([`modules/cloudflare-zone`](../../modules/cloudflare-zone)) per entry in `terraform.tfvars`: zone, baseline settings, DNSSEC, CAA, Proton Mail records;
 - the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-No secret value is created by a resource of this configuration, except the VolSync token and the token of the gitops-tenants state: such values are stored in state.
-These two are kept because each reaches only the objects of its own bucket, and the state bucket's token already reads every state here.
+The tokens that this configuration creates are stored in its state, so whoever reads the state bucket can use them.
 
 ## Manual prerequisites
 
@@ -49,29 +49,23 @@ The Terraform of gitops-tenants runs in GitHub Actions, so it gets no key to the
 `cloudflare_r2_bucket.tenants_state` holds its state alone, and `cloudflare_account_token.tenants_state` reads and writes only the objects of that bucket, as for VolSync.
 A variable validation refuses the name of another bucket of this configuration.
 
-After the apply, create the environment `cloudflare` in gitops-tenants, limited to `main`, and store these outputs as its secrets.
-`mise run tf output -raw <output>` prints one. `pass-cli` masks the account ID in what it prints, so write the endpoint by hand:
+[`accounts/github`](../github) stores the outputs `tenants_state_r2_*` as secrets of the environment `cloudflare` of gitops-tenants, and says how to rotate them.
 
-| Output | Secret |
-|---|---|
-| `tenants_state_r2_endpoint_url`: `https://<account_id>.r2.cloudflarestorage.com` | `STATE_ENDPOINT_URL` |
-| `tenants_state_r2_access_key_id` | `STATE_ACCESS_KEY_ID` |
-| `tenants_state_r2_secret_access_key` | `STATE_SECRET_ACCESS_KEY` |
+## Token of gitops-tenants
 
-Rotate them with `mise run tf apply -replace=cloudflare_account_token.tenants_state`, then store them again.
+`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write` and `Access: Apps and Policies Write` on this account, and `Zone Read` on the zones of `domains`.
+A new type of storage in gitops-tenants may need another permission group: add its ID to `tenants_permission_group_ids` in [`locals.tf`](locals.tf). `GET /accounts/<account_id>/tokens/permission_groups` lists them.
+
+Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token `Workers Scripts Write` and `D1 Write` too.
+[`accounts/github`](../github) stores the token as a secret of gitops-tenants, and says how to rotate it.
 
 ## Check of a deployment
 
 The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
 Creating it needs `Access: Service Tokens Write` on the write token.
-Store the token in the GitHub environment that deploys the component:
+[`accounts/github`](../github) stores the one of atrium as secrets of the environment that deploys it.
 
-| Command | Secret |
-|---|---|
-| `mise run tf output -json deployment_client_ids` | `ACCESS_CLIENT_ID` |
-| `mise run tf output -json deployment_client_secrets` | `ACCESS_CLIENT_SECRET` |
-
-The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and store it again: a deployment whose check cannot pass the sign-in fails.
+The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and apply `accounts/github`: a deployment whose check cannot pass the sign-in fails.
 
 ## Tests
 

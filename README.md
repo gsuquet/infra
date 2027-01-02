@@ -10,7 +10,8 @@
 ## Project description
 
 With infra you can create Kubernetes clusters and declare the platform components each one runs. Terraform creates
-the clusters (kind on a developer machine and Talos at home today, GKE planned) and the Cloudflare account that fronts them.
+the clusters (kind on a developer machine and Talos at home today, GKE planned) and manages the Cloudflare account that
+fronts them and the GitHub repositories of the platform.
 A catalog of Helm charts in `components/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
@@ -24,9 +25,11 @@ flowchart LR
     tenants["gitops-tenants: tenant manifests"]
     cluster["Cluster with Argo CD"]
     cloudflare["Cloudflare account"]
+    github["GitHub repositories"]
     infra -->|promote opens a PR| platform
     infra -->|Terraform creates| cluster
     infra -->|Terraform manages| cloudflare
+    infra -->|Terraform manages| github
     cluster -->|syncs platform| platform
     cluster -->|syncs tenant projects| tenants
     cluster -->|posts deployed statuses| platform
@@ -50,7 +53,7 @@ Before using infra, ensure you have:
 * a commit signing key configured in Git, since gitops-platform accepts signed commits only;
 * Docker, for a kind cluster, and OpenSSL, for its `cluster:check`;
 * [Proton Pass](https://proton.me/pass) CLI access to the vault that holds the Cloudflare tokens, for the
-  Cloudflare account and the Terraform state of the Talos cluster only.
+  Cloudflare account, the GitHub repositories and the Terraform state of the Talos cluster only.
 
 ## Instructions for using infra
 
@@ -110,7 +113,8 @@ mise run manifests:render --cluster kind-loc-01
     ```
 
 The Cloudflare account has its own credentials and prerequisites: see
-[`accounts/cloudflare/README.md`](accounts/cloudflare/README.md).
+[`accounts/cloudflare/README.md`](accounts/cloudflare/README.md). The settings, rules and environments of the platform's
+repositories are in [`accounts/github/README.md`](accounts/github/README.md).
 The Talos cluster `talos-hom-01` is installed by hand once: see
 [`clusters/talos-hom-01/README.md`](clusters/talos-hom-01/README.md).
 

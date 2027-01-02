@@ -3,6 +3,17 @@ locals {
     bucket_item_write = "2efd5506f9c8494dacb1fa10a3e7d5b6"
   }
 
+  tenants_permission_group_ids = {
+    account = {
+      access_apps_and_policies_write = "1e13c5124ca64b72b1969a67e8829049"
+      d1_write                       = "09b2857d1c31407795e75e3fed8617a1"
+      workers_scripts_write          = "e086da7e2179491d91ee5f35b3ca210a"
+    }
+    zone = {
+      zone_read = "c8fed203ed3043cba015a93ad1616f1f"
+    }
+  }
+
   access_tiers = {
     standard  = { session_duration = "24h", strong_login = false }
     sensitive = { session_duration = "8h", strong_login = true }
