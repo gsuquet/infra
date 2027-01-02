@@ -25,7 +25,7 @@ USERNAME=pass://<vault>/<item>/<field>
 ```
 
 `mise run cluster:secrets <cluster>` reads every reference, through `pass-cli` for `pass://` and through
-`terraform output -raw` in the account root, with its `pass/state.env`, for `terraform-output://`, then applies the
+`tofu output -raw` in the account root, with its `pass/state.env`, for `terraform-output://`, then applies the
 Secrets. It applies nothing when a reference is missing or empty, and never prints a value.
 
 The `secrets` component owns the `secrets` namespace, in the first wave, with Pod Security `restricted` and a
@@ -77,4 +77,4 @@ label `app.kubernetes.io/managed-by: cluster-secrets`.
 ## Related
 
 * [About tenants](about-tenants.md): what isolates a tenant project.
-* [`accounts/cloudflare`](../../accounts/cloudflare/README.md): the Terraform outputs that are seeded.
+* [`accounts/cloudflare`](../../accounts/cloudflare/README.md): the OpenTofu outputs that are seeded.

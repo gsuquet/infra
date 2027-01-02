@@ -143,24 +143,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install terraform tflint trivy yq
+      - name: Install opentofu tflint trivy yq
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           minimum_release_age: 3d
-          install_args: terraform tflint trivy yq
+          install_args: opentofu tflint trivy yq
 
-      - name: Point Terraform to a plugin cache
+      - name: Point OpenTofu to a plugin cache
         run: |
           mkdir -p "$HOME/.terraform.d/plugin-cache"
           echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
 
-      - name: Cache the Terraform providers
+      - name: Cache the OpenTofu providers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.terraform.d/plugin-cache
-          key: terraform-plugins-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl', '**/terraform.tf') }}
+          key: opentofu-plugins-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl', '**/terraform.tf') }}
           restore-keys: |
-            terraform-plugins-${{ runner.os }}-
+            opentofu-plugins-${{ runner.os }}-
 
       - name: Check the changed roots and modules with fmt, validate, tflint and trivy
         env:
@@ -186,11 +186,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install argocd helm jq jsonschema kubeconform kubectl terraform yq github:kubernetes-sigs/gateway-api
+      - name: Install argocd helm jq jsonschema kubeconform kubectl opentofu yq github:kubernetes-sigs/gateway-api
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           minimum_release_age: 3d
-          install_args: argocd helm jq jsonschema kubeconform kubectl terraform yq github:kubernetes-sigs/gateway-api
+          install_args: argocd helm jq jsonschema kubeconform kubectl opentofu yq github:kubernetes-sigs/gateway-api
 
       - name: Cache the Helm dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

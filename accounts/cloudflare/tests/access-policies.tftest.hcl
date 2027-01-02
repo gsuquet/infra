@@ -1,21 +1,18 @@
 mock_provider "cloudflare" {}
 
 override_resource {
-  target          = cloudflare_zero_trust_access_policy.internet_open
-  override_during = plan
-  values          = { id = "internet-open-id" }
+  target = cloudflare_zero_trust_access_policy.internet_open
+  values = { id = "internet-open-id" }
 }
 
 override_resource {
-  target          = cloudflare_zero_trust_access_policy.this
-  override_during = plan
-  values          = { id = "sign-in-id" }
+  target = cloudflare_zero_trust_access_policy.this
+  values = { id = "sign-in-id" }
 }
 
 override_resource {
-  target          = cloudflare_zero_trust_access_service_token.deployment
-  override_during = plan
-  values          = { id = "token-id" }
+  target = cloudflare_zero_trust_access_service_token.deployment
+  values = { id = "token-id" }
 }
 
 variables {

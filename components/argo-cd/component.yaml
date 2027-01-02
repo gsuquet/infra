@@ -4,7 +4,7 @@ apiVersion: infra.gsuquet.com/v1alpha1
 kind: Component
 name: argo-cd
 description: >-
-  Argo CD, one per cluster, installed once by the Terraform bootstrap and then
+  Argo CD, one per cluster, installed once by the OpenTofu bootstrap and then
   managing itself, with the platform-critical PriorityClass of the platform
   controllers.
 namespace: argocd

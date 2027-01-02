@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Check Terraform roots and modules: fmt, init -backend=false, validate, terraform test of their tests/ folder with mocked providers, tflint, trivy"
+#MISE description="Check OpenTofu roots and modules: fmt, init -backend=false, validate, tofu test of their tests/ folder with mocked providers, tflint, trivy"
 #MISE dir="{{config_root}}"
-#USAGE flag "--fix" help="Format, pin required_version to the mise Terraform and hash every platform in the committed lock files"
+#USAGE flag "--fix" help="Format, pin required_version to the mise OpenTofu and hash every platform in the committed lock files"
 #USAGE arg "[path]..." var=#true help="Files or folders to check, mapped to their folders, a file of a tests/ folder to its module (default: every folder with .tf files)"
 set -euo pipefail
 
@@ -10,7 +10,7 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/../_lib/terraform.sh
 source .mise/tasks/_lib/terraform.sh
 
-require git terraform tflint trivy
+require git tofu tflint trivy
 
 fix="${usage_fix:-false}"
 lock_platforms=(darwin_arm64 linux_amd64 linux_arm64)
@@ -27,13 +27,13 @@ dirs=()
 while IFS= read -r dir; do dirs+=("$dir"); done < <(terraform_folders_with_tf_files_of "${paths[@]}")
 
 if [ "${#dirs[@]}" -eq 0 ]; then
-  log_info "No Terraform folder to check"
+  log_info "No OpenTofu folder to check"
   exit 0
 fi
 
 if [ "$fix" = "true" ]; then
   require jq tfupdate
-  mise_terraform_version="$(terraform version -json | jq -r '.terraform_version')"
+  mise_opentofu_version="$(tofu version -json | jq -r '.terraform_version')"
 fi
 
 lock_file_misses_platforms() {
@@ -60,29 +60,29 @@ for dir in "${dirs[@]}"; do
   while IFS= read -r target; do fmt_targets+=("$target"); done < <(terraform_fmt_targets_of "$dir")
 
   if [ "$fix" = "true" ]; then
-    terraform fmt "${fmt_targets[@]}" > /dev/null || fail "$dir: terraform fmt failed"
-    tfupdate terraform --version "$mise_terraform_version" "$dir" || fail "$dir: tfupdate failed"
+    tofu fmt "${fmt_targets[@]}" > /dev/null || fail "$dir: tofu fmt failed"
+    tfupdate opentofu --version "$mise_opentofu_version" "$dir" || fail "$dir: tfupdate failed"
   else
-    terraform fmt -check -diff "${fmt_targets[@]}" || fail "$dir: not formatted, run 'terraform fmt ${fmt_targets[*]}'"
+    tofu fmt -check -diff "${fmt_targets[@]}" || fail "$dir: not formatted, run 'tofu fmt ${fmt_targets[*]}'"
   fi
 
   lock_file="readonly"
   if [ "$fix" = "true" ]; then lock_file=writable; fi
   if ! output="$(terraform_init_without_backend "$dir" "$lock_file" 2>&1)"; then
     printf '%s\n' "$output" >&2
-    fail "$dir: terraform init failed"
+    fail "$dir: tofu init failed"
     continue
   fi
 
   if [ "$fix" = "true" ] && has_committed_lock_file "$dir" && lock_file_misses_platforms "$dir/.terraform.lock.hcl"; then
     log_info "$dir: hashing the providers for ${lock_platforms[*]}"
-    retry_download terraform -chdir="$dir" providers lock "${lock_platforms[@]/#/-platform=}" > /dev/null \
-      || fail "$dir: terraform providers lock failed"
+    retry_download tofu -chdir="$dir" providers lock "${lock_platforms[@]/#/-platform=}" > /dev/null \
+      || fail "$dir: tofu providers lock failed"
   fi
 
-  terraform -chdir="$dir" validate -no-color || fail "$dir: terraform validate failed"
+  tofu -chdir="$dir" validate -no-color || fail "$dir: tofu validate failed"
   if has_terraform_tests "$dir"; then
-    terraform_test_offline "$dir" || fail "$dir: terraform test failed"
+    terraform_test_offline "$dir" || fail "$dir: tofu test failed"
   fi
   tflint --chdir="$dir" --config="$PWD/.tflint.hcl" || fail "$dir: tflint failed"
   trivy config --quiet --misconfig-scanners terraform --exit-code 1 "$dir" || fail "$dir: trivy found misconfigurations"
@@ -92,4 +92,4 @@ if [ "$failures" -gt 0 ]; then
   log_error "$failures problem(s) found"
   exit 1
 fi
-log_info "${#dirs[@]} Terraform folder(s) valid"
+log_info "${#dirs[@]} OpenTofu folder(s) valid"

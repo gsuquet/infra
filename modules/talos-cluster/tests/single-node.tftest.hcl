@@ -3,16 +3,14 @@ mock_provider "talos" {}
 mock_provider "local" {}
 
 override_resource {
-  target          = talos_image_factory_schematic.this
-  override_during = plan
+  target = talos_image_factory_schematic.this
   values = {
     id = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
   }
 }
 
 override_resource {
-  target          = talos_cluster_kubeconfig.this
-  override_during = plan
+  target = talos_cluster_kubeconfig.this
   values = {
     kubeconfig_raw = "kubeconfig-of-talos-test-01"
   }

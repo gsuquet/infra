@@ -35,7 +35,7 @@ terraform_init_without_backend() {
   if [ "$lock_file" = readonly ] && has_committed_lock_file "$dir"; then
     init_args+=(-lockfile=readonly)
   fi
-  retry_download terraform -chdir="$dir" init "${init_args[@]}"
+  retry_download tofu -chdir="$dir" init "${init_args[@]}"
 }
 
 has_terraform_tests() {
@@ -43,5 +43,5 @@ has_terraform_tests() {
 }
 
 terraform_test_offline() {
-  terraform -chdir="$1" test -no-color
+  TF_VAR_state_encryption_key="only-for-the-tests" tofu -chdir="$1" test -no-color
 }

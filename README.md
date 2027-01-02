@@ -9,8 +9,9 @@
 
 ## Project description
 
-With infra you can create Kubernetes clusters and declare the platform components each one runs. Terraform creates
-the clusters (kind on a developer machine and Talos at home today, GKE planned) and the Cloudflare account that fronts them.
+With infra you can create Kubernetes clusters and declare the platform components each one runs. OpenTofu creates
+the clusters (kind on a developer machine and Talos at home today, GKE planned) and manages the Cloudflare account that
+fronts them and the GitHub repositories of the platform.
 A catalog of Helm charts in `components/` is rendered to
 [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform), which each cluster's Argo CD syncs.
 
@@ -19,14 +20,16 @@ gitops-platform, and a promotion pipeline decides which commit reaches which clu
 
 ```mermaid
 flowchart LR
-    infra["infra: Terraform and catalog"]
+    infra["infra: OpenTofu and catalog"]
     platform["gitops-platform: rendered manifests"]
     tenants["gitops-tenants: tenant manifests"]
     cluster["Cluster with Argo CD"]
     cloudflare["Cloudflare account"]
+    github["GitHub repositories"]
     infra -->|promote opens a PR| platform
-    infra -->|Terraform creates| cluster
-    infra -->|Terraform manages| cloudflare
+    infra -->|OpenTofu creates| cluster
+    infra -->|OpenTofu manages| cloudflare
+    infra -->|OpenTofu manages| github
     cluster -->|syncs platform| platform
     cluster -->|syncs tenant projects| tenants
     cluster -->|posts deployed statuses| platform
@@ -50,7 +53,7 @@ Before using infra, ensure you have:
 * a commit signing key configured in Git, since gitops-platform accepts signed commits only;
 * Docker, for a kind cluster, and OpenSSL, for its `cluster:check`;
 * [Proton Pass](https://proton.me/pass) CLI access to the vault that holds the Cloudflare tokens, for the
-  Cloudflare account and the Terraform state of the Talos cluster only.
+  Cloudflare account, the GitHub repositories and the OpenTofu state of the Talos cluster only.
 
 ## Instructions for using infra
 
@@ -81,7 +84,7 @@ mise run manifests:render --cluster kind-loc-01
 
     ```text
     clusters/<cluster>/                      one cluster: its cluster.yaml (target, availability, components and
-                                             tenants) and the Terraform root that creates it
+                                             tenants) and the OpenTofu root that creates it
     clusters/<cluster>/secrets/<name>.env    references of the keys of one seeded Secret (mise run cluster:secrets)
     components/<component>/                  component.yaml (namespace, syncWave, podSecurity, singleReplicaWorkloads,
                                              requires)
@@ -89,8 +92,8 @@ mise run manifests:render --cluster kind-loc-01
     promotion/<component>.yaml               promotion stages of one component, else default.yaml
     tenants/<tenant>.yaml                    projects of one tenant
     github-apps/<app>.yaml                   App ID and installation ID of one GitHub App
-    accounts/<provider>/                     Terraform root that configures the account at one provider
-    modules/<provider>-<object>/             Terraform module named after what it creates, <provider> being one of
+    accounts/<provider>/                     OpenTofu root that configures the account at one provider
+    modules/<provider>-<object>/             OpenTofu module named after what it creates, <provider> being one of
                                              its required_providers (mise run lint:terraform-modules)
     ```
 
@@ -110,7 +113,8 @@ mise run manifests:render --cluster kind-loc-01
     ```
 
 The Cloudflare account has its own credentials and prerequisites: see
-[`accounts/cloudflare/README.md`](accounts/cloudflare/README.md).
+[`accounts/cloudflare/README.md`](accounts/cloudflare/README.md). The settings, rules and environments of the platform's
+repositories are in [`accounts/github/README.md`](accounts/github/README.md).
 The Talos cluster `talos-hom-01` is installed by hand once: see
 [`clusters/talos-hom-01/README.md`](clusters/talos-hom-01/README.md).
 
@@ -130,7 +134,7 @@ The Talos cluster `talos-hom-01` is installed by hand once: see
     ```
 
 2. Create a throwaway kind cluster from this checkout. `cluster:up` creates the `kind` Docker network when it is
-   absent, runs Terraform, then hands the cluster to Argo CD once; `cluster:check` verifies it. Delete it when done.
+   absent, runs OpenTofu, then hands the cluster to Argo CD once; `cluster:check` verifies it. Delete it when done.
 
     ```sh
     mise run cluster:up kind-loc-01
@@ -144,7 +148,7 @@ The Talos cluster `talos-hom-01` is installed by hand once: see
 
     `cluster:up` adds the cluster to your kubeconfig (the first file of `KUBECONFIG`, else `~/.kube/config`) as the
     context `kind-<cluster>`, keeping the current context; switch with `kubectl config use-context kind-kind-loc-01`
-    or kubectx. `cluster:down` removes it once Terraform destroyed the cluster, and keeps it when the destroy fails.
+    or kubectx. `cluster:down` removes it once OpenTofu destroyed the cluster, and keeps it when the destroy fails.
 
     `kind-loc-01` is `single-node`. `kind-loc-02` is `highly-available` on one control plane and two workers, so its
     `cluster:check` also checks replicas and PodDisruptionBudgets and drains a worker once every earlier check
@@ -214,7 +218,7 @@ components/<c>/tests/cluster/<check>/check
                                          the repository root, stdin /dev/null, with CLUSTER, CLUSTER_FILE,
                                          AVAILABILITY, TARGET, COMPONENT, COMPONENT_DIR, NAMESPACE, KUBECONFIG and
                                          CHECK_TIMEOUT_SECONDS (what is left of --timeout) set; non-zero fails
-<terraform root or module>/tests/        Terraform test files with mocked providers, run offline by terraform:test, and
+<opentofu root or module>/tests/         OpenTofu test files with mocked providers, run offline by terraform:test, and
                                          by lint:terraform for the folders it checks
 ```
 
@@ -224,7 +228,7 @@ Each pull request that changes GitOps files gets one comment, updated on each pu
 manifests of every cluster; `mise run manifests:diff --base origin/main` prints the same diff locally. Each revision
 renders with its own tasks, so `--base` and `--head` run the code of those revisions, and the job fails when either
 fails to render. The comment names the pull request head it describes, or the head that failed to render.
-Terraform `plan` and `apply` stay local; CI runs `fmt`, `validate`, `terraform test` with mocked providers, tflint and
+OpenTofu `plan` and `apply` stay local; CI runs `fmt`, `validate`, `tofu test` with mocked providers, tflint and
 trivy only.
 
 Use conventional commits and squash pull requests. Work is tracked in [issues](https://github.com/gsuquet/infra/issues).

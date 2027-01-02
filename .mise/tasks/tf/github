@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run tofu in accounts/github as the account signed in to the GitHub CLI (args are passed through)"
+#MISE dir="{{config_root}}/accounts/github"
+set -euo pipefail
+
+exec pass-cli run --env-file pass/state.env -- tofu "$@"
