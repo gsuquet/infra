@@ -1,6 +1,6 @@
 # GitHub account
 
-Terraform root managing the technical repositories of the platform: `atrium`, `gitops-platform`, `gitops-tenants`,
+OpenTofu root managing the technical repositories of the platform: `atrium`, `gitops-platform`, `gitops-tenants`,
 `helm-charts` and `infra`. Each one is an entry of `repositories` in [`locals.tf`](locals.tf), and an instance of
 [`modules/github-repository`](../../modules/github-repository), which holds:
 
@@ -17,22 +17,22 @@ Terraform root managing the technical repositories of the platform: `atrium`, `g
 
 ## Secrets of the environments
 
-Terraform fills them with the outputs of [`accounts/cloudflare`](../cloudflare), which it reads from the state of that root:
+OpenTofu fills them with the outputs of [`accounts/cloudflare`](../cloudflare), which it reads from the state of that root:
 
 | Repository | Environment | Secrets |
 |---|---|---|
 | `gitops-tenants` | `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `STATE_ENCRYPTION_KEY`, `STATE_ENDPOINT_URL`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` |
 
-Terraform makes `STATE_ENCRYPTION_KEY` here. `prevent_destroy` protects it, because a new one could not open the state of
+OpenTofu makes `STATE_ENCRYPTION_KEY` here. `prevent_destroy` protects it, because a new one could not open the state of
 gitops-tenants. Provider 6.13.0 keeps these values in the state, which is
 [encrypted](../cloudflare/README.md#encryption-of-the-states).
 
-The Terraform of [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes the environment `production` of `atrium` and
+The configuration of [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes the environment `production` of `atrium` and
 of every other repository that deploys a component, with its secrets.
 
 ## GitHub App of gitops-tenants
 
-That Terraform makes repositories as a GitHub App, which only a person can create:
+That configuration makes repositories as a GitHub App, which only a person can create:
 
 1. Create a [GitHub App](https://github.com/settings/apps/new) without a webhook, for this account only, with read and write
    access to `Administration`, `Environments`, `Secrets` and `Variables`. Generate a private key.
@@ -68,7 +68,7 @@ clear of its hourly start, at minute 17.
 
 ## Usage
 
-Terraform acts as the account signed in to the GitHub CLI, so no other key is needed. The state lives in the R2 state
+OpenTofu acts as the account signed in to the GitHub CLI, so no other key is needed. The state lives in the R2 state
 bucket of [`accounts/cloudflare`](../cloudflare), and `pass/state.env` links to its credentials file.
 
 Apply `accounts/cloudflare` first: this root reads its outputs.
@@ -86,8 +86,8 @@ To add a repository, add it to `repositories` and apply. GitHub makes it public,
 ## First apply
 
 [`imports.tf`](imports.tf) brings the repositories and rulesets that exist into the state. Read the plan before you
-apply it: it must destroy nothing. Once applied, delete `imports.tf`, and the `override_resource` blocks of
-`tests/repositories.tftest.hcl` that stand in for its imports, in a pull request.
+apply it: it must destroy nothing. Once applied, delete `imports.tf` and the variable `is_test`, in a pull
+request.
 
 If an environment exists already with a rule for `main`, and GitHub refuses a second one, import the first with
 `mise run tf:github import 'module.repository["<repository>"].github_repository_environment_deployment_policy.main["<environment>"]' <repository>:<environment>:<policy id>`.

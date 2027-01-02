@@ -10,25 +10,25 @@ locals {
 }
 
 import {
-  for_each = local.existing_repositories
+  for_each = var.is_test ? [] : local.existing_repositories
   to       = module.repository[each.key].github_repository.this
   id       = each.key
 }
 
 import {
-  for_each = local.existing_repositories
+  for_each = var.is_test ? [] : local.existing_repositories
   to       = module.repository[each.key].github_actions_repository_permissions.this
   id       = each.key
 }
 
 import {
-  for_each = local.existing_repositories
+  for_each = var.is_test ? [] : local.existing_repositories
   to       = module.repository[each.key].github_workflow_repository_permissions.this
   id       = each.key
 }
 
 import {
-  for_each = local.existing_main_rulesets
+  for_each = var.is_test ? {} : local.existing_main_rulesets
   to       = module.repository[each.key].github_repository_ruleset.main
   id       = "${each.key}:${each.value}"
 }

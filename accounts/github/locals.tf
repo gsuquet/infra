@@ -38,8 +38,8 @@ locals {
     }
 
     "infra" = {
-      description             = "Create Kubernetes clusters with Terraform and declare what runs on each one. The clusters, the Cloudflare account and the catalog of components of an internal developer platform."
-      topics                  = ["argocd", "cloudflare", "gitops", "helm", "homelab", "infrastructure-as-code", "internal-developer-platform", "kind", "kubernetes", "platform-engineering", "talos", "terraform"]
+      description             = "Create Kubernetes clusters with OpenTofu and declare what runs on each one. The clusters, the Cloudflare account and the catalog of components of an internal developer platform."
+      topics                  = ["argocd", "cloudflare", "gitops", "helm", "homelab", "infrastructure-as-code", "internal-developer-platform", "kind", "kubernetes", "opentofu", "platform-engineering", "talos"]
       merge_methods           = ["squash", "rebase"]
       squash_keeps_title_only = true
       suggest_branch_updates  = true

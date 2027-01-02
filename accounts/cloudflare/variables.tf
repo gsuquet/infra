@@ -69,7 +69,7 @@ variable "access_strong_login_enforced" {
 }
 
 variable "state_bucket_name" {
-  description = "Name of the R2 bucket storing Terraform states; must match the bucket in backend.tf"
+  description = "Name of the R2 bucket storing OpenTofu states; must match the bucket in backend.tf"
   type        = string
   default     = "terraform-state"
   nullable    = false
@@ -113,7 +113,7 @@ variable "volsync_bucket_name" {
 
   validation {
     condition     = var.volsync_bucket_name != var.state_bucket_name
-    error_message = "Must differ from state_bucket_name: the VolSync token must not reach the Terraform states."
+    error_message = "Must differ from state_bucket_name: the VolSync token must not reach the OpenTofu states."
   }
 }
 
@@ -130,7 +130,7 @@ variable "volsync_bucket_location" {
 }
 
 variable "tenants_state_bucket_name" {
-  description = "Name of the R2 bucket storing the Terraform state of gitops-tenants; must match the bucket in its cloudflare/backend.tf"
+  description = "Name of the R2 bucket storing the OpenTofu state of gitops-tenants; must match the bucket in its cloudflare/backend.tf"
   type        = string
   default     = "terraform-state-tenants"
   nullable    = false
@@ -151,4 +151,11 @@ variable "checked_deployments" {
     condition     = alltrue([for name in var.checked_deployments : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name))])
     error_message = "Each must be the name of a component: lowercase letters, digits and hyphens."
   }
+}
+
+variable "state_encryption_key" {
+  description = "Key that encrypts the states and plans of this repository (set via TF_VAR_state_encryption_key)"
+  type        = string
+  sensitive   = true
+  nullable    = false
 }

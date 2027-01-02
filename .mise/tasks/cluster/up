@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Run Terraform with the state credentials of clusters/<cluster>/pass/state.env through pass-cli when the root has that file. For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, with kind's bridge driver, IP masquerade and the MTU of the default bridge, refuse it on another IPv4 subnet or when Docker reports an overlap, naming the networks that hold the subnet, and run kind on it, then create or update a cluster with Terraform, merge a kind cluster into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap), from this checkout for a kind cluster and from gitops-platform main for any other target, which runs none of the kind and Docker steps"
+#MISE description="Run OpenTofu with the state credentials of clusters/<cluster>/pass/state.env through pass-cli when the root has that file. For a kind cluster, refuse a cilium loadBalancerIPPool block outside the subnet of the kind Docker network that .mise/tasks/_lib/kind-network.sh declares, refuse while kind runs another cluster that has a clusters/<name>/ root, create that IPv4 network when it is absent, with kind's bridge driver, IP masquerade and the MTU of the default bridge, refuse it on another IPv4 subnet or when Docker reports an overlap, naming the networks that hold the subnet, and run kind on it, then create or update a cluster with OpenTofu, merge a kind cluster into the global kubeconfig as kind-<cluster> (cluster:kubeconfig), then bootstrap it once (cluster:bootstrap), from this checkout for a kind cluster and from gitops-platform main for any other target, which runs none of the kind and Docker steps"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
-#USAGE flag "--yes" help="Apply without the Terraform approval prompt"
+#USAGE flag "--yes" help="Apply without the OpenTofu approval prompt"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -15,7 +15,7 @@ source .mise/tasks/cluster/_lib.sh
 kind_command="${KIND:-kind}"
 docker_command="${DOCKER:-docker}"
 mise_command="${MISE:-mise}"
-require "$terraform_command" "$kubectl_command" yq
+require "$tofu_command" "$kubectl_command" yq
 
 cluster="${usage_cluster:?}"
 root="$(cluster_root "$cluster")"
@@ -126,8 +126,8 @@ fi
 
 apply=(apply -input=false)
 [ "${usage_yes:-false}" = "true" ] && apply+=(-auto-approve)
-terraform_in "$root" init -input=false > /dev/null
-terraform_in "$root" "${apply[@]}"
+tofu_in "$root" init -input=false > /dev/null
+tofu_in "$root" "${apply[@]}"
 [ "$target" != kind ] || "$mise_command" run cluster:kubeconfig "$cluster"
 
 KUBECONFIG="$(cluster_kubeconfig "$cluster")"

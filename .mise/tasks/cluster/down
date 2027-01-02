@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Destroy a cluster with Terraform, through pass-cli with clusters/<cluster>/pass/state.env when the root has that file, then delete its kubeconfig and remove its kind-<cluster> entries from the global kubeconfig; a failed destroy keeps both"
+#MISE description="Destroy a cluster with OpenTofu, through pass-cli with clusters/<cluster>/pass/state.env when the root has that file, then delete its kubeconfig and remove its kind-<cluster> entries from the global kubeconfig; a failed destroy keeps both"
 #MISE dir="{{config_root}}"
 #USAGE arg "<cluster>" help="Cluster name: clusters/<cluster>/"
-#USAGE flag "--yes" help="Destroy without the Terraform approval prompt"
+#USAGE flag "--yes" help="Destroy without the OpenTofu approval prompt"
 set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../_lib/gitops.sh
@@ -10,15 +10,15 @@ source .mise/tasks/_lib/gitops.sh
 # shellcheck source=SCRIPTDIR/_lib.sh
 source .mise/tasks/cluster/_lib.sh
 
-require "$terraform_command"
+require "$tofu_command"
 
 root="$(cluster_root "${usage_cluster:?}")"
 if needs_state_credentials "$root"; then require "$pass_cli_command"; fi
 kubeconfig="$(cluster_kubeconfig "$usage_cluster" 2> /dev/null)" || kubeconfig=""
 destroy=(destroy -input=false)
 [ "${usage_yes:-false}" = "true" ] && destroy+=(-auto-approve)
-terraform_in "$root" "${destroy[@]}" || {
-  log_error "terraform destroy failed: $root keeps its kubeconfig and the global kubeconfig keeps kind-$usage_cluster; run it again, with --yes outside a terminal"
+tofu_in "$root" "${destroy[@]}" || {
+  log_error "tofu destroy failed: $root keeps its kubeconfig and the global kubeconfig keeps kind-$usage_cluster; run it again, with --yes outside a terminal"
   exit 1
 }
 if [ -n "$kubeconfig" ]; then rm -f "$kubeconfig"; fi
