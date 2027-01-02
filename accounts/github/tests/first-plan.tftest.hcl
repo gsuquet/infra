@@ -13,10 +13,6 @@ override_data {
   }
 }
 
-variables {
-  is_test = true
-}
-
 run "the_environments_are_known_before_the_encryption_key_exists" {
   command = plan
 

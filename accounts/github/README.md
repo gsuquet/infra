@@ -81,13 +81,8 @@ mise run tf:github plan
 mise run tf:github apply
 ```
 
-To add a repository, add it to `repositories` and apply. GitHub makes it public, with a first commit.
-
-## First apply
-
-[`imports.tf`](imports.tf) brings the repositories and rulesets that exist into the state. Read the plan before you
-apply it: it must destroy nothing. Once applied, delete `imports.tf` and the variable `is_test`, in a pull
-request.
+To add a repository, add it to `repositories` and apply. GitHub makes it public, with a first commit. If it exists
+already, first bring it, and its ruleset `main`, into the state with `mise run tf:github import`.
 
 If an environment exists already with a rule for `main`, and GitHub refuses a second one, import the first with
 `mise run tf:github import 'module.repository["<repository>"].github_repository_environment_deployment_policy.main["<environment>"]' <repository>:<environment>:<policy id>`.
