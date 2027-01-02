@@ -11,7 +11,7 @@ spec:
   project: fixture
   source:
     repoURL: https://github.com/gsuquet/gitops-tenants.git
-    targetRevision: main
+    targetRevision: clusters
     path: clusters/gke-single/fixture/app
     directory:
       include: "*.yaml"

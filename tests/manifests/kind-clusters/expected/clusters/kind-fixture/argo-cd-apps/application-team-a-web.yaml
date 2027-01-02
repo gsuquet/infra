@@ -11,7 +11,7 @@ spec:
   project: team-a
   source:
     repoURL: https://github.com/gsuquet/gitops-tenants.git
-    targetRevision: main
+    targetRevision: clusters
     path: clusters/kind-fixture/team-a/web
     directory:
       include: "*.yaml"

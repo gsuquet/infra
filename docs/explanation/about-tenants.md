@@ -16,7 +16,7 @@ flowchart LR
     tc -->|per project| ns["Namespace tenant-project"]
     apps -->|per tenant| proj["AppProject"]
     apps -->|per project| app["Application"]
-    app -->|syncs from| repo["gitops-tenants main"]
+    app -->|syncs from| repo["gitops-tenants, branch clusters"]
     app -->|into| ns
 ```
 
@@ -33,8 +33,11 @@ Per tenant, `argo-cd-apps` renders an AppProject limited to gitops-tenants and t
 no cluster-scoped resource and only the namespaced kinds its template lists: workloads, Services, ConfigMaps,
 Secrets, ServiceAccounts, PersistentVolumeClaims, HorizontalPodAutoscalers, NetworkPolicies, HTTPRoutes and
 ExternalSecrets. Per
-project, it renders an Application that syncs the `*.yaml` files of `clusters/<cluster>/<tenant>/<project>/` from
-gitops-tenants `main`.
+project, it renders an Application that syncs the `*.yaml` files of `clusters/<cluster>/<tenant>/<project>/` from the branch
+`clusters` of gitops-tenants. A job of that repository writes this branch after each merge to its `main`: it renders the
+components described there in `projects/`, and copies the manifests written by hand. gitops-tenants calls the tenant a
+project, and the project a component, so each component has its own namespace. A cluster whose `argo-cd-apps`
+follows a branch that does not exist yet stops syncing its tenants, so promote it only once the job has written the branch.
 
 `schemas:check` rejects a project namespace that starts with `kube-`, is `local-path-storage`, is the name or the
 namespace of a catalog component, or is the namespace of another tenant's project.
