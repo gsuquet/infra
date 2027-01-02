@@ -84,6 +84,10 @@ mise run tf:github apply
 To add a repository, add it to `repositories` and apply. GitHub makes it public, with a first commit. If it exists
 already, first bring it, and its ruleset `main`, into the state with `mise run tf:github import`.
 
+For a private repository, set `private = true` in its entry. On GitHub Free, GitHub refuses the rulesets, the environments
+and auto-merge of a private repository: [GitHub Pro](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)
+allows them. Outside an organization, GitHub scans no private repository for secrets, so the module leaves that out.
+
 If an environment exists already with a rule for `main`, and GitHub refuses a second one, import the first with
 `mise run tf:github import 'module.repository["<repository>"].github_repository_environment_deployment_policy.main["<environment>"]' <repository>:<environment>:<policy id>`.
 `gh api repos/gsuquet/<repository>/environments/<environment>/deployment-branch-policies` shows its ID.
