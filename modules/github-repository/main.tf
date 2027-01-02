@@ -2,7 +2,7 @@ resource "github_repository" "this" {
   name        = var.name
   description = var.description
   topics      = var.topics
-  visibility  = "public"
+  visibility  = var.private ? "private" : "public"
   auto_init   = true
 
   has_issues   = true
@@ -22,13 +22,17 @@ resource "github_repository" "this" {
 
   archive_on_destroy = true
 
-  security_and_analysis {
-    secret_scanning {
-      status = "enabled"
-    }
+  dynamic "security_and_analysis" {
+    for_each = local.secret_scanning
 
-    secret_scanning_push_protection {
-      status = "enabled"
+    content {
+      secret_scanning {
+        status = security_and_analysis.value
+      }
+
+      secret_scanning_push_protection {
+        status = security_and_analysis.value
+      }
     }
   }
 

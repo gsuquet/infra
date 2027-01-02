@@ -10,6 +10,13 @@ variable "description" {
   nullable    = false
 }
 
+variable "private" {
+  description = "Hide the repository from everyone but its collaborators. GitHub then needs a paid plan for the rulesets, the environments and auto-merge, and offers no secret scanning outside an organization"
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "topics" {
   description = "Topics of the repository"
   type        = set(string)

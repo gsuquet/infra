@@ -30,6 +30,7 @@ module "repository" {
   name                    = each.key
   description             = each.value.description
   topics                  = each.value.topics
+  private                 = try(each.value.private, false)
   merge_methods           = try(each.value.merge_methods, ["squash"])
   auto_merge              = try(each.value.auto_merge, false)
   squash_keeps_title_only = try(each.value.squash_keeps_title_only, false)

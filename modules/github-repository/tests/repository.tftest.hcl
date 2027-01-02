@@ -29,6 +29,50 @@ run "main_takes_signed_pull_requests_with_green_checks_only" {
   }
 }
 
+run "a_repository_is_public_and_scanned_for_secrets" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      github_repository.this.visibility == "public",
+      github_repository.this.security_and_analysis[0].secret_scanning[0].status == "enabled",
+      github_repository.this.security_and_analysis[0].secret_scanning_push_protection[0].status == "enabled",
+    ])
+    error_message = "A repository must be public by default, and GitHub must refuse a push that holds a secret."
+  }
+}
+
+run "a_private_repository_keeps_the_rules_of_main" {
+  command = plan
+
+  variables {
+    private = true
+  }
+
+  assert {
+    condition = alltrue([
+      github_repository.this.visibility == "private",
+      github_repository_ruleset.main.enforcement == "active",
+      github_repository_ruleset.main.rules[0].required_signatures,
+      length(github_repository_ruleset.main.rules[0].pull_request) == 1,
+    ])
+    error_message = "A private repository must have the same rules on main as a public one."
+  }
+}
+
+run "a_private_repository_asks_for_no_secret_scanning" {
+  command = plan
+
+  variables {
+    private = true
+  }
+
+  assert {
+    condition     = length(local.secret_scanning) == 0
+    error_message = "GitHub refuses secret scanning on a private repository outside an organization."
+  }
+}
+
 run "no_check_means_no_rule_about_checks" {
   command = plan
 
