@@ -7,7 +7,6 @@ locals {
     account = {
       access_apps_and_policies_write = "1e13c5124ca64b72b1969a67e8829049"
       access_service_tokens_write    = "a1c0fec57cf94af79479a6d827fa518c" # betterleaks:allow
-      account_api_tokens_write       = "5bc3f8b21c554832afc660159ab75fa4" # betterleaks:allow
       cloudflare_tunnel_read         = "efea2ab8357b47888938f101ae5e053f"
       d1_write                       = "09b2857d1c31407795e75e3fed8617a1"
       workers_scripts_write          = "e086da7e2179491d91ee5f35b3ca210a"
