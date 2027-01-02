@@ -22,7 +22,7 @@ locals {
     }
 
     "gitops-tenants" = {
-      description             = "The projects and applications that run on the platform, declared by the tenants who own them. Argo CD follows main, so a merge is a deployment."
+      description             = "The projects and applications that run on the platform, declared by the tenants who own them. A merge to main is a deployment: a job writes the branch that Argo CD follows."
       topics                  = ["argocd", "continuous-deployment", "gitops", "internal-developer-platform", "kubernetes", "kubernetes-manifests", "multi-tenancy", "platform-engineering"]
       auto_merge              = true
       checks                  = []
