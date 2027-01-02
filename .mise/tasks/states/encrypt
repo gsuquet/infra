@@ -67,16 +67,18 @@ open_state() {
 
 pull() { tofu -chdir="$1" state pull 2> "$work/log"; }
 
-content_of() { jq -S 'del(.lineage, .serial, .terraform_version)' "$1"; }
+content_of_any_order() {
+  jq -S 'del(.lineage, .serial, .terraform_version)
+    | .check_results |= (. // [] | map(.objects |= (. // [] | sort_by(.object_addr))) | sort_by(.object_kind, .config_addr))' "$1"
+}
 
 write_and_check() {
   local root="$1" key="$2" state="$3"
-  shift 3
   open_state "$work/$root/any" "$key" || fail "$key: $(cat "$work/log")"
-  tofu -chdir="$work/$root/any" state push "$@" "$state" > "$work/log" 2>&1 || fail "$key: it was not written: $(cat "$work/log")"
+  tofu -chdir="$work/$root/any" state push -force "$state" > "$work/log" 2>&1 || fail "$key: it was not written: $(cat "$work/log")"
   open_state "$work/$root/strict" "$key" || fail "$key: it is not encrypted: $(cat "$work/log")"
   pull "$work/$root/strict" > "$state.after" || fail "$key: $(cat "$work/log")"
-  cmp -s <(content_of "$state") <(content_of "$state.after") || fail "$key: it does not read the same once encrypted"
+  cmp -s <(content_of_any_order "$state") <(content_of_any_order "$state.after") || fail "$key: it does not read the same once encrypted"
 }
 
 while IFS= read -r file; do
@@ -96,7 +98,7 @@ while IFS= read -r file; do
     log_info "$key: encrypted already"
     continue
   fi
-  write_and_check "$root" "before-encryption/$key" "$state" -force
+  write_and_check "$root" "before-encryption/$key" "$state"
   write_and_check "$root" "$key" "$state"
   log_info "$key: encrypted"
 done < <(git ls-files '*/backend.tf')
