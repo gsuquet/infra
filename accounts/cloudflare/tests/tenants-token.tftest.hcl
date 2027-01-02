@@ -19,16 +19,19 @@ variables {
   }
 }
 
-run "the_token_changes_workers_databases_and_sign_ins_of_this_account_only" {
+run "the_token_changes_workers_databases_sign_ins_and_tokens_of_this_account_only" {
   command = plan
 
   assert {
     condition = toset([for g in cloudflare_account_token.tenants.policies[0].permission_groups : g.id]) == toset([
       "09b2857d1c31407795e75e3fed8617a1",
       "1e13c5124ca64b72b1969a67e8829049",
+      "5bc3f8b21c554832afc660159ab75fa4",
+      "a1c0fec57cf94af79479a6d827fa518c",
       "e086da7e2179491d91ee5f35b3ca210a",
+      "efea2ab8357b47888938f101ae5e053f",
     ])
-    error_message = "The token must hold D1 Write, Access: Apps and Policies Write and Workers Scripts Write only."
+    error_message = "The token must hold D1 Write, Access: Apps and Policies Write, Access: Service Tokens Write, Account API Tokens Write, Cloudflare Tunnel Read and Workers Scripts Write only."
   }
 
   assert {
@@ -39,7 +42,7 @@ run "the_token_changes_workers_databases_and_sign_ins_of_this_account_only" {
   }
 }
 
-run "the_token_only_reads_the_zones_of_this_configuration" {
+run "the_token_only_changes_the_names_in_the_zones_of_this_configuration" {
   command = plan
 
   assert {
@@ -48,8 +51,8 @@ run "the_token_only_reads_the_zones_of_this_configuration" {
   }
 
   assert {
-    condition     = [for g in cloudflare_account_token.tenants.policies[1].permission_groups : g.id] == ["c8fed203ed3043cba015a93ad1616f1f"]
-    error_message = "The token must hold Zone Read only on the zones."
+    condition     = [for g in cloudflare_account_token.tenants.policies[1].permission_groups : g.id] == ["4755a26eedb94da69e1066d98aa820be", "c8fed203ed3043cba015a93ad1616f1f"]
+    error_message = "The token must hold DNS Write and Zone Read only on the zones."
   }
 
   assert {

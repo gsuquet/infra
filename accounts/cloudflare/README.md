@@ -10,7 +10,7 @@ Terraform root managing the foundation of the Cloudflare account:
 - the Zero Trust foundation: organization, identity providers without a secret (one-time PIN, passkeys, Cloudflare account), Access groups, reusable policies (`<audience>-<tier>`, and `internet-open`, which lets everyone in without a sign-in, and `deployment-<component>`, which lets in the check of a deployment), and the account-wide applications (catch-all per domain, WARP login, App Launcher).
 
 Application Workers, R2 buckets and Access applications belong to the tenant layer.
-The tokens that this configuration creates are stored in its state, so whoever reads the state bucket can use them.
+The tokens that this configuration creates are stored in its state, so the states are [encrypted](#encryption-of-the-states).
 
 ## Manual prerequisites
 
@@ -51,19 +51,37 @@ A variable validation refuses the name of another bucket of this configuration.
 
 [`accounts/github`](../github) stores the outputs `tenants_state_r2_*` as secrets of the environment `cloudflare` of gitops-tenants, and says how to rotate them.
 
+## Encryption of the states
+
+A Worker can bind every R2 bucket of its account, so a stolen token of one app could reach the states. They are therefore encrypted with a key that Cloudflare does not keep, as [SSE-C](https://developers.cloudflare.com/r2/examples/ssec/) describes. Terraform sends it with each read and write, and to `terraform_remote_state` too. It never writes it to a plan or to `.terraform`.
+
+| State | Key | Where it is |
+|---|---|---|
+| This repository, bucket `terraform-state` | `state-encryption-key` in Proton Pass | `pass/state.env` gives it to Terraform as `AWS_SSE_CUSTOMER_KEY` |
+| gitops-tenants, bucket `terraform-state-tenants` | `random_bytes.tenants_state_encryption_key` in [`accounts/github`](../github) | The secret `STATE_ENCRYPTION_KEY` of its environment `cloudflare` |
+
+- Each backend needs `encrypt = true`. Without it, Terraform 1.17.3 ignores the key and writes the state in plain text.
+- **Whoever loses the first key loses the states of this repository**, and imports everything again. Keep a second copy of it outside Proton Pass. The key of gitops-tenants is in the state of `accounts/github`.
+- A new key cannot open what an old one wrote. To replace a key, read each state with the old one (`terraform state pull`), delete the state, then write it with the new one (`terraform state push`), while nothing else runs. Do not replace `random_bytes.tenants_state_encryption_key` before that.
+- Encryption stops nobody from deleting or overwriting a state, and R2 keeps no older version.
+- `mise run states:encrypt` encrypts a state that is not encrypted yet. It keeps an encrypted copy under `before-encryption/`.
+
 ## Token of gitops-tenants
 
-`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write` and `Access: Apps and Policies Write` on this account, and `Zone Read` on the zones of `domains`.
+`cloudflare_account_token.tenants` is the token that the job `cloudflare` of gitops-tenants acts with. It holds `Workers Scripts Write`, `D1 Write`, `Access: Apps and Policies Write`, `Access: Service Tokens Write`, `Account API Tokens Write` and `Cloudflare Tunnel Read` on this account, and `DNS Write` and `Zone Read` on the zones of `domains`.
+The tunnel and the names are for the components that run on a cluster: the job finds the tunnel and makes the name that leads to it.
 A new type of storage in gitops-tenants may need another permission group: add its ID to `tenants_permission_group_ids` in [`locals.tf`](locals.tf). `GET /accounts/<account_id>/tokens/permission_groups` lists them.
 
-Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token `Workers Scripts Write` and `D1 Write` too.
+With `Account API Tokens Write`, the job makes one token for each repository that deploys, which can edit the Workers of that repository alone. A token that makes tokens can be worth the whole account, so treat this one like the write token. Before you apply this right, [encrypt the states](#encryption-of-the-states).
+
+Cloudflare gives a token no right that its creator lacks. If it refuses this one, give the write token the same rights.
 [`accounts/github`](../github) stores the token as a secret of gitops-tenants, and says how to rotate it.
 
 ## Check of a deployment
 
 The deployment of a component looks at the component after it, and a sign-in would stop it. For each name in `checked_deployments`, a service token `deployment-<component>` passes the sign-in of that component only: the Terraform of gitops-tenants gives the policy of the same name to that component.
 Creating it needs `Access: Service Tokens Write` on the write token.
-[`accounts/github`](../github) stores the one of atrium as secrets of the environment that deploys it.
+The Terraform of gitops-tenants now makes a pass for each repository by itself. Once it has run, no sign-in uses `deployment-atrium`: take `atrium` out of `checked_deployments`.
 
 The token lasts one year. Before that, replace it with `mise run tf apply '-replace=cloudflare_zero_trust_access_service_token.deployment["<component>"]'` and apply `accounts/github`: a deployment whose check cannot pass the sign-in fails.
 
@@ -90,6 +108,7 @@ Item `cloudflare` of vault `personal`:
 | `state-access-key-id` | R2 token ID | `state.env` |
 | `state-access-key-secret` | SHA-256 of the R2 token value | `state.env` |
 | `state-endpoint-url` | `https://<account_id>.r2.cloudflarestorage.com` | `state.env` |
+| `state-encryption-key` | `openssl rand -base64 32` | `state.env` |
 
 ```sh
 pass-cli login

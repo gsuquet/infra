@@ -6,6 +6,9 @@ Terraform root managing the technical repositories of the platform: `atrium`, `g
 
 - the settings of the repository, its topics and the ways to merge a pull request;
 - the ruleset `main`: signed commits, a pull request and green checks, with nobody who can bypass it;
+- the ruleset `generated branches`, for a repository with `generated_branches`: nobody can delete or rewrite these branches.
+  A job writes them with commits that nobody signs, so it asks for no pull request and no signature, and whoever can push to
+  the repository can still add a commit;
 - the ruleset `published tags`, for a repository with `immutable_tags`;
 - the settings of GitHub Actions: actions pinned by commit, a token that reads only and approves nothing;
 - the environments, which let in jobs on `main` alone.
@@ -18,13 +21,32 @@ Terraform fills them with the outputs of [`accounts/cloudflare`](../cloudflare),
 
 | Repository | Environment | Secrets |
 |---|---|---|
-| `gitops-tenants` | `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `STATE_ENDPOINT_URL`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` |
-| `atrium` | `production` | `ACCESS_CLIENT_ID`, `ACCESS_CLIENT_SECRET` |
+| `gitops-tenants` | `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `STATE_ENCRYPTION_KEY`, `STATE_ENDPOINT_URL`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY` |
 
-Provider 6.13.0 keeps these values in the state, so whoever reads the state bucket reads them.
+Terraform makes `STATE_ENCRYPTION_KEY` here. `prevent_destroy` protects it, because a new one could not open the state of
+gitops-tenants. Provider 6.13.0 keeps these values in the state, which is
+[encrypted](../cloudflare/README.md#encryption-of-the-states).
 
-A person stores `CLOUDFLARE_API_TOKEN` of `atrium`, a token that can edit the Worker `atrium` alone:
-`gh secret set CLOUDFLARE_API_TOKEN --repo gsuquet/atrium --env production` asks for it. An apply leaves it as it is.
+The Terraform of [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes the environment `production` of `atrium` and
+of every other repository that deploys a component, with its secrets.
+
+## GitHub App of gitops-tenants
+
+That Terraform makes repositories as a GitHub App, which only a person can create:
+
+1. Create a [GitHub App](https://github.com/settings/apps/new) without a webhook, for this account only, with read and write
+   access to `Administration`, `Environments`, `Secrets` and `Variables`. Generate a private key.
+2. Install it on `atrium` and `portfolio` only. GitHub adds each repository that the app makes. Never install it on `infra`,
+   `gitops-platform`, `gitops-tenants` or `helm-charts`: `Administration` can take the rules of a repository away.
+3. Store its three values. An apply here leaves them as they are.
+
+    ```sh
+    gh secret set REPOSITORIES_APP_ID --repo gsuquet/gitops-tenants --env cloudflare
+    gh secret set REPOSITORIES_APP_INSTALLATION_ID --repo gsuquet/gitops-tenants --env cloudflare
+    gh secret set REPOSITORIES_APP_KEY --repo gsuquet/gitops-tenants --env cloudflare < <downloaded key>.pem
+    ```
+
+4. Delete the downloaded key.
 
 ## Rotate the Cloudflare credentials
 
@@ -39,7 +61,6 @@ mise run tf:github apply
 |---|---|
 | `CLOUDFLARE_API_TOKEN` of `gitops-tenants` | `cloudflare_account_token.tenants` |
 | `STATE_ACCESS_KEY_ID` and `STATE_SECRET_ACCESS_KEY` | `cloudflare_account_token.tenants_state` |
-| `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET` | `'cloudflare_zero_trust_access_service_token.deployment["atrium"]'` |
 
 The old value stops working at the first command and GitHub has the new one after the second, so a job that starts in
 between fails. A job that is cut while it applies may lose its state. So check that no `cloudflare` job runs, and stay

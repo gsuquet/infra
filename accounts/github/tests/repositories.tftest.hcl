@@ -1,17 +1,24 @@
 mock_provider "github" {}
+mock_provider "random" {}
 
 override_data {
   target = data.terraform_remote_state.cloudflare
   values = {
     outputs = {
       account_id                         = "account-id"
-      deployment_client_ids              = { atrium = "client-id" }
-      deployment_client_secrets          = { atrium = "client-secret" }
       tenants_api_token                  = "api-token"
       tenants_state_r2_access_key_id     = "access-key-id"
       tenants_state_r2_endpoint_url      = "endpoint-url"
       tenants_state_r2_secret_access_key = "secret-access-key"
     }
+  }
+}
+
+override_resource {
+  target          = random_bytes.tenants_state_encryption_key
+  override_during = plan
+  values = {
+    base64 = "encryption-key"
   }
 }
 
@@ -109,15 +116,23 @@ run "every_repository_has_the_common_checks" {
   }
 }
 
+run "nobody_rewrites_the_branch_that_argo_cd_follows" {
+  command = plan
+
+  assert {
+    condition     = jsonencode({ for name, repository in module.repository : name => repository.generated_branches if length(repository.generated_branches) > 0 }) == jsonencode({ "gitops-tenants" = ["refs/heads/clusters"] })
+    error_message = "The branch clusters of gitops-tenants must keep its history."
+  }
+}
+
 run "each_environment_has_the_secrets_that_its_job_reads" {
   command = plan
 
   assert {
     condition = jsonencode({ for name, repository in module.repository : name => repository.environment_secrets if length(repository.environment_secrets) > 0 }) == jsonencode({
-      "atrium"         = { production = ["ACCESS_CLIENT_ID", "ACCESS_CLIENT_SECRET"] }
-      "gitops-tenants" = { cloudflare = ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "STATE_ACCESS_KEY_ID", "STATE_ENDPOINT_URL", "STATE_SECRET_ACCESS_KEY"] }
+      "gitops-tenants" = { cloudflare = ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "STATE_ACCESS_KEY_ID", "STATE_ENCRYPTION_KEY", "STATE_ENDPOINT_URL", "STATE_SECRET_ACCESS_KEY"] }
     })
-    error_message = "The jobs of atrium and gitops-tenants read these secrets."
+    error_message = "The job of gitops-tenants reads these secrets."
   }
 }
 
@@ -126,22 +141,17 @@ run "each_secret_has_the_value_of_its_output" {
 
   assert {
     condition = nonsensitive(jsonencode(local.environments)) == jsonencode({
-      "atrium" = {
-        production = {
-          ACCESS_CLIENT_ID     = "client-id"
-          ACCESS_CLIENT_SECRET = "client-secret"
-        }
-      }
       "gitops-tenants" = {
         cloudflare = {
           CLOUDFLARE_ACCOUNT_ID   = "account-id"
           CLOUDFLARE_API_TOKEN    = "api-token"
           STATE_ACCESS_KEY_ID     = "access-key-id"
+          STATE_ENCRYPTION_KEY    = "encryption-key"
           STATE_ENDPOINT_URL      = "endpoint-url"
           STATE_SECRET_ACCESS_KEY = "secret-access-key"
         }
       }
     })
-    error_message = "A secret must hold the output of accounts/cloudflare that it is named after."
+    error_message = "A secret must hold the value that it is named after."
   }
 }
